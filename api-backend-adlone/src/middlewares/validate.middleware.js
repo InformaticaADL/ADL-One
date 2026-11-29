@@ -66,6 +66,7 @@ export const fichaValidationSchemas = {
     approve: Joi.object({
         body: Joi.object({
             observaciones: Joi.string().max(5000).allow('', null).optional(),
+            indicacionMuestreador: Joi.string().max(500).allow('', null).optional(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object({
@@ -76,6 +77,7 @@ export const fichaValidationSchemas = {
     reject: Joi.object({
         body: Joi.object({
             observaciones: Joi.string().max(5000).optional(),
+            indicacionMuestreador: Joi.string().max(500).allow('', null).optional(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object({
@@ -101,6 +103,7 @@ export const fichaValidationSchemas = {
     approveCoordinacion: Joi.object({
         body: Joi.object({
             observaciones: Joi.string().max(5000).allow('', null).optional(),
+            indicacionMuestreador: Joi.string().max(500).allow('', null).optional(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object({
@@ -111,6 +114,7 @@ export const fichaValidationSchemas = {
     reviewCoordinacion: Joi.object({
         body: Joi.object({
             observaciones: Joi.string().max(5000).optional(),
+            indicacionMuestreador: Joi.string().max(500).allow('', null).optional(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object({

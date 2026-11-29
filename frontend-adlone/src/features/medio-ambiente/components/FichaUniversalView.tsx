@@ -3,6 +3,7 @@ import { PuntosVisitaTabla, MatrizPrecioVisita, useDatosVisita } from './PuntosV
 import { EditarVisitaView } from './EditarVisitaView';
 import { fichaService } from '../services/ficha.service';
 import { ObservationTimeline } from './ObservationTimeline';
+import { SumarIndicacionMuestreador } from './SumarIndicacionMuestreador';
 import { WorkflowAlert } from '../../../components/ui/WorkflowAlert';
 import { AntecedentesForm, type AntecedentesFormHandle } from './AntecedentesForm';
 import { AnalysisForm } from './AnalysisForm';
@@ -181,6 +182,9 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     const [modoObsTec, setModoObsTec] = useState<ModoObs>(null);
     const [modoObsCoord, setModoObsCoord] = useState<ModoObs>(null);
     const textoObs = (modo: ModoObs, texto: string) => (modo === 'sin' ? 'Sin observaciones.' : texto.trim());
+    // Lo que Técnica o Coordinación suman a la observación para el muestreador al validar
+    const [indicacionTec, setIndicacionTec] = useState('');
+    const [indicacionCoord, setIndicacionCoord] = useState('');
 
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [confirmAction, setConfirmAction] = useState<{
@@ -388,6 +392,7 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
         }
 
         const todaLaVisita = esVisita;
+        const sumaIndicacion = !!(esTec ? indicacionTec : indicacionCoord).trim();
         const actionConfig = {
             approve_tech: { title: 'Confirmar Aprobación Técnica', message: '¿Está seguro de ACEPTAR esta ficha técnicamente? Esta acción habilitará la ficha para coordinación.' },
             reject_tech: { title: 'Solicitar Revisión Técnica', message: todaLaVisita ? `¿Está seguro de devolver los ${grupo!.total} puntos de la VISITA a Comercial para su corrección?` : '¿Está seguro de solicitar una REVISIÓN para esta ficha? Volverá al área comercial para su corrección.' },
@@ -397,7 +402,8 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
 
         setConfirmAction({
             type,
-            ...actionConfig[type]
+            ...actionConfig[type],
+            message: actionConfig[type].message + (sumaIndicacion ? ' También se guardará su observación para el muestreador.' : '')
         });
         setShowConfirmModal(true);
     };
@@ -437,41 +443,46 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     const processAction = async () => {
         if (!confirmAction) return;
         setActionLoading(true);
+        const datosDe = (modo: ModoObs, texto: string, indicacion: string) => ({
+            observaciones: textoObs(modo, texto), indicacionMuestreador: indicacion.trim(), user: { id: user?.id || 0 }
+        });
+        const tec = datosDe(modoObsTec, tecnicaObs, indicacionTec);
+        const coord = datosDe(modoObsCoord, coordinacionObs, indicacionCoord);
         try {
             switch (confirmAction.type) {
                 case 'approve_tech':
                     if (esVisita) {
-                        const r = (await fichaService.aprobarVisita(fichaId, 'tecnica', { observaciones: textoObs(modoObsTec, tecnicaObs), user: { id: user?.id || 0 } }))?.data;
+                        const r = (await fichaService.aprobarVisita(fichaId, 'tecnica', tec))?.data;
                         avisarResultadoVisita(r, 'ACEPTADA técnicamente');
                     } else {
-                        await fichaService.approve(fichaId, { observaciones: textoObs(modoObsTec, tecnicaObs), user: { id: user?.id || 0 } });
+                        await fichaService.approve(fichaId, tec);
                         showToast({ type: 'success', message: 'Ficha ACEPTADA técnicamente' });
                     }
                     break;
                 case 'reject_tech':
                     if (esVisita) {
-                        const r = (await fichaService.rechazarVisita(fichaId, 'tecnica', { observaciones: textoObs(modoObsTec, tecnicaObs), user: { id: user?.id || 0 } }))?.data;
+                        const r = (await fichaService.rechazarVisita(fichaId, 'tecnica', tec))?.data;
                         avisarResultadoVisita(r, 'DEVUELTA a Comercial', 'rechazados');
                     } else {
-                        await fichaService.reject(fichaId, { observaciones: textoObs(modoObsTec, tecnicaObs), user: { id: user?.id || 0 } });
+                        await fichaService.reject(fichaId, tec);
                         showToast({ type: 'info', message: 'Revisión solicitada a Comercial' });
                     }
                     break;
                 case 'approve_coord':
                     if (esVisita) {
-                        const r = (await fichaService.aprobarVisita(fichaId, 'coordinacion', { observaciones: textoObs(modoObsCoord, coordinacionObs), user: { id: user?.id || 0 } }))?.data;
+                        const r = (await fichaService.aprobarVisita(fichaId, 'coordinacion', coord))?.data;
                         avisarResultadoVisita(r, 'APROBADA para programación');
                     } else {
-                        await fichaService.approveCoordinacion(fichaId, { observaciones: textoObs(modoObsCoord, coordinacionObs), user: { id: user?.id || 0 } });
+                        await fichaService.approveCoordinacion(fichaId, coord);
                         showToast({ type: 'success', message: 'Ficha APROBADA para programación' });
                     }
                     break;
                 case 'reject_coord':
                     if (esVisita) {
-                        const r = (await fichaService.rechazarVisita(fichaId, 'coordinacion', { observaciones: textoObs(modoObsCoord, coordinacionObs), user: { id: user?.id || 0 } }))?.data;
+                        const r = (await fichaService.rechazarVisita(fichaId, 'coordinacion', coord))?.data;
                         avisarResultadoVisita(r, 'DEVUELTA a Comercial', 'rechazados');
                     } else {
-                        await fichaService.reviewCoordinacion(fichaId, { observaciones: textoObs(modoObsCoord, coordinacionObs), user: { id: user?.id || 0 } });
+                        await fichaService.reviewCoordinacion(fichaId, coord);
                         showToast({ type: 'info', message: 'Ficha devuelta a Comercial' });
                     }
                     break;
@@ -952,6 +963,7 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                                             Para aprobar, elija «Sin observaciones» o escriba una. Para pedir una corrección es obligatorio explicar el motivo.
                                         </span>
                                         <SelectorObservacion modo={modoObsTec} onModo={setModoObsTec} texto={tecnicaObs} onTexto={setTecnicaObs} placeholder="Ingrese sus observaciones técnicas aquí..." />
+                                        <SumarIndicacionMuestreador actual={String(data.observacion_muestreador || '')} area="Técnica" texto={indicacionTec} onTexto={setIndicacionTec} esVisita={esVisita} />
                                         {!allTabsVisited && (
                                             <p className="mb-0 mt-3 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
                                                 Para aprobar, revise antes las pestañas que faltan: {[!visitedTabs.antecedentes && 'Antecedentes', !visitedTabs.analisis && 'Análisis', !visitedTabs.observaciones && 'Observaciones'].filter(Boolean).join(', ')}.
@@ -991,6 +1003,7 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                                             {canDevolverCoord ? 'Esta ficha ya está aprobada y pendiente de programar. Si hay datos que corregir, devuélvala a Comercial con el motivo: podrá editarla y volverá a validación técnica.' : 'Ingrese comentarios operativos finales antes de habilitar la Ficha para programación y asignación de terreno.'}
                                         </span>
                                         <SelectorObservacion modo={modoObsCoord} onModo={setModoObsCoord} texto={coordinacionObs} onTexto={setCoordinacionObs} placeholder="Ingrese las observaciones de coordinación aquí..." />
+                                        {canProcessCoord && <SumarIndicacionMuestreador actual={String(data.observacion_muestreador || '')} area="Coordinación" texto={indicacionCoord} onTexto={setIndicacionCoord} esVisita={esVisita} />}
                                         {canProcessCoord && !allTabsVisited && (
                                             <p className="mb-0 mt-3 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
                                                 Para aprobar, revise antes las pestañas que faltan: {[!visitedTabs.antecedentes && 'Antecedentes', !visitedTabs.analisis && 'Análisis', !visitedTabs.observaciones && 'Observaciones'].filter(Boolean).join(', ')}.

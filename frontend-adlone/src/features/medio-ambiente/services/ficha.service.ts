@@ -48,6 +48,11 @@ export const fichaService = {
         const response = await apiClient.get(`/api/fichas/agenda/${idAgendamam}/oi-opciones`);
         return response.data?.data;
     },
+    /** FoMa de una visita: 'oi' (uno por punto o por los que comparten OI) o 'visita' (uno solo con todos los puntos). */
+    generarFomaVisita: async (idAgendamam: number, formato: 'oi' | 'visita') => {
+        const response = await apiClient.post('/api/fichas/regenerar-documentos', { id_agendamam: idAgendamam, formato_foma: formato });
+        return response.data as { success: boolean; data: { archivos: string[] } };
+    },
     regenerarDocumentos: async (idAgendamam: number, opts: { foma: boolean; cadena: boolean }) => {
         const response = await apiClient.post('/api/fichas/regenerar-documentos', {
             id_agendamam: idAgendamam,

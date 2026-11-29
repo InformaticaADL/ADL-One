@@ -118,7 +118,7 @@ export const CrearVisitaDialog: React.FC<Props> = ({ open, onOpenChange, puntos,
                 )}
 
                 <div className="rounded-lg bg-primary/10 px-3 py-2 text-sm">
-                    <strong>En la app del técnico aparecerá como una visita de {filas.length} puntos:</strong> verá la lista de puntos para elegir, un FoMa único y firmará una sola vez
+                    <strong>En la app del técnico aparecerá como una visita de {filas.length} puntos:</strong> verá la lista de puntos para elegir y firmará una sola vez
                     {permiteAgendar && agendar ? '.' : ', siempre que se agende junta y con el mismo N° de servicio.'}
                 </div>
 

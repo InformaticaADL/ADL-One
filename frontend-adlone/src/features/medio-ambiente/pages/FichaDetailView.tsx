@@ -110,6 +110,25 @@ export const FichaDetailView = () => {
         return () => { cancelado = true; };
     }, [confirmModalOpen, data?.ficha?.id_agendamam]);
 
+    // FoMa de la visita en el formato elegido
+    const [generandoFoma, setGenerandoFoma] = useState<'oi' | 'visita' | null>(null);
+    const generarFomaDeVisita = async (formato: 'oi' | 'visita') => {
+        const idAgenda = Number(data?.ficha?.id_agendamam);
+        if (!idAgenda) return;
+        setGenerandoFoma(formato);
+        try {
+            const r = await fichaService.generarFomaVisita(idAgenda, formato);
+            const n = r?.data?.archivos?.length || 1;
+            showToast({ type: 'success', message: n > 1 ? `Se generaron ${n} FoMa` : 'FoMa generado' });
+            const response = await apiClient.get(`/api/fichas/${selectedFichaId}/execution-detail`, { params: { correlativo: selectedCorrelativo } });
+            setData(response.data.data || response.data);
+        } catch (e: any) {
+            showToast({ type: 'error', message: e?.response?.data?.message || 'No se pudo generar el FoMa' });
+        } finally {
+            setGenerandoFoma(null);
+        }
+    };
+
     const toggleDoc = (docId: string) => {
         setExpandedDocs(prev =>
             prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]
@@ -178,8 +197,10 @@ export const FichaDetailView = () => {
     useEffect(() => {
         if (!selectedFichaId || !selectedCorrelativo) return;
         let activo = true;
+        let ultima = Date.now();
         const refrescar = async () => {
-            if (document.visibilityState !== 'visible') return;
+            if (document.visibilityState !== 'visible' || Date.now() - ultima < 10000) return;
+            ultima = Date.now();
             try {
                 const response = await apiClient.get(`/api/fichas/${selectedFichaId}/execution-detail`, { params: { correlativo: selectedCorrelativo } });
                 if (!activo) return;
@@ -198,37 +219,42 @@ export const FichaDetailView = () => {
         };
     }, [selectedFichaId, selectedCorrelativo]);
 
-    // Si este muestreo es parte de una visita con varios puntos, los otros puntos ya ejecutados quedan a un clic.
-    const [otrosPuntosEjecutados, setOtrosPuntosEjecutados] = useState<{ id_ficha: number; punto: string | null; correlativo: string; hora?: string | null; observador?: boolean }[]>([]);
-    // Los puntos de la misma visita que todavía no se ejecutan: se ven en el selector, sin abrirse (aún no tienen datos)
-    const [puntosPendientesVisita, setPuntosPendientesVisita] = useState<{ id_ficha: number; punto: string | null; correlativo: string }[]>([]);
+    // Si este muestreo es parte de una visita con varios puntos, los otros puntos ya ejecutados quedan a un clic. La barra guarda TODA la visita
+    // (incluido el punto abierto) y sigue en pantalla al pasar de un punto a otro: antes se vaciaba y desaparecía mientras cargaba.
+    type PuntoBarra = { id_ficha: number; punto: string | null; correlativo: string; hora?: string | null; observador?: boolean };
+    const [barra, setBarra] = useState<{ ejecutados: PuntoBarra[]; pendientes: PuntoBarra[]; acompanante: string | null } | null>(null);
     const idAgendaActual = data?.ficha?.id_agendamam;
     useEffect(() => {
-        setOtrosPuntosEjecutados([]);
-        setPuntosPendientesVisita([]);
-        if (!idAgendaActual) return;
+        const f = data?.ficha;
+        if (!idAgendaActual || !f) return;
         let cancelado = false;
-        fichaService.getPuntosVisita(Number(idAgendaActual), 'ejecutados')
-            .then(lista => { if (!cancelado) setOtrosPuntosEjecutados(lista); })
-            .catch(() => { /* sin la lista simplemente no se muestra el aviso */ });
-        fichaService.getPuntosVisita(Number(idAgendaActual), 'cancelables')
-            .then(lista => { if (!cancelado) setPuntosPendientesVisita(lista); })
-            .catch(() => { /* sin la lista no se muestran los pendientes */ });
+        const idFicha = Number(f.id_fichaingresoservicio);
+        // La firma del observador es una por visita: basta con que algún punto la tenga registrada
+        const conNombre = (n: unknown) => !!n && n !== 'S/D';
+        const abierto: PuntoBarra = {
+            id_ficha: idFicha,
+            punto: f.punto_muestreo || null,
+            correlativo: String(f.frecuencia_correlativo || ''),
+            hora: f.ma_muestreo_fechai && f.ma_muestreo_horai ? `${String(f.ma_muestreo_fechai).slice(0, 10)} ${String(f.ma_muestreo_horai).slice(0, 5)}` : null,
+            observador: conNombre(data?.procesos?.instalacion?.nombreObservador) || conNombre(data?.procesos?.retiro?.nombreObservador),
+        };
+        Promise.all([
+            fichaService.getPuntosVisita(Number(idAgendaActual), 'ejecutados').catch(() => null),
+            fichaService.getPuntosVisita(Number(idAgendaActual), 'cancelables').catch(() => null),
+            fichaService.getAcompanante(idFicha).catch(() => null),
+        ]).then(([otros, pendientes, acompanante]) => {
+            // Si falla una lectura se conserva lo que ya se ve
+            if (cancelado || !otros || !pendientes) return;
+            setBarra({ ejecutados: [abierto, ...otros], pendientes, acompanante: acompanante?.nombre || null });
+        });
         return () => { cancelado = true; };
-    }, [idAgendaActual, refrescos]);
+    }, [idAgendaActual, refrescos]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Acompañante (opcional) de la visita
-    const [acompananteVisita, setAcompananteVisita] = useState<string | null>(null);
-    const idFichaActual = data?.ficha?.id_fichaingresoservicio;
-    useEffect(() => {
-        setAcompananteVisita(null);
-        if (!idFichaActual) return;
-        let cancelado = false;
-        fichaService.getAcompanante(Number(idFichaActual))
-            .then((a) => { if (!cancelado) setAcompananteVisita(a?.nombre || null); })
-            .catch(() => { /* sin dato: no se muestra */ });
-        return () => { cancelado = true; };
-    }, [idFichaActual]);
+    // Vale mientras el muestreo abierto sea uno de los de la barra (el último tramo del correlativo es su agenda y no cambia)
+    const agendaDe = (correlativo: string | null | undefined) => String(correlativo || '').trim().split('-').pop();
+    const barraVigente = barra && barra.ejecutados.some((p) => p.id_ficha === Number(selectedFichaId) && agendaDe(p.correlativo) === agendaDe(selectedCorrelativo)) ? barra : null;
+    const otrosPuntosEjecutados = barraVigente ? barraVigente.ejecutados.filter((p) => p.id_ficha !== Number(selectedFichaId)) : [];
+    const puntosPendientesVisita = barraVigente ? barraVigente.pendientes : [];
 
     const handleBack = () => {
         if (activeModule === 'gem' || activeModule === 'unidades-gem') {
@@ -349,9 +375,71 @@ export const FichaDetailView = () => {
         }
     };
 
+    const renderBarraVisita = () => {
+        if (!barraVigente || (barraVigente.ejecutados.length < 2 && barraVigente.pendientes.length === 0)) return null;
+        // Todos los puntos de la visita, ordenados por la hora en que se hicieron (el primero que se hizo es el Punto 1)
+        const puntos = [...barraVigente.ejecutados].sort((a, b) => (a.hora && b.hora ? a.hora.localeCompare(b.hora) : a.hora ? -1 : b.hora ? 1 : a.id_ficha - b.id_ficha));
+        const actual = String(Number(selectedFichaId));
+        const hayObservador = barraVigente.ejecutados.some((p) => p.observador);
+        return (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+                <IconMapPin size={16} className="shrink-0 text-primary" />
+                <span className="font-medium text-foreground">
+                    Visita con {puntos.length + puntosPendientesVisita.length} puntos
+                    {puntosPendientesVisita.length > 0 && (
+                        <span className="font-normal text-muted-foreground"> ({puntos.length} ejecutado{puntos.length === 1 ? '' : 's'}, {puntosPendientesVisita.length} pendiente{puntosPendientesVisita.length === 1 ? '' : 's'})</span>
+                    )}
+                </span>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Punto de la visita">
+                    {puntos.map((p, i) => (
+                        <button
+                            key={p.id_ficha}
+                            type="button"
+                            aria-pressed={String(p.id_ficha) === actual}
+                            onClick={() => { if (String(p.id_ficha) !== actual) setSelectedFicha(p.id_ficha, p.correlativo); }}
+                            className={cn(
+                                'flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
+                                String(p.id_ficha) === actual ? 'border-foreground ring-1 ring-foreground' : 'border-border'
+                            )}
+                        >
+                            <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-success text-[10px] font-semibold text-white">✓</span>
+                            <span>
+                                <span className="block font-medium">Punto {i + 1}{p.punto ? `: ${p.punto}` : ''}</span>
+                                {p.hora && <span className="block text-[11.5px] text-muted-foreground">{p.hora.slice(11)}</span>}
+                            </span>
+                        </button>
+                    ))}
+                    {puntosPendientesVisita.map((p, i) => (
+                        <div
+                            key={`pendiente-${p.id_ficha}`}
+                            title="Este punto todavía no se ejecuta: no tiene datos que ver"
+                            className="flex cursor-default items-center gap-2 rounded-lg border border-dashed border-border bg-background px-3 py-1.5 text-left text-[13px] text-muted-foreground"
+                        >
+                            <span className="grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] border-border text-[10px] font-semibold" aria-hidden="true">{puntos.length + i + 1}</span>
+                            <span>
+                                <span className="block font-medium">Punto {puntos.length + i + 1}{p.punto ? `: ${p.punto}` : ''}</span>
+                                <span className="block text-[11.5px]">Pendiente</span>
+                            </span>
+                        </div>
+                    ))}
+                </div>
+                {barraVigente.acompanante && (
+                    <span className="text-[13px] text-muted-foreground">Acompañante: <span className="font-medium text-foreground">{barraVigente.acompanante}</span></span>
+                )}
+                {!hayObservador && (
+                    <span className="flex items-center gap-1.5 text-[13px] font-medium text-amber-700">
+                        <IconAlertTriangle size={15} className="shrink-0" />
+                        Falta registrar la firma del observador: la visita no se puede dar por cerrada.
+                    </span>
+                )}
+            </div>
+        );
+    };
+
     if (loading) {
         return (
-            <div className="shadcn-scope w-full p-8">
+            <div className="shadcn-scope w-full max-w-full overflow-x-hidden p-4">
+                {renderBarraVisita()}
                 <div className="flex h-[50vh] flex-col items-center justify-center gap-4">
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                     <span className="text-base">Cargando detalles de la ejecución...</span>
@@ -420,71 +508,7 @@ export const FichaDetailView = () => {
     return (
         <div className="shadcn-scope w-full max-w-full overflow-x-hidden p-4">
 
-            {(otrosPuntosEjecutados.length > 0 || puntosPendientesVisita.length > 0) && (() => {
-                // Todos los puntos de la visita, ordenados por la hora en que se hicieron (el primero que se hizo es el Punto 1)
-                const claveActual = ficha?.ma_muestreo_fechai && ficha?.ma_muestreo_horai ? `${String(ficha.ma_muestreo_fechai).slice(0, 10)} ${String(ficha.ma_muestreo_horai).slice(0, 5)}` : null;
-                const puntos = [
-                    { id_ficha: Number(ficha?.id_fichaingresoservicio), punto: ficha?.punto_muestreo || null, correlativo: String(ficha?.frecuencia_correlativo || ''), hora: claveActual },
-                    ...otrosPuntosEjecutados,
-                ].sort((a, b) => (a.hora && b.hora ? a.hora.localeCompare(b.hora) : a.hora ? -1 : b.hora ? 1 : a.id_ficha - b.id_ficha));
-                const actual = String(Number(ficha?.id_fichaingresoservicio));
-                // La firma del observador es una por visita: basta con que algún punto la tenga registrada
-                const nombreObs = (n: any) => !!n && n !== 'S/D';
-                const hayObservador = nombreObs(procesos?.instalacion?.nombreObservador) || nombreObs(procesos?.retiro?.nombreObservador) || otrosPuntosEjecutados.some((p) => p.observador);
-                return (
-                    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                        <IconMapPin size={16} className="shrink-0 text-primary" />
-                        <span className="font-medium text-foreground">
-                            Visita con {puntos.length + puntosPendientesVisita.length} puntos
-                            {puntosPendientesVisita.length > 0 && (
-                                <span className="font-normal text-muted-foreground"> · {puntos.length} ejecutado{puntos.length === 1 ? '' : 's'}, {puntosPendientesVisita.length} pendiente{puntosPendientesVisita.length === 1 ? '' : 's'}</span>
-                            )}
-                        </span>
-                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Punto de la visita">
-                            {puntos.map((p, i) => (
-                                <button
-                                    key={p.id_ficha}
-                                    type="button"
-                                    aria-pressed={String(p.id_ficha) === actual}
-                                    onClick={() => { if (String(p.id_ficha) !== actual) setSelectedFicha(p.id_ficha, p.correlativo); }}
-                                    className={cn(
-                                        'flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
-                                        String(p.id_ficha) === actual ? 'border-foreground ring-1 ring-foreground' : 'border-border'
-                                    )}
-                                >
-                                    <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-success text-[10px] font-semibold text-white">✓</span>
-                                    <span>
-                                        <span className="block font-medium">Punto {i + 1}{p.punto ? ` · ${p.punto}` : ''}</span>
-                                        {p.hora && <span className="block text-[11.5px] text-muted-foreground">{p.hora.slice(11)}</span>}
-                                    </span>
-                                </button>
-                            ))}
-                            {puntosPendientesVisita.map((p, i) => (
-                                <div
-                                    key={`pendiente-${p.id_ficha}`}
-                                    title="Este punto todavía no se ejecuta: no tiene datos que ver"
-                                    className="flex cursor-default items-center gap-2 rounded-lg border border-dashed border-border bg-background px-3 py-1.5 text-left text-[13px] text-muted-foreground"
-                                >
-                                    <span className="grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] border-border text-[10px] font-semibold" aria-hidden="true">{puntos.length + i + 1}</span>
-                                    <span>
-                                        <span className="block font-medium">Punto {puntos.length + i + 1}{p.punto ? ` · ${p.punto}` : ''}</span>
-                                        <span className="block text-[11.5px]">Pendiente</span>
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                        {acompananteVisita && (
-                            <span className="text-[13px] text-muted-foreground">Acompañante: <span className="font-medium text-foreground">{acompananteVisita}</span></span>
-                        )}
-                        {!hayObservador && (
-                            <span className="flex items-center gap-1.5 text-[13px] font-medium text-amber-700">
-                                <IconAlertTriangle size={15} className="shrink-0" />
-                                Falta registrar la firma del observador: la visita no se puede dar por cerrada.
-                            </span>
-                        )}
-                    </div>
-                );
-            })()}
+            {renderBarraVisita()}
 
             {/* Cabecera: identidad del muestreo y acciones. El detalle de datos va en el panel "Resumen" */}
             <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
@@ -1052,6 +1076,21 @@ export const FichaDetailView = () => {
                                 <h4 className="m-0 text-lg font-semibold text-primary">Documentos de Respaldo</h4>
                                 <span className="text-xs text-muted-foreground">Archivos PDF generados para el cliente y laboratorios</span>
                             </div>
+
+                            {isPuntual && (otrosPuntosEjecutados.length > 0 || puntosPendientesVisita.length > 0) && (
+                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
+                                    <span className="text-[13px] font-semibold text-foreground">Generar el FoMa de la visita</span>
+                                    <span className="text-xs text-muted-foreground">Según el OI: uno por punto, y uno solo para los puntos que comparten OI (en Certificación ASC, uno para toda la visita mientras no haya OI).</span>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('oi')}>
+                                            {generandoFoma === 'oi' ? 'Generando...' : 'Según el OI'}
+                                        </Button>
+                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('visita')}>
+                                            {generandoFoma === 'visita' ? 'Generando...' : 'Uno con todos los puntos'}
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
 
                             {media?.documentos && media.documentos.length > 0 ? (
                                 <div className="flex flex-col gap-6">

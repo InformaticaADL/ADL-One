@@ -16,6 +16,8 @@ import ExcelJS from 'exceljs';
 import { getTransporter } from '../config/mailer.js';
 import { ubicacionDesdeUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
+import { sqlAnalisisVigentes, sqlQuitarSobrantes } from '../utils/analisisDelMuestreo.js';
+import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
 
 class FichaIngresoService {
 
@@ -860,6 +862,16 @@ class FichaIngresoService {
                 estadoNuevo: 'Pendiente Técnica', // Default Initial State
                 observacion: obs // Restore user observation
             });
+            if (indicacion) {
+                await this.logHistorial(transaction, {
+                    idFicha: newId,
+                    idUsuario: userId,
+                    accion: 'OBSERVACION_MUESTREADOR',
+                    estadoAnterior: '',
+                    estadoNuevo: 'Pendiente Técnica',
+                    observacion: `Observación para el muestreador: ${indicacion}`
+                });
+            }
 
             if (!externa) await transaction.commit();
             logger.info(`Ficha creada${externa ? ' (a la espera de confirmar el grupo)' : ' con éxito'}. ID: ${newId}`);
@@ -2267,6 +2279,38 @@ class FichaIngresoService {
         }
     }
 
+    // Antes de validar una visita: la indicación tiene que caber en TODOS los puntos, para no aprobar unos y otros no.
+    async _exigirLargoIndicacion(pool, ids, texto, etapa) {
+        if (!String(texto ?? '').trim()) return;
+        const filas = (await pool.request().query(
+            `SELECT id_fichaingresoservicio id, observacion_muestreador obs FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio IN (${ids.map(Number).join(',')})`
+        )).recordset;
+        for (const f of filas) this._textoConIndicacion(f.id, f.obs, texto, etapa);
+    }
+
+    _textoConIndicacion(id, actual, texto, etapa) {
+        const completo = sumarIndicacion(actual, texto, etapa);
+        if (completo && completo.length > LARGO_INDICACION) {
+            throw this._errorDatos(`La observación para el muestreador de la ficha ${id} quedaría con ${completo.length} caracteres y el máximo es ${LARGO_INDICACION}. Acorte el texto.`);
+        }
+        return completo;
+    }
+
+    // Suma la indicación de Técnica o Coordinación a la ficha, dentro de la misma transacción de su validación
+    async _sumarIndicacionMuestreador(transaction, { id, texto, etapa, userId, estado }) {
+        if (!String(texto ?? '').trim()) return;
+        const actual = (await new sql.Request(transaction).input('id', sql.Numeric(10, 0), id)
+            .query('SELECT observacion_muestreador obs FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @id')).recordset[0];
+        const completo = this._textoConIndicacion(id, actual?.obs, texto, etapa);
+        if (completo === null) return;
+        await new sql.Request(transaction).input('id', sql.Numeric(10, 0), id).input('obs', sql.VarChar(LARGO_INDICACION), completo)
+            .query('UPDATE App_Ma_FichaIngresoServicio_ENC SET observacion_muestreador = @obs WHERE id_fichaingresoservicio = @id');
+        await this.logHistorial(transaction, {
+            idFicha: id, idUsuario: userId, accion: 'OBSERVACION_MUESTREADOR', estadoAnterior: estado, estadoNuevo: estado,
+            observacion: `Observación para el muestreador agregada por ${etapa === 'coordinacion' ? 'Coordinación' : 'el Área Técnica'}: ${String(texto).trim()}`,
+        });
+    }
+
     async logHistorial(transaction, { idFicha, idUsuario, accion, estadoAnterior, estadoNuevo, observacion }) {
         try {
             const request = new sql.Request(transaction);
@@ -2314,7 +2358,9 @@ class FichaIngresoService {
                     WHERE h.id_fichaingresoservicio = @id
                     ORDER BY h.fecha DESC
                 `);
-            return result.recordset;
+            const nota = (await pool.request().input('id', sql.Numeric(10, 0), id)
+                .query('SELECT observacion_muestreador obs FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @id')).recordset[0]?.obs;
+            return completarHistorial(result.recordset, nota);
         } catch (error) {
             logger.error('Error getting history:', error);
             return [];
@@ -2342,7 +2388,7 @@ class FichaIngresoService {
         if (!con_observador) throw this._errorDatos('Falta registrar la firma del observador: la visita no se puede aprobar hasta que el muestreador la registre.');
     }
 
-    async approveFicha(id, { observaciones, sinNotificar = false }, user) {
+    async approveFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
@@ -2367,6 +2413,7 @@ class FichaIngresoService {
                 estadoNuevo: 'Pendiente Coordinación',
                 observacion: observaciones || ''
             });
+            await this._sumarIndicacionMuestreador(transaction, { id, texto: indicacionMuestreador, etapa: 'tecnica', userId: user.id, estado: 'Pendiente Coordinación' });
 
             await transaction.commit();
 
@@ -2426,7 +2473,7 @@ class FichaIngresoService {
     // Aprueba de una vez TODOS los puntos de la visita a la que pertenece la ficha `id` (los que están pendientes en esa etapa), con las
     // mismas observaciones. Se envía un solo aviso (el de la ficha desde la que se aprueba). etapa: 'tecnica' | 'coordinacion'.
     // Una ficha que no es parte de un grupo se aprueba sola.
-    async aprobarVisita(id, { observaciones, etapa }, user) {
+    async aprobarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
@@ -2439,11 +2486,12 @@ class FichaIngresoService {
         // la ficha desde la que se aprueba va primero: es la que avisa
         pendientes.sort((a, b) => (a === Number(id) ? -1 : b === Number(id) ? 1 : a - b));
         if (pendientes.length === 0) throw this._errorDatos('Ningún punto de la visita está pendiente en esta etapa.');
+        await this._exigirLargoIndicacion(pool, pendientes, indicacionMuestreador, etapa);
         const aprobados = [];
         const fallidos = [];
         const aprobarUno = (idPunto, i) => (etapa === 'coordinacion'
-            ? this.approveCoordinacion(idPunto, { observaciones, sinNotificar: i > 0 }, user)
-            : this.approveFicha(idPunto, { observaciones, sinNotificar: i > 0 }, user));
+            ? this.approveCoordinacion(idPunto, { observaciones, indicacionMuestreador, sinNotificar: i > 0 }, user)
+            : this.approveFicha(idPunto, { observaciones, indicacionMuestreador, sinNotificar: i > 0 }, user));
         logger.info(`[aprobarVisita] etapa ${etapa}: ficha ${id}, grupo con ${ids.length} puntos, pendientes en esta etapa: ${pendientes.join(', ')}`);
         for (let i = 0; i < pendientes.length; i++) {
             try {
@@ -2469,7 +2517,7 @@ class FichaIngresoService {
     // Devuelve a Comercial de una vez TODOS los puntos de la visita de la ficha `id` que están pendientes en esa etapa (técnica o coordinación), con el
     // mismo motivo. Es el rechazo de la visita completa: antes solo se podía rechazar un punto y los demás quedaban esperando. Un solo aviso (el
     // de la ficha desde la que se rechaza). Una ficha que no es parte de un grupo se rechaza sola.
-    async rechazarVisita(id, { observaciones, etapa }, user) {
+    async rechazarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
         if (!String(observaciones || '').trim()) throw this._errorDatos('Para devolver la visita debe indicar el motivo.');
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
@@ -2481,11 +2529,12 @@ class FichaIngresoService {
         const pendientes = estados.filter((e) => valida.includes(Number(e.id_validaciontecnica))).map((e) => Number(e.id_fichaingresoservicio));
         pendientes.sort((a, b) => (a === Number(id) ? -1 : b === Number(id) ? 1 : a - b));
         if (pendientes.length === 0) throw this._errorDatos('Ningún punto de la visita está pendiente en esta etapa.');
+        await this._exigirLargoIndicacion(pool, pendientes, indicacionMuestreador, etapa);
         const rechazados = [];
         const fallidos = [];
         const rechazarUno = (idPunto, i) => (etapa === 'coordinacion'
-            ? this.reviewCoordinacion(idPunto, { observaciones, sinNotificar: i > 0 }, user)
-            : this.rejectFicha(idPunto, { observaciones, sinNotificar: i > 0 }, user));
+            ? this.reviewCoordinacion(idPunto, { observaciones, indicacionMuestreador, sinNotificar: i > 0 }, user)
+            : this.rejectFicha(idPunto, { observaciones, indicacionMuestreador, sinNotificar: i > 0 }, user));
         logger.info(`[rechazarVisita] etapa ${etapa}: ficha ${id}, grupo con ${ids.length} puntos, pendientes en esta etapa: ${pendientes.join(', ')}`);
         for (let i = 0; i < pendientes.length; i++) {
             try {
@@ -2860,7 +2909,7 @@ class FichaIngresoService {
         }
     }
 
-    async rejectFicha(id, { observaciones, sinNotificar = false }, user) {
+    async rejectFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
         try {
@@ -2880,6 +2929,7 @@ class FichaIngresoService {
                 estadoNuevo: 'Rechazada Técnica',
                 observacion: observaciones || ''
             });
+            await this._sumarIndicacionMuestreador(transaction, { id, texto: indicacionMuestreador, etapa: 'tecnica', userId: user.id, estado: 'Rechazada Técnica' });
 
             await transaction.commit();
 
@@ -2931,7 +2981,7 @@ class FichaIngresoService {
     }
 
 
-    async approveCoordinacion(id, { observaciones, sinNotificar = false }, user) {
+    async approveCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool); // Require transaction for history consistency
@@ -2970,6 +3020,7 @@ class FichaIngresoService {
                 estadoNuevo: estadoFin,
                 observacion: observaciones || ''
             });
+            await this._sumarIndicacionMuestreador(transaction, { id, texto: indicacionMuestreador, etapa: 'coordinacion', userId: user.id, estado: estadoFin });
 
             await transaction.commit();
 
@@ -3020,7 +3071,7 @@ class FichaIngresoService {
         }
     }
 
-    async reviewCoordinacion(id, { observaciones, sinNotificar = false }, user) {
+    async reviewCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
 
@@ -3047,6 +3098,7 @@ class FichaIngresoService {
                 estadoNuevo: 'Revisar (Coord)',
                 observacion: observaciones || ''
             });
+            await this._sumarIndicacionMuestreador(transaction, { id, texto: indicacionMuestreador, etapa: 'coordinacion', userId: user.id, estado: 'Revisar (Coord)' });
 
             await transaction.commit();
 
@@ -4336,12 +4388,7 @@ class FichaIngresoService {
                 const analisisRequest = new sql.Request(transaction);
                 analisisRequest.input('idFicha', sql.Numeric(10, 0), idFichaIngresoServicio);
 
-                const analisisResult = await analisisRequest.query(`
-            SELECT *
-                FROM App_Ma_FichaIngresoServicio_DET 
-                    WHERE id_fichaingresoservicio = @idFicha 
-                    ORDER BY item
-                `);
+                const analisisResult = await analisisRequest.query(sqlAnalisisVigentes());
 
                 // Insertar cada análisis en resultados
                 for (const analisis of analisisResult.recordset) {
@@ -4440,6 +4487,15 @@ class FichaIngresoService {
                 )
                     `);
                     }
+                }
+
+                // Si el muestreo tenía una copia anterior de la ficha, se quitan los análisis que ya no corresponden (sin resultado y sin empezar)
+                if (frecuenciaCorrelativo) {
+                    await new sql.Request(transaction)
+                        .input('idFicha', sql.Numeric(10, 0), idFichaIngresoServicio)
+                        .input('correlativo', sql.VarChar(50), frecuenciaCorrelativo)
+                        .input('idAgenda', sql.Numeric(10, 0), id)
+                        .query(sqlQuitarSobrantes());
                 }
 
                 // 3. MANEJO DE EQUIPOS EN App_Ma_Equipos_MUESTREOS (Lógica "Stayers Guard" V5.1)
@@ -6225,7 +6281,7 @@ class FichaIngresoService {
                         } else if (lowerFile.includes('foto') && /\.(jpg|jpeg|png)$/i.test(file)) {
                             fsPhotos.push(publicUrl);
                         } else if (lowerFile.endsWith('.pdf')) {
-                            if (lowerFile.startsWith('foma_') && !lowerFile.startsWith('foma_visita_')) {
+                            if (lowerFile.startsWith('foma_') && !lowerFile.startsWith('foma_visita_') && !lowerFile.startsWith('foma_grupo_')) {
                                 fsDocs.push({
                                     nombre: file,
                                     tipo: 'FoMa',
@@ -6275,6 +6331,8 @@ class FichaIngresoService {
                     if (propio && hermanos.length > 0) {
                         const vistos = new Set((media.documentos || []).map((d) => d.nombre));
                         const docsVisita = [];
+                        // En una visita, el FoMa que hay en la carpeta del punto es solo el suyo
+                        (media.documentos || []).forEach((d) => { if (d.tipo === 'FoMa') d.label = 'FoMa de este punto'; });
                         for (const punto of [propio, ...hermanos]) {
                             const base = String(punto.frecuencia_correlativo || '').trim();
                             const candidatas = [...new Set([base, base.replace('Pendiente', 'Ejecutado'), base.replace('Ejecutado', 'Pendiente')])];
@@ -6284,13 +6342,14 @@ class FichaIngresoService {
                                 for (const archivo of fs.readdirSync(dir)) {
                                     const minus = archivo.toLowerCase();
                                     if (!minus.endsWith('.pdf') || vistos.has(archivo)) continue;
-                                    const esFoma = minus.startsWith('foma_visita_');
+                                    const esFomaGrupo = minus.startsWith('foma_grupo_');
+                                    const esFoma = esFomaGrupo || minus.startsWith('foma_visita_');
                                     const esCadena = minus.startsWith('cadenacustodiavisita_');
                                     if (!esFoma && !esCadena) continue;
                                     vistos.add(archivo);
                                     const ruta = '/fotos/' + carpeta + '/' + archivo;
                                     if (esFoma) {
-                                        docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: 'FoMa de la visita', visita: true });
+                                        docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: esFomaGrupo ? 'FoMa de los puntos que comparten OI' : 'FoMa de la visita (todos los puntos)', visita: true });
                                     } else {
                                         const m = /^cadenacustodiavisita_[^_]+_(.+)\.pdf$/i.exec(archivo);
                                         docsVisita.push({ nombre: archivo, tipo: 'Cadena de Custodia', ruta, label: m ? m[1].replace(/_/g, ' ') : 'General', visita: true });
@@ -6598,6 +6657,27 @@ class FichaIngresoService {
         }
         resultado.visita = visita;
         return resultado;
+    }
+
+    // FoMa de una visita a pedido: formato 'oi' (uno por punto o por los que comparten OI) o 'visita' (uno solo con todos los puntos)
+    async generarFomaVisita(idAgendamam, formato) {
+        const baseUrl = process.env.APP_MAM_API_URL;
+        if (!baseUrl || !process.env.INTERNAL_API_KEY) throw this._errorDatos('La generación de documentos de ADL SAMPLING no está configurada en este servidor.', 503);
+        let response;
+        try {
+            response = await fetch(`${baseUrl}/ficha/interno/generar-foma-visita`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_KEY },
+                body: JSON.stringify({ id_agendamam: Number(idAgendamam), formato: formato === 'visita' ? 'visita' : 'oi' }),
+                signal: AbortSignal.timeout(60000),
+            });
+        } catch (e) {
+            logger.warn('No se pudo pedir el FoMa de la visita:', e.message);
+            throw this._errorDatos('No se pudo comunicar con ADL SAMPLING para generar el FoMa. Intente nuevamente.', 503);
+        }
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw this._errorDatos(body.message || `No se pudo generar el FoMa (HTTP ${response.status}).`, response.status);
+        return { archivos: body.archivos || [] };
     }
 
     // ¿Este muestreo es parte de una visita con otros puntos (mismo grupo y mismo N° de servicio, sin cancelados)?

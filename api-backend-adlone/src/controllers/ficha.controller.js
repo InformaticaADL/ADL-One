@@ -288,40 +288,40 @@ class FichaIngresoController {
     async approve(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const userData = req.user || { id: 0 };
 
             // Una ficha que es punto de una visita nunca se aprueba ni se rechaza sola: se aplica a todos los puntos de la visita.
             if (await fichaService.esParteDeVisita(id)) {
-                const resultVisita = await fichaService.aprobarVisita(id, { observaciones, etapa: 'tecnica' }, userData);
+                const resultVisita = await fichaService.aprobarVisita(id, { observaciones, indicacionMuestreador, etapa: 'tecnica' }, userData);
                 return successResponse(res, resultVisita, 'Visita aceptada');
             }
 
-            const result = await fichaService.approveFicha(id, { observaciones }, userData);
+            const result = await fichaService.approveFicha(id, { observaciones, indicacionMuestreador }, userData);
             return successResponse(res, result, 'Ficha aceptada exitosamente');
         } catch (err) {
             logger.error('Error in approve ficha controller:', err);
-            return errorResponse(res, 'Error al aceptar la ficha', 500, err.message);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al aceptar la ficha', err.statusCode || 500, err.message);
         }
     }
 
     async reject(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const userData = req.user || { id: 0 };
 
             // Una ficha que es punto de una visita nunca se aprueba ni se rechaza sola: se aplica a todos los puntos de la visita.
             if (await fichaService.esParteDeVisita(id)) {
-                const resultVisita = await fichaService.rechazarVisita(id, { observaciones, etapa: 'tecnica' }, userData);
+                const resultVisita = await fichaService.rechazarVisita(id, { observaciones, indicacionMuestreador, etapa: 'tecnica' }, userData);
                 return successResponse(res, resultVisita, 'Visita devuelta a Comercial');
             }
 
-            const result = await fichaService.rejectFicha(id, { observaciones }, userData);
+            const result = await fichaService.rejectFicha(id, { observaciones, indicacionMuestreador }, userData);
             return successResponse(res, result, 'Ficha rechazada exitosamente');
         } catch (err) {
             logger.error('Error in reject ficha controller:', err);
-            return errorResponse(res, 'Error al rechazar la ficha', 500, err.message);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al rechazar la ficha', err.statusCode || 500, err.message);
         }
     }
 
@@ -329,10 +329,10 @@ class FichaIngresoController {
     async aprobarVisita(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const etapa = req.params.etapa === 'coordinacion' ? 'coordinacion' : 'tecnica';
             const userData = req.user || { id: 0 };
-            const result = await fichaService.aprobarVisita(id, { observaciones, etapa }, userData);
+            const result = await fichaService.aprobarVisita(id, { observaciones, indicacionMuestreador, etapa }, userData);
             return successResponse(res, result, 'Visita aprobada');
         } catch (err) {
             logger.error('Error in aprobarVisita controller:', err);
@@ -430,10 +430,10 @@ class FichaIngresoController {
     async rechazarVisita(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const etapa = req.params.etapa === 'coordinacion' ? 'coordinacion' : 'tecnica';
             const userData = req.user || { id: 0 };
-            const result = await fichaService.rechazarVisita(id, { observaciones, etapa }, userData);
+            const result = await fichaService.rechazarVisita(id, { observaciones, indicacionMuestreador, etapa }, userData);
             return successResponse(res, result, 'Visita devuelta a Comercial');
         } catch (err) {
             logger.error('Error in rechazarVisita controller:', err);
@@ -444,40 +444,40 @@ class FichaIngresoController {
     async approveCoordinacion(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const userData = req.user || { id: 0 };
 
             // Una ficha que es punto de una visita nunca se aprueba ni se rechaza sola: se aplica a todos los puntos de la visita.
             if (await fichaService.esParteDeVisita(id)) {
-                const resultVisita = await fichaService.aprobarVisita(id, { observaciones, etapa: 'coordinacion' }, userData);
+                const resultVisita = await fichaService.aprobarVisita(id, { observaciones, indicacionMuestreador, etapa: 'coordinacion' }, userData);
                 return successResponse(res, resultVisita, 'Visita aceptada por coordinación');
             }
 
-            const result = await fichaService.approveCoordinacion(id, { observaciones }, userData);
+            const result = await fichaService.approveCoordinacion(id, { observaciones, indicacionMuestreador }, userData);
             return successResponse(res, result, 'Ficha aceptada por coordinación exitosamente');
         } catch (err) {
             logger.error('Error in approveCoordinacion controller:', err);
-            return errorResponse(res, 'Error al aceptar la ficha desde coordinación', 500, err.message);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al aceptar la ficha desde coordinación', err.statusCode || 500, err.message);
         }
     }
 
     async reviewCoordinacion(req, res) {
         try {
             const { id } = req.params;
-            const { observaciones } = req.body;
+            const { observaciones, indicacionMuestreador } = req.body;
             const userData = req.user || { id: 0 };
 
             // Una ficha que es punto de una visita nunca se aprueba ni se rechaza sola: se aplica a todos los puntos de la visita.
             if (await fichaService.esParteDeVisita(id)) {
-                const resultVisita = await fichaService.rechazarVisita(id, { observaciones, etapa: 'coordinacion' }, userData);
+                const resultVisita = await fichaService.rechazarVisita(id, { observaciones, indicacionMuestreador, etapa: 'coordinacion' }, userData);
                 return successResponse(res, resultVisita, 'Visita devuelta a Comercial');
             }
 
-            const result = await fichaService.reviewCoordinacion(id, { observaciones }, userData);
+            const result = await fichaService.reviewCoordinacion(id, { observaciones, indicacionMuestreador }, userData);
             return successResponse(res, result, 'Ficha enviada a revisión exitosamente');
         } catch (err) {
             logger.error('Error in reviewCoordinacion controller:', err);
-            return errorResponse(res, 'Error al enviar la ficha a revisión', 500, err.message);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al enviar la ficha a revisión', err.statusCode || 500, err.message);
         }
     }
 
@@ -869,9 +869,15 @@ class FichaIngresoController {
 
     async regenerarDocumentos(req, res) {
         try {
-            const { id_agendamam, foma, cadena } = req.body;
+            const { id_agendamam, foma, cadena, formato_foma: formatoFoma } = req.body;
             if (!id_agendamam) {
                 return errorResponse(res, 'id_agendamam requerido', 400);
+            }
+
+            // FoMa de una visita en el formato que se elija
+            if (formatoFoma) {
+                const generado = await fichaService.generarFomaVisita(id_agendamam, formatoFoma);
+                return successResponse(res, generado, 'FoMa generado');
             }
 
             const result = await fichaService.regenerarDocumentos(id_agendamam, {
@@ -882,7 +888,7 @@ class FichaIngresoController {
             return successResponse(res, result, 'Regeneración de documentos procesada');
         } catch (err) {
             logger.error('Error in regenerarDocumentos controller:', err);
-            return errorResponse(res, 'Error al regenerar documentos', 500, err.message);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al regenerar documentos', err.statusCode || 500, err.message);
         }
     }
 
