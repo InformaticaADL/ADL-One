@@ -4,6 +4,7 @@ import logger from '../utils/logger.js';
 import fs from 'fs';
 import path from 'path';
 import { equipoService } from './equipo.service.js';
+import { muestreoAAnular } from '../utils/anulacionSolicitada.js';
 
 class UrsService {
     /**
@@ -919,11 +920,36 @@ class UrsService {
                 }
             }
 
+            if (Number(solicitud?.id_tipo) === 12 && nuevoEstado === 'ACEPTADA') {
+                await this._anularMuestreoSolicitado(solicitud, idUsuario);
+            }
+
             return solicitud;
         } catch (error) {
             logger.error('Error in UrsService.updateStatus:', error);
             throw error;
         }
+    }
+
+    // Aceptar una «Anulación de Servicio/Muestreo» anula ese muestreo (antes solo cambiaba el estado de la solicitud). Si no se puede, queda escrito en
+    // la solicitud con el motivo, para anularlo a mano; el cambio de estado no se deshace.
+    async _anularMuestreoSolicitado(solicitud, idUsuario) {
+        let mensaje;
+        try {
+            const pedido = muestreoAAnular(solicitud.datos_json, solicitud.observaciones);
+            if (!pedido) throw new Error('la solicitud no indica el muestreo o el motivo');
+            const pool = await getConnection();
+            const fila = (await pool.request().input('id', sql.Numeric(10, 0), pedido.idAgenda)
+                .query('SELECT id_fichaingresoservicio AS ficha FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @id')).recordset[0];
+            if (!fila) throw new Error('el muestreo ya no existe');
+            const { default: fichaService } = await import('./ficha.service.js');
+            await fichaService.cancelAgendaSampling(pedido.idAgenda, fila.ficha, { id: idUsuario }, pedido.observacion, pedido.idMotivo);
+            mensaje = `Muestreo ${pedido.frecuencia} anulado al aceptar la solicitud.`;
+        } catch (e) {
+            logger.warn(`Solicitud ${solicitud.id_solicitud}: no se anuló el muestreo: ${e.message}`);
+            mensaje = `La solicitud quedó aceptada, pero el muestreo NO se anuló: ${e.message}. Anúlalo desde el calendario.`;
+        }
+        try { await this.addComment(solicitud.id_solicitud, idUsuario, mensaje, false, [], null, true); } catch (e) { logger.warn(`No se pudo anotar en la solicitud: ${e.message}`); }
     }
 
     /**

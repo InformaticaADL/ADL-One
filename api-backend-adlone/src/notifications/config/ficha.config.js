@@ -185,10 +185,18 @@ export const FICHA_CONFIG = [
         codigo: 'FICHA_MUESTREO_COMPLETADO',
         categoria: 'FICHA',
         outcome: 'INFORMATIVA',
-        asunto: 'Muestreo Completado: {REGISTRO} - Servicio {NUMERO_SERVICIO}/{TOTAL_SERVICIOS}',
-        titulo: 'Muestreo Completado',
+        // Una visita (varios puntos) se anuncia una sola vez, cuando están todos sus puntos y las firmas
+        asunto: (c) => `${c.TIPO_REGISTRO === 'Visita' ? 'Visita completada' : 'Muestreo Completado'}: ${c.REGISTRO} - Servicio ${c.numero_servicio ?? c.NUMERO_SERVICIO ?? 1}/${c.total_servicios ?? c.TOTAL_SERVICIOS ?? 1}`,
+        titulo: (c) => (c.TIPO_REGISTRO === 'Visita' ? 'Visita completada' : 'Muestreo Completado'),
         resumen: 'Se completó el servicio {NUMERO_SERVICIO}/{TOTAL_SERVICIOS} de la {TIPO_REGISTRO_MIN} {REGISTRO}.',
-        campos: FICHA_CAMPOS_BASE,
+        // El detalle de los puntos va en su propio bloque (por eso no se repite la lista de nombres)
+        campos: [
+            ...FICHA_CAMPOS_BASE.filter((c) => !['{PUNTO_FICHA}', '{LISTA_PUNTOS_VISITA}'].includes(c.variable)),
+            { icono: '👤', label: 'Muestreador', variable: '{MUESTREADOR}' },
+            { icono: '✍️', label: 'Observador en terreno', variable: '{OBSERVADOR}' },
+            { icono: '✍️', label: 'Supervisor', variable: '{SUPERVISOR}' },
+        ],
+        bloqueEspecial: 'puntosCompletados',
         eventoMeta: EVENTO_META,
         cta: CTA_EJECUTADOS,
     },

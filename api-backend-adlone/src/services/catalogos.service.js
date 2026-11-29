@@ -1,6 +1,7 @@
 import { getConnection } from '../config/database.js';
 import sql from 'mssql';
 import logger from '../utils/logger.js';
+import { filaConElMismoNombre } from '../utils/nombreRepetido.js';
 
 // Whitelist of tables accessible via the generic maestros API
 const ALLOWED_TABLES = new Set([
@@ -13,12 +14,28 @@ const ALLOWED_TABLES = new Set([
   'mae_dispositivohidraulico', 'mae_solicitud_tipo', 'mae_permiso',
   'mae_notificacion_regla', 'mae_evento_notificacion', 'mae_comuna', 'mae_zonautm',
   'mae_competencia', 'mae_estado_equipo', 'mae_equipo_catalogo', 'mae_tecnica', 'mae_seccion',
-  'mae_normativa', 'mae_normativareferencia', 'App_Ma_ReferenciaAnalisis', 'mae_motivocancelacion'
+  'mae_normativa', 'mae_normativareferencia', 'App_Ma_ReferenciaAnalisis', 'mae_motivocancelacion', 'mae_laboratorioensayo'
 ]);
 
 // Catálogos que solo se LEEN (para mostrar el nombre en vez del número de una clave foránea en los formularios de Maestros). No están en la lista
 // de arriba a propósito: así no se pueden crear, editar ni deshabilitar por la API genérica.
 const LOOKUP_ONLY_TABLES = new Set(['mae_region', 'mae_tipoagua', 'mae_barrio', 'mae_zonas', 'mae_zonageografica']);
+
+// Maestros que no admiten dos registros con el mismo nombre
+const NOMBRE_UNICO = {
+  mae_laboratorioensayo: { columnaId: 'id_laboratorioensayo', columnaNombre: 'nombre_laboratorioensayo', que: 'un laboratorio' },
+};
+
+const exigirNombreUnico = async (pool, tableName, data, idActual) => {
+  const regla = NOMBRE_UNICO[String(tableName).toLowerCase()];
+  if (!regla || data[regla.columnaNombre] === undefined) return;
+  const filas = (await pool.request().query(`SELECT ${regla.columnaId}, ${regla.columnaNombre}, habilitado FROM ${tableName}`)).recordset;
+  const igual = filaConElMismoNombre(filas, { ...regla, nombre: data[regla.columnaNombre], idActual });
+  if (!igual) return;
+  const error = new Error(`Ya existe ${regla.que} con ese nombre${igual.habilitado === 'N' ? ' (está deshabilitado: puedes habilitarlo)' : ''}.`);
+  error.statusCode = 409;
+  throw error;
+};
 
 // Dónde se usa cada registro de un maestro: [tabla, columna] que lo referencian. Se cuentan las filas de esas tablas por valor (solo columnas que existan).
 const FICHA = 'App_Ma_FichaIngresoServicio_ENC';
@@ -34,7 +51,7 @@ const USO_DE_MAESTROS = {
   mae_centro: [[FICHA, 'id_centro']],
   mae_empresa: [[FICHA, 'id_empresa'], ['mae_centro', 'id_empresa'], ['mae_contacto', 'id_empresa']],
   mae_empresaservicios: [['mae_empresa', 'id_empresaservicio'], ['mae_contacto', 'id_empresaservicio']],
-  mae_cargo: [['mae_usuario', 'id_cargo'], ['mae_contacto', 'id_cargo']],
+  mae_cargo: [['mae_usuario', 'id_cargo'], ['mae_contacto', 'id_cargo'], ['mae_muestreador', 'id_cargo']],
   mae_muestreador: [['App_Ma_Agenda_MUESTREOS', 'id_muestreador'], ['App_Ma_Agenda_MUESTREOS', 'id_muestreador2']],
   mae_umedida: [['mae_tecnica', 'id_umedida']],
   mae_comuna: [['mae_centro', 'id_comuna'], ['mae_empresaservicios', 'id_comuna']],
@@ -46,6 +63,7 @@ const USO_DE_MAESTROS = {
   mae_normativa: [['App_Ma_ReferenciaAnalisis', 'id_normativa'], ['mae_NormativaReferencia', 'id_normativa']],
   mae_normativareferencia: [['App_Ma_ReferenciaAnalisis', 'id_normativareferencia']],
   mae_tecnica: [['App_Ma_Resultados', 'id_tecnica'], ['App_Ma_FichaIngresoServicio_DET', 'id_tecnica'], ['App_Ma_ReferenciaAnalisis', 'id_tecnica']],
+  mae_laboratorioensayo: [['App_Ma_FichaIngresoServicio_DET', 'id_laboratorioensayo'], ['App_Ma_FichaIngresoServicio_DET', 'id_laboratorioensayo_2'], ['App_Ma_Resultados', 'id_laboratorioensayo']],
 };
 
 // Columns that must never be returned by the generic getMaestroData endpoint
@@ -536,6 +554,7 @@ export const catalogosService = {
       assertTable(tableName);
       Object.keys(data).forEach(k => assertIdentifier(k, 'column'));
       const pool = await getConnection();
+      await exigirNombreUnico(pool, tableName, data, null);
 
       // Check if table has an identity column
       const identityCheck = await pool.request()
@@ -592,6 +611,7 @@ export const catalogosService = {
       assertIdentifier(idName, 'id column');
       Object.keys(data).forEach(k => assertIdentifier(k, 'column'));
       const pool = await getConnection();
+      await exigirNombreUnico(pool, tableName, data, idValue);
       const updates = Object.keys(data).map(key => `${key} = @${key}`).join(', ');
 
       const request = pool.request();

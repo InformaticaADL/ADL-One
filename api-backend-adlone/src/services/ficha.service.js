@@ -1,3 +1,6 @@
+import { comoAvisoDePunto } from '../utils/registroDelPunto.js';
+import { detalleDeVisitaCompletada } from '../utils/visitaCompletada.js';
+import { SIN_LABORATORIO_PENDIENTE } from '../utils/informeCompleto.js';
 import sql from '../config/database.js';
 import { modoOiDePrograma, repartirOi } from '../utils/modoOi.js';
 import { getConnection } from '../config/database.js';
@@ -79,6 +82,7 @@ class FichaIngresoService {
                 REGISTRO: esVisita ? `«${centro}» (${puntosVisita.length} puntos)` : `#${idFicha}`,
                 LISTA_PUNTOS_VISITA: esVisita ? puntosVisita.join(', ') : '',
                 PUNTO_FICHA: esVisita ? '' : String(data.punto_muestreo || puntosVisita[0] || '').trim(),
+                PUNTO_PROPIO: String(data.punto_muestreo || '').trim(), // el punto de ESTA ficha, sea o no parte de una visita
                 CORRELATIVO: String(idFicha),
                 ID_FICHA: String(idFicha),
                 ACCION_AREA: accionText,
@@ -202,8 +206,32 @@ class FichaIngresoService {
             const correlativoParts = (row.frecuencia_correlativo || '').split('-');
             const numeroServicio = correlativoParts.length >= 2 ? correlativoParts[1] : '1';
 
+            // Detalle de los puntos de la visita (o del único punto): si no se puede leer, el aviso sale igual sin él
+            let detalle = {};
+            try {
+                const filas = (await pool.request().input('f', sql.Numeric(10, 0), row.id_fichaingresoservicio).query(`
+                    SELECT a.id_fichaingresoservicio AS ficha, a.frecuencia_correlativo, a.estado_caso, a.motivo_cancelacion, gf.orden, e.ma_punto_muestreo AS punto,
+                        CONVERT(varchar(10), a.ma_muestreo_fechai, 103) AS fecha_inicio, a.ma_muestreo_horai AS hora_inicio,
+                        CONVERT(varchar(10), a.ma_muestreo_fechat, 103) AS fecha_termino, a.ma_muestreo_horat AS hora_termino,
+                        m.nombre_muestreador AS muestreador, s.nombre_muestreador AS supervisor,
+                        ISNULL(NULLIF(a.nombre_observadorterreno_retiro, ''), a.nombre_observadorterreno) AS observador,
+                        ISNULL(NULLIF(a.cargo_observadorterreno_retiro, ''), a.cargo_observadorterreno) AS cargo_observador
+                    FROM App_Ma_Agenda_MUESTREOS a
+                    INNER JOIN App_Ma_FichaIngresoServicio_ENC e ON e.id_fichaingresoservicio = a.id_fichaingresoservicio
+                    LEFT JOIN App_Ma_GrupoMuestreo_Ficha gf ON gf.id_fichaingresoservicio = a.id_fichaingresoservicio
+                    LEFT JOIN mae_muestreador m ON m.id_muestreador = ISNULL(NULLIF(a.id_muestreador2, 0), a.id_muestreador)
+                    LEFT JOIN mae_muestreador s ON s.id_muestreador = ISNULL(NULLIF(a.id_supervisor_retiro, 0), a.id_supervisor)
+                    WHERE a.id_fichaingresoservicio = @f
+                       OR a.id_fichaingresoservicio IN (SELECT gh.id_fichaingresoservicio FROM App_Ma_GrupoMuestreo_Ficha gg
+                            INNER JOIN App_Ma_GrupoMuestreo_Ficha gh ON gh.id_grupo = gg.id_grupo WHERE gg.id_fichaingresoservicio = @f)`)).recordset;
+                detalle = detalleDeVisitaCompletada(filas, numeroServicio);
+            } catch (e) {
+                logger.warn(`[MuestreoCompletado] Sin detalle de puntos para la ficha ${row.id_fichaingresoservicio}: ${e.message}`);
+            }
+
             await unsService.trigger('FICHA_MUESTREO_COMPLETADO', {
                 ...baseContext,
+                ...detalle,
                 correlativo: (row.correlativo_txt || String(row.id_fichaingresoservicio)).trim(),
                 numero_servicio: numeroServicio,
                 total_servicios: row.total_servicios || 1,
@@ -269,6 +297,7 @@ class FichaIngresoService {
                 WHERE a.frecuencia_correlativo = @frecuencia
                   AND a.informe_emitido = 'S'
                   AND (a.informe_notificado = 'N' OR a.informe_notificado IS NULL)
+                  AND ${SIN_LABORATORIO_PENDIENTE}
             `);
 
         if (pending.recordset.length === 0) {
@@ -278,12 +307,14 @@ class FichaIngresoService {
         const row = pending.recordset[0];
 
         try {
-            const baseContext = await this.getFichaContextForNotification(
+            const delaFicha = await this.getFichaContextForNotification(
                 row.id_fichaingresoservicio,
                 'Sistema',
                 'Informe Completo',
                 pool
             );
+            // Informe completo y ciclo finalizado son de ESTA ficha: se nombra su punto, no la visita completa
+            const baseContext = comoAvisoDePunto(delaFicha, delaFicha.PUNTO_PROPIO);
 
             await unsService.trigger('FICHA_INFORME_COMPLETO', {
                 ...baseContext,
@@ -296,7 +327,10 @@ class FichaIngresoService {
 
             // Si el trigger ya cerró el ciclo completo de la ficha (id_validaciontecnica=8),
             // avisar una sola vez, controlado por ciclo_notificado.
-            if (row.id_validaciontecnica === 8 && row.ciclo_notificado !== 'S') {
+            const pendientesDeLaFicha = (await pool.request().input('idFicha', sql.Numeric(10, 0), row.id_fichaingresoservicio).query(`
+                SELECT COUNT(*) AS n FROM App_Ma_Agenda_MUESTREOS a
+                WHERE a.id_fichaingresoservicio = @idFicha AND ISNULL(a.estado_caso, '') NOT IN ('CANCELADO', 'ANULADA') AND NOT (${SIN_LABORATORIO_PENDIENTE})`)).recordset[0].n;
+            if (row.id_validaciontecnica === 8 && row.ciclo_notificado !== 'S' && pendientesDeLaFicha === 0) {
                 await unsService.trigger('FICHA_CICLO_FINALIZADO', {
                     ...baseContext,
                     correlativo: (row.correlativo_txt || String(row.id_fichaingresoservicio)).trim(),
@@ -664,6 +698,13 @@ class FichaIngresoService {
             await requestEnc.query(queryEnc);
             logger.info('Encabezado insertado correctamente');
 
+            // Observación para el muestreador (se lee en el teléfono)
+            const indicacion = String(data.observacionMuestreador ?? '').trim().slice(0, 500);
+            if (indicacion) {
+                await new sql.Request(transaction).input('id', sql.Numeric(10, 0), newId).input('obs', sql.VarChar(500), indicacion)
+                    .query('UPDATE App_Ma_FichaIngresoServicio_ENC SET observacion_muestreador = @obs WHERE id_fichaingresoservicio = @id');
+            }
+
             // 3. Insertar Detalle (DET)
             const analisisList = data.analisis || [];
             const costoUF = co && co.activo ? Number(co.uf || 0) : 0;
@@ -1016,7 +1057,8 @@ class FichaIngresoService {
             request.input('cond_flujo', sql.VarChar(1), '');
             request.input('ubicacion', sql.VarChar(200), valStr(ant.ubicacion, 200));
             request.input('responsable', sql.VarChar(20), valStr(ant.responsableMuestreo, 20));
-            request.input('obs_comercial', sql.VarChar(250), valStr(obs, 250));
+            // Al editar una visita, `observaciones` es la nota del cambio (historial): la observación de la ficha se conserva
+            request.input('obs_comercial', sql.VarChar(250), soloAntecedentes ? null : valStr(obs, 250));
             request.input('id_cargo', sql.Numeric(10, 0), valNum(ant.cargoResponsable));
             request.input('tipo_ficha', sql.VarChar(20), valStr(ant.tipoMonitoreo, 20));
 
@@ -1057,7 +1099,7 @@ class FichaIngresoService {
                     id_um_dispositivohidraulico = @id_um_dispositivohidraulico,
                     ubicacion = @ubicacion,
                     responsablemuestreo = @responsable,
-                    observaciones_comercial = @obs_comercial,
+                    observaciones_comercial = COALESCE(@obs_comercial, observaciones_comercial),
                     id_cargo = @id_cargo,
                     ubicacion_lat = @lat,
                     ubicacion_lon = @lon
@@ -1798,7 +1840,7 @@ class FichaIngresoService {
                 const patchReq = pool.request();
                 patchReq.input('pid', sql.Numeric(10, 0), id);
                 const patchRes = await patchReq.query(`
-                    SELECT vt.nombre_validaciontecnica
+                    SELECT vt.nombre_validaciontecnica, f.observaciones_comercial, f.observacion_muestreador
                     FROM App_Ma_FichaIngresoServicio_ENC f 
                     LEFT JOIN mae_validaciontecnica vt ON f.id_validaciontecnica = vt.id_validaciontecnica 
                     WHERE f.id_fichaingresoservicio = @pid
@@ -1806,6 +1848,9 @@ class FichaIngresoService {
 
                 if (patchRes.recordset.length > 0) {
                     const extra = patchRes.recordset[0];
+                    // La observación se lee de la tabla: la ficha la muestra y la permite editar, venga o no en el procedimiento
+                    ficha.observaciones_comercial = extra.observaciones_comercial;
+                    ficha.observacion_muestreador = extra.observacion_muestreador;
                     if (extra.nombre_validaciontecnica) {
                         ficha.nombre_estadomuestreo = extra.nombre_validaciontecnica;
                         ficha.estado_ficha = extra.nombre_validaciontecnica; // UI Fix
@@ -2145,6 +2190,83 @@ class FichaIngresoService {
         return 'Usuario';
     }
 
+    // Observación de la ficha (en una visita, la de todos sus puntos). No cambia nada técnico, así que no devuelve la ficha a validación.
+    async actualizarObservacionComercial(id, observacion, user) {
+        const texto = String(observacion ?? '').trim();
+        if (texto.length > 250) throw this._errorDatos('La observación no puede tener más de 250 caracteres.');
+        const nuevo = texto || 'No Aplica';
+        const pool = await getConnection();
+        const grupo = await this.getGrupoDeFicha(id);
+        const ids = grupo ? grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)) : [Number(id)];
+        const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        try {
+            const actualizadas = [];
+            for (const idFicha of ids) {
+                const actual = (await new sql.Request(transaction).input('id', sql.Numeric(10, 0), idFicha).query(
+                    'SELECT observaciones_comercial obs, id_validaciontecnica v, estado_ficha FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @id'
+                )).recordset[0];
+                if (!actual) throw this._errorDatos(`La ficha ${idFicha} no existe.`);
+                if (![0, 1, 2, 3, 4, 5, 6].includes(Number(actual.v))) throw this._errorDatos(`La ficha ${idFicha} ya no se puede editar (está en otra etapa).`);
+                if (String(actual.obs || '').trim() === nuevo) continue;
+                await new sql.Request(transaction).input('id', sql.Numeric(10, 0), idFicha).input('obs', sql.VarChar(250), nuevo)
+                    .query('UPDATE App_Ma_FichaIngresoServicio_ENC SET observaciones_comercial = @obs WHERE id_fichaingresoservicio = @id');
+                const estado = String(actual.estado_ficha || '').trim();
+                await this.logHistorial(transaction, {
+                    idFicha, idUsuario: userId, accion: 'EDICION_OBSERVACION', estadoAnterior: estado, estadoNuevo: estado,
+                    observacion: `Observación de la ficha: ${nuevo}`,
+                });
+                actualizadas.push(idFicha);
+            }
+            await transaction.commit();
+            return { success: true, actualizadas };
+        } catch (error) {
+            try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
+            throw error;
+        }
+    }
+
+    // Observación para el muestreador, por punto: `cambios` = [{ id, texto }] de fichas de la misma visita. No devuelve la ficha a validación.
+    async actualizarObservacionMuestreador(id, cambios, user) {
+        if (!Array.isArray(cambios) || cambios.length === 0) throw this._errorDatos('No hay observaciones que guardar.');
+        const pool = await getConnection();
+        const grupo = await this.getGrupoDeFicha(id);
+        const permitidas = new Set(grupo ? grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)) : [Number(id)]);
+        const limpios = cambios.map((c) => ({ id: Number(c.id), texto: String(c.texto ?? '').trim() }));
+        for (const c of limpios) {
+            if (!permitidas.has(c.id)) throw this._errorDatos(`La ficha ${c.id} no pertenece a esta visita.`);
+            if (c.texto.length > 500) throw this._errorDatos('La observación para el muestreador no puede tener más de 500 caracteres.');
+        }
+        const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        try {
+            const actualizadas = [];
+            for (const c of limpios) {
+                const actual = (await new sql.Request(transaction).input('id', sql.Numeric(10, 0), c.id).query(
+                    'SELECT observacion_muestreador obs, id_validaciontecnica v, estado_ficha FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @id'
+                )).recordset[0];
+                if (!actual) throw this._errorDatos(`La ficha ${c.id} no existe.`);
+                if (![0, 1, 2, 3, 4, 5, 6].includes(Number(actual.v))) throw this._errorDatos(`La ficha ${c.id} ya no se puede editar (está en otra etapa).`);
+                if (String(actual.obs || '').trim() === c.texto) continue;
+                await new sql.Request(transaction).input('id', sql.Numeric(10, 0), c.id).input('obs', sql.VarChar(500), c.texto || null)
+                    .query('UPDATE App_Ma_FichaIngresoServicio_ENC SET observacion_muestreador = @obs WHERE id_fichaingresoservicio = @id');
+                const estado = String(actual.estado_ficha || '').trim();
+                await this.logHistorial(transaction, {
+                    idFicha: c.id, idUsuario: userId, accion: 'OBSERVACION_MUESTREADOR', estadoAnterior: estado, estadoNuevo: estado,
+                    observacion: c.texto ? `Observación para el muestreador: ${c.texto}` : 'Se quitó la observación para el muestreador.',
+                });
+                actualizadas.push(c.id);
+            }
+            await transaction.commit();
+            return { success: true, actualizadas };
+        } catch (error) {
+            try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
+            throw error;
+        }
+    }
+
     async logHistorial(transaction, { idFicha, idUsuario, accion, estadoAnterior, estadoNuevo, observacion }) {
         try {
             const request = new sql.Request(transaction);
@@ -2462,6 +2584,7 @@ class FichaIngresoService {
             const reenviados = await this._reenviarVisitaATecnica(transaction, quedan, user, 'Se quitaron puntos de la visita: vuelve a validación técnica');
             await transaction.commit();
             despues.forEach((fn) => { try { fn(); } catch (e) { logger.warn(`[quitarPuntosDeVisita] auditoría: ${e.message}`); } });
+            await this._regenerarDocumentosDe(quedan);
             return { success: true, quitados: aQuitar, quedan, grupoDisuelto, reenviados, id_grupo: grupo.id_grupo };
         } catch (error) {
             try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
@@ -2498,6 +2621,13 @@ class FichaIngresoService {
         await this._exigirSinEjecucion(pool, estados.filter((e) => [5, 6].includes(Number(e.v))).map((e) => e.id), 'agregar puntos');
 
         const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const observacionDeLaVisita = String((await pool.request().query(
+            `SELECT observaciones_comercial obs FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = ${existentes[0]}`
+        )).recordset[0]?.obs || '').trim();
+        const indicaciones = (await pool.request().query(
+            `SELECT DISTINCT LTRIM(RTRIM(ISNULL(observacion_muestreador, ''))) obs FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio IN (${existentes.join(',')})`
+        )).recordset;
+        const indicacionComun = indicaciones.length === 1 ? indicaciones[0].obs : '';
         const transaction = new sql.Transaction(pool);
         await transaction.begin();
         try {
@@ -2517,7 +2647,8 @@ class FichaIngresoService {
                     },
                     analisis: p.analisis,
                     costoOperativo: p.costoOperativo || { activo: true, uf: 0 },
-                    observaciones: observaciones || 'Punto agregado a la visita',
+                    observaciones: observacionDeLaVisita || 'No Aplica',
+                    observacionMuestreador: indicacionComun,
                     user: user || { id: userId },
                 }, { transaction, sinNotificar: true });
                 creados.push(r.id);
@@ -3714,6 +3845,7 @@ class FichaIngresoService {
                         ubicacion_lon: p.ubicacion_lon ?? null,
                     },
                     analisis: Array.isArray(p.analisis) && p.analisis.length > 0 ? p.analisis : data.analisis,
+                    observacionMuestreador: p.observacionMuestreador ?? '', // la de ESTE punto, no la del primero
                     costoOperativo: parteCo(k + 1), // su parte del costo operativo general
                 }, { transaction, sinNotificar: true });
                 ids.push(r.id);
@@ -3851,6 +3983,7 @@ class FichaIngresoService {
                 });
             }
             await transaction.commit();
+            await this._regenerarDocumentosDe(fichas.map((f) => f.id));
             return { success: true, fichas: fichas.map((f) => f.id) };
         } catch (error) {
             try { await transaction.rollback(); } catch (e) { /* ya revertida */ }
@@ -6361,6 +6494,22 @@ class FichaIngresoService {
      * el template lo lee en vivo). No lanza si un documento falla: cada
      * resultado queda reflejado en el objeto devuelto.
      */
+    // Al deshacer una visita o quitarle puntos, los ya ejecutados necesitan sus documentos: se le pide a ADL SAMPLING que los genere (si están firmados),
+    // sin que el muestreador tenga que volver a firmar. Un fallo aquí no afecta el cambio ya guardado.
+    async _regenerarDocumentosDe(idsFicha) {
+        try {
+            const ids = (idsFicha || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+            if (ids.length === 0) return;
+            const pool = await getConnection();
+            const agendas = (await pool.request().query(`
+                SELECT id_agendamam AS id FROM App_Ma_Agenda_MUESTREOS
+                WHERE id_fichaingresoservicio IN (${ids.join(',')}) AND retiro_completado = 'S' AND ISNULL(estado_caso, '') NOT LIKE '%CANCELAD%'`)).recordset;
+            agendas.forEach((a) => this.avisarVisitaCambiada(a.id));
+        } catch (e) {
+            logger.warn(`No se pudieron pedir los documentos tras cambiar la visita: ${e.message}`);
+        }
+    }
+
     avisarVisitaCambiada(idAgendamam) {
         const baseUrl = process.env.APP_MAM_API_URL;
         if (!baseUrl || !process.env.INTERNAL_API_KEY) return;

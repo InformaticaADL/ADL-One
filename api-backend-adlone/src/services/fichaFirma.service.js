@@ -5,6 +5,7 @@ import fichasEquipoService from './fichasEquipo.service.js';
 import gcDocumentosService from './gcDocumentos.service.js';
 import firmaDigitalService from './firmaDigital.service.js';
 import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
+import { esImagen, firmaDeMuestreador } from './firmaMuestreador.js';
 import { avisarEnLaApp, comoFirmante, hayTablaRecibe, insertarRecibe, leerRecibe, receptorDe, recibePorFichas, resolverRecibe } from './fichaFirmaRecibe.js';
 
 // Fichas de equipo que se envían a firmar (migrations/add_firmas_pendientes_fichas.sql).
@@ -21,7 +22,6 @@ import { avisarEnLaApp, comoFirmante, hayTablaRecibe, insertarRecibe, leerRecibe
 // Por ahora el único tipo de ficha es la de entrega (OI-FoGe-36).
 
 const error = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
-const MAX_IMAGEN = 900_000;
 const TEXTO_ROL = { ENTREGA: 'responsable de entrega', RESPONSABLE_AREA: 'responsable de área' };
 
 // Campos de la ficha de entrega que viajan en la solicitud (los mismos del formulario).
@@ -37,7 +37,6 @@ const exigirTablas = async (pool) => {
     if (!hayTabla) throw error('Falta ejecutar la migración add_firmas_pendientes_fichas.sql en la base de datos.', 503);
 };
 
-const esImagen = (v) => /^data:image\/(png|jpeg);base64,/.test(String(v || '')) && String(v).length <= MAX_IMAGEN;
 const hoyYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const notificar = async (idUsuario, titulo, mensaje, idFicha) => {
@@ -68,15 +67,6 @@ const puedeSeguimiento = (pool, idUsuario) => puedeGc(pool, idUsuario, PERMISOS_
 
 /** Quien la envió, quien debe firmarla o quien lleva el seguimiento (solo para ver: firmar sigue siendo de cada firmante). */
 const puedeVer = async (pool, f, idUsuario) => puedeVerPropia(f, idUsuario) || puedeSeguimiento(pool, idUsuario);
-
-/** Firma registrada de un muestreador: la de mae_firma_digital o, si no tiene, la de su perfil en ADL SAMPLING. */
-const firmaDeMuestreador = async (pool, idMuestreador) => {
-    const digital = await firmaDigitalService.vigente('MUESTREADOR', idMuestreador).catch(() => null);
-    if (esImagen(digital?.imagen)) return { imagen: digital.imagen, idFirma: digital.id_firma };
-    const m = (await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador))
-        .query('SELECT firma_muestreador FROM mae_muestreador WHERE id_muestreador = @m')).recordset[0];
-    return esImagen(m?.firma_muestreador) ? { imagen: m.firma_muestreador, idFirma: null } : null;
-};
 
 /** La ficha, solo si a este muestreador se le pidió aceptarla. */
 const fichaDeQuienRecibe = async (pool, id, idMuestreador) => {
@@ -156,7 +146,7 @@ const fichaFirmaService = {
             await tx.rollback();
             throw e;
         }
-        if (receptor) await avisarEnLaApp(receptor.id_muestreador, 'Equipo por recibir', `Revise y acepte la ficha de entrega de ${equipo.codigo || datos.nombre} en Mis equipos.`);
+        if (receptor) await avisarEnLaApp(receptor.id_muestreador, 'Documento por firmar', `Revise y firme la ficha de entrega de ${equipo.codigo || datos.nombre} en Documentos.`);
 
         // Un aviso por persona (si es la misma en los dos cargos, uno solo que nombra ambos).
         const avisados = new Map();

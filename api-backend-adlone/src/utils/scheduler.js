@@ -1,3 +1,4 @@
+import { SIN_LABORATORIO_PENDIENTE } from './informeCompleto.js';
 import { equipoService } from '../services/equipo.service.js';
 import { equipoVencimientosService } from '../services/equipo-vencimientos.service.js';
 import { notificarPlazosQuejasApelaciones } from '../services/quejasApelaciones.alertas.js';
@@ -308,6 +309,7 @@ export const initScheduler = () => {
                     FROM App_Ma_Agenda_MUESTREOS a
                     WHERE a.informe_emitido = 'S'
                       AND (a.informe_notificado = 'N' OR a.informe_notificado IS NULL)
+                      AND ${SIN_LABORATORIO_PENDIENTE}
                     ORDER BY a.id_agendamam ASC
                 `);
 

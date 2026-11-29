@@ -2,6 +2,7 @@ import { resolveTemplate, isEmptyValue } from './placeholders.js';
 import { renderOutcomeBadge } from './outcomes.js';
 import { renderBaseLayout, renderCamposList, renderMetaInfo, renderObservacion, renderCta } from './layout/base-layout.js';
 import { renderFichaServicios } from './blocks/ficha-servicios.js';
+import { renderPuntosCompletados } from './blocks/puntos-completados.js';
 import { FICHA_CONFIG } from './config/ficha.config.js';
 import { AVISO_CONFIG } from './config/aviso.config.js';
 import { configSolicitud } from './config/solicitud.config.js';
@@ -12,6 +13,7 @@ const CONFIG_BY_CODE = new Map(ALL_CONFIGS.map((c) => [c.codigo, c]));
 
 const SPECIAL_BLOCKS = {
     fichaServicios: renderFichaServicios,
+    puntosCompletados: renderPuntosCompletados,
     detalleSolicitud: renderDetalleSolicitud,
 };
 

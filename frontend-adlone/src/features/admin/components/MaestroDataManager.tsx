@@ -62,6 +62,9 @@ interface MaestroConfig {
     };
     /** Campos con opciones fijas (lista desplegable en vez de texto libre). */
     fixedOptions?: { [fieldName: string]: { value: string; label: string }[] };
+    labels?: { [fieldName: string]: string };
+    maxLengths?: { [fieldName: string]: number };
+    hiddenIds?: number[];
 }
 
 interface Props {
@@ -166,7 +169,7 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
         catalogosService.getUsoMaestro(config.tableName).then(setUso).catch(() => setUso({ referencias: [], usos: {} }));
         try {
             const data = await catalogosService.getMaestroData(config.tableName);
-            setData(data || []);
+            setData((data || []).filter((fila: any) => !config.hiddenIds?.includes(Number(fila[config.idName]))));
         } catch (error: any) {
             const msg = error?.response?.data?.message || error?.message || 'Error desconocido';
             console.error(`Error fetching ${config.tableName}:`, msg);
@@ -423,6 +426,7 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
     };
 
     const formatHeader = (key: string) => {
+        if (config.labels?.[key]) return config.labels[key];
         return key
             .replace(/_/g, ' ')
             .trim()
@@ -700,7 +704,8 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
                 <div className="relative">
                     {icon && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>}
                     <Input
-                                                value={formData[col] === null || formData[col] === undefined ? '' : String(formData[col])}
+                        maxLength={config.maxLengths?.[col]}
+                        value={formData[col] === null || formData[col] === undefined ? '' : String(formData[col])}
                         onChange={(e) => {
                             const newVal = e.currentTarget.value;
                             const updatedForm = { ...formData, [col]: newVal };

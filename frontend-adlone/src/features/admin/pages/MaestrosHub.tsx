@@ -74,6 +74,12 @@ interface MaestroConfig {
         };
     };
     fixedOptions?: { [fieldName: string]: { value: string; label: string }[] };
+    /** Nombre visible de un campo, cuando el de la columna no se entiende. */
+    labels?: { [fieldName: string]: string };
+    /** Largo máximo que admite la base en cada campo de texto. */
+    maxLengths?: { [fieldName: string]: number };
+    /** Filas de sistema que no se muestran (p. ej. la fila vacía con id 0). */
+    hiddenIds?: number[];
 }
 
 interface Props {
@@ -548,6 +554,23 @@ export const MaestrosHub: React.FC<Props> = ({ onBack }) => {
                 id_normativa: { tableName: 'mae_normativa', idColumn: 'id_normativa', displayColumn: 'nombre_normativa', noCreate: true },
                 id_normativareferencia: { tableName: 'mae_normativareferencia', idColumn: 'id_normativareferencia', displayColumn: 'nombre_normativareferencia', noCreate: true }
             }
+        },
+        {
+            id: 'laboratorios-ensayo',
+            label: 'Laboratorios de Ensayo',
+            icon: <IconFlask size={24} />,
+            color: 'teal',
+            description: 'Laboratorios a los que se derivan los análisis de una ficha. Al deshabilitar uno deja de ofrecerse en fichas nuevas.',
+            tableName: 'mae_laboratorioensayo',
+            idName: 'id_laboratorioensayo',
+            area: 'tecnica',
+            displayColumn: 'nombre_laboratorioensayo',
+            statusColumn: 'habilitado',
+            summaryColumns: ['nombre_laboratorioensayo', 'correo_electronico', 'etfa'],
+            labels: { nombre_laboratorioensayo: 'Nombre del laboratorio', correo_electronico: 'Correo electrónico', etfa: 'ETFA' },
+            maxLengths: { nombre_laboratorioensayo: 50, correo_electronico: 100 },
+            hiddenIds: [0],
+            fixedOptions: { etfa: [{ value: 'N', label: 'No' }, { value: 'S', label: 'Sí' }] }
         },
         {
             id: 'lugares-analisis',

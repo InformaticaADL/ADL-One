@@ -392,6 +392,28 @@ class FichaIngresoController {
         }
     }
 
+    // Solo la observación de la ficha (no pasa de nuevo por validación)
+    async actualizarObservacionComercial(req, res) {
+        try {
+            const result = await fichaService.actualizarObservacionComercial(req.params.id, req.body?.observacion, req.user || { id: 0 });
+            return successResponse(res, result, 'Observación actualizada');
+        } catch (err) {
+            logger.error('Error in actualizarObservacionComercial controller:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al guardar la observación', err.statusCode || 500, err.message);
+        }
+    }
+
+    // Observación para el muestreador de uno o varios puntos de la visita
+    async actualizarObservacionMuestreador(req, res) {
+        try {
+            const result = await fichaService.actualizarObservacionMuestreador(req.params.id, req.body?.cambios, req.user || { id: 0 });
+            return successResponse(res, result, 'Observación para el muestreador actualizada');
+        } catch (err) {
+            logger.error('Error in actualizarObservacionMuestreador controller:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al guardar la observación para el muestreador', err.statusCode || 500, err.message);
+        }
+    }
+
     // Edita nombre, zona, coordenadas y mapa de los puntos de una visita (solo esos campos)
     async actualizarPuntosVisita(req, res) {
         try {

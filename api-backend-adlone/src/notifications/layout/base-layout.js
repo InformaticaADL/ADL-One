@@ -116,7 +116,7 @@ export function renderBaseLayout({
             <td style="padding:18px 28px; border-top:1px solid #f1f1ef; background:#fbfbfa;">
               <div style="font-size:11px; color:#9b9a97; line-height:1.6; font-family:${FONT};">
                 <strong style="color:#787774;">ADL Diagnostic Chile SpA</strong><br>
-                Sector La Vara s/n, Camino a Alerce, Puerto Montt &middot;
+                Sector La Vara s/n, Camino a Alerce, Puerto Montt<br>
                 <a href="http://www.adldiagnostic.cl" style="color:#0062a8; text-decoration:none;">www.adldiagnostic.cl</a>
               </div>
             </td>

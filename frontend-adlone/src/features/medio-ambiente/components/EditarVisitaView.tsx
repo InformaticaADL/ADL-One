@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowDownRight, IconArrowUpRight, IconCheck, IconEqual, IconFileText, IconHistory, IconMapPin, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowDownRight, IconArrowUpRight, IconCheck, IconDeviceFloppy, IconEqual, IconFileText, IconHistory, IconMapPin, IconPlus, IconTrash } from '@tabler/icons-react';
 
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
@@ -37,6 +37,8 @@ import { PuntosVisitaEditor, type FilaPunto } from './PuntosVisitaEditor';
 import { PuntosVisitaTable } from './PuntosVisitaTable';
 import { ResumenVisita } from './ResumenVisita';
 import { ObservationTimeline } from './ObservationTimeline';
+import { IndicacionesMuestreadorForm } from './IndicacionesMuestreadorForm';
+import { desdeGuardadas, indicacionDe, sinIndicaciones, type Indicaciones } from '../utils/indicacionesMuestreador';
 import type { PuntoDeVisita } from './PuntosVisitaPanel';
 
 import { Button } from '@/components/ui/button';
@@ -249,7 +251,27 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         [filas, filasIniciales, quitados],
     );
     const analisisCambiado = !!analisisPorFicha && analisisInicial.current !== null && JSON.stringify(analisisPorFicha) !== analisisInicial.current;
-    const hayCambios = antTocado || puntosCambiados.length > 0 || analisisCambiado || nuevos.length > 0 || quitados.length > 0;
+    // Observación de la ficha: se puede cambiar sola, sin tocar nada más
+    const obsFichaInicial = useMemo(() => { const t = String(data?.observaciones_comercial || '').trim(); return /^no aplica$/i.test(t) ? '' : t; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const [obsFicha, setObsFicha] = useState(obsFichaInicial);
+    const obsFichaCambiada = obsFicha.trim() !== obsFichaInicial;
+    // Observación para el muestreador: parte de lo guardado en cada punto
+    const [indicaciones, setIndicaciones] = useState<Indicaciones>(sinIndicaciones);
+    const guardadaDe = (id: number) => String(completas?.[id]?.observacion_muestreador || '').trim();
+    useEffect(() => { if (completas) setIndicaciones(desdeGuardadas(Object.fromEntries(ids.map((id) => [String(id), guardadaDe(id)])))); }, [completas]); // eslint-disable-line react-hooks/exhaustive-deps
+    const indicacionesCambiadas = completas ? idsActivos.filter((id) => indicacionDe(indicaciones, id) !== guardadaDe(id)) : [];
+    const indicacionCambiada = indicacionesCambiadas.length > 0;
+    const hayCambiosTecnicos = antTocado || puntosCambiados.length > 0 || analisisCambiado || nuevos.length > 0 || quitados.length > 0;
+    const hayCambios = hayCambiosTecnicos || obsFichaCambiada || indicacionCambiada;
+    // Qué cambia en cada punto editado
+    const detallePuntos = puntosCambiados.map((f) => {
+        const antes = filasIniciales?.find((x) => x.id === f.id);
+        const campos: Array<[string, string, string]> = [
+            ['Nombre', antes?.punto || '', f.punto], ['Zona', antes?.zona || '', f.zona], ['UTM norte', antes?.utmNorte || '', f.utmNorte],
+            ['UTM este', antes?.utmEste || '', f.utmEste], ['Mapa', antes?.refGoogle || '', f.refGoogle],
+        ];
+        return { id: f.id, nombre: antes?.punto || f.punto, cambios: campos.filter(([, a, b]) => a !== b) };
+    });
 
     const problemasPuntos = useMemo(() => {
         const r: string[] = [];
@@ -331,7 +353,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
             showToast({ type: 'warning', message: problemasParametros[0] || 'Agregue al menos un parámetro.' });
             return;
         }
-        if (conObs && !obs.trim()) { showToast({ type: 'warning', message: 'Escriba la observación o elija «Sin observaciones».' }); return; }
+        if (hayCambiosTecnicos && conObs && !obs.trim()) { showToast({ type: 'warning', message: 'Escriba la nota del cambio o elija «Sin nota».' }); return; }
         const observaciones = (conObs && obs.trim()) || 'Edición de la visita';
 
         setGuardando(true);
@@ -351,11 +373,13 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                 } catch (e: any) { puntosOk = false; fallos.push(`Puntos: ${e?.response?.data?.message || 'no se pudieron guardar'}`); }
             }
             let nuevosOk = true;
+            let idsCreados: number[] = [];
             if (puntosOk && nuevos.length > 0 && antActuales) {
                 try {
                     const r = (await fichaService.agregarPuntosVisita(fichaId, { antecedentes: antActuales, puntos: puntosParaCrear, observaciones }))?.data;
                     reenviados = Math.max(reenviados, r?.reenviados?.length ?? 0);
                     agregados = r?.creados?.length ?? 0;
+                    idsCreados = (r?.creados || []).map(Number);
                 } catch (e: any) { nuevosOk = false; fallos.push(`Puntos nuevos: ${e?.response?.data?.message || 'no se pudieron crear'}`); }
             }
             let quitadosOk = true;
@@ -365,6 +389,19 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                     quitadosN = r?.quitados?.length ?? 0;
                     reenviados = Math.max(reenviados, r?.reenviados?.length ?? 0);
                 } catch (e: any) { quitadosOk = false; fallos.push(`Quitar puntos: ${e?.response?.data?.message || 'no se pudieron quitar'}`); }
+            }
+            // Observación para el muestreador de los puntos que cambian y de los recién creados (vienen en el mismo orden)
+            const cambiosMuestreador = [
+                ...indicacionesCambiadas.map((id) => ({ id, texto: indicacionDe(indicaciones, id) })),
+                ...(indicaciones.general.trim() || nuevos.some((p) => indicaciones.propias[p.id] !== undefined)
+                    ? idsCreados.map((id, k) => ({ id, texto: indicacionDe(indicaciones, nuevos[k]?.id ?? '') })) : []),
+            ];
+            if (cambiosMuestreador.length > 0 && puntosOk) {
+                try { await fichaService.actualizarObservacionMuestreador(idsCreados[0] ?? refId, cambiosMuestreador); }
+                catch (e: any) { fallos.push(`Observación para el muestreador: ${e?.response?.data?.message || 'no se pudo guardar'}`); }
+            }
+            if (obsFichaCambiada) {
+                try { await fichaService.actualizarObservacionComercial(refId, obsFicha.trim()); } catch (e: any) { fallos.push(`Observación: ${e?.response?.data?.message || 'no se pudo guardar'}`); }
             }
             // Antecedentes y análisis/precio viajan JUNTOS: el servidor los guarda en una sola transacción (todos los puntos o ninguno).
             const hayAnalisisAGuardar = analisisCambiado && !!analisisPorFicha;
@@ -377,7 +414,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         } finally { setGuardando(false); }
 
         if (fallos.length > 0) {
-            showToast({ type: 'error', message: `No se pudo guardar todo. ${fallos.join(' · ')}` });
+            showToast({ type: 'error', message: `No se pudo guardar todo. ${fallos.join('. ')}` });
             return;
         }
         showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}` });
@@ -411,6 +448,13 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
 
     const irAnt = (i: number) => { setPasoAnt(i); subir(); };
     const irVis = (i: number) => { setPasoVis(i); subir(); };
+    const pasoGuardar = PASOS_EDITAR.length - 1;
+    // Atajo desde cualquier paso al resumen de cambios y el guardado
+    const atajoGuardar = (
+        <Button type="button" variant="outline" className="rounded-full border-primary text-primary" onClick={() => { setActiveTab('visita'); irVis(pasoGuardar); }}>
+            <IconDeviceFloppy size={16} /> Revisar y guardar
+        </Button>
+    );
     const siguienteAnt = () => {
         if (pasoAnt < PASOS_ANT.length - 1) { irAnt(pasoAnt + 1); return; }
         setActiveTab('visita'); setPasoVis(0); subir();
@@ -518,8 +562,8 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                 </SheetContent>
             </Sheet>
             <PageHeader
-                title={`${esUnica ? 'Editar ficha' : 'Editar visita'} · ${data?.nombre_centro || 'Sin centro'}`}
-                subtitle={`${esUnica ? '1 punto' : `${grupo.total} puntos`} · ${data?.nombre_empresaservicios || data?.nombre_empresa || ''}`}
+                title={`${esUnica ? 'Editar ficha' : 'Editar visita'}: ${data?.nombre_centro || 'Sin centro'}`}
+                subtitle={[esUnica ? '1 punto' : `${grupo.total} puntos`, data?.nombre_empresaservicios || data?.nombre_empresa].filter(Boolean).join(', ')}
                 onBack={salir}
                 rightSection={<Button type="button" variant={devuelta ? 'default' : 'outline'} onClick={() => setHistorialAbierto(true)}><IconHistory size={18} /> Historial y validación</Button>}
                 breadcrumbItems={[{ label: 'Fichas de Ingreso', onClick: salir }, { label: 'Visita', onClick: salir }, { label: 'Editar visita' }]}
@@ -559,6 +603,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                 onAtras={atrasAnt}
                                 textoSiguiente={pasoAnt === PASOS_ANT.length - 1 ? 'Continuar a Puntos y análisis' : 'Siguiente'}
                                 onSiguiente={siguienteAnt}
+                                pieExtra={atajoGuardar}
                             >
                                 {/* Los eventos del formulario suben hasta aquí (también los de los menús): si el usuario lo tocó, se guardan los antecedentes */}
                                 <div onChangeCapture={() => setAntTocado(true)} onInputCapture={() => setAntTocado(true)} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('input,select,textarea,button,[role=combobox],[role=option],[role=radio],[role=checkbox]')) setAntTocado(true); }}>
@@ -578,7 +623,8 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                 onAtras={atrasVis}
                                 textoSiguiente={pasoVis === PASOS_EDITAR.length - 1 ? 'Guardar cambios' : 'Siguiente'}
                                 onSiguiente={siguienteVis}
-                                siguienteDeshabilitado={pasoVis === PASOS_EDITAR.length - 1 && !hayCambios}
+                                siguienteDeshabilitado={pasoVis === pasoGuardar && !hayCambios}
+                                pieExtra={pasoVis === pasoGuardar ? undefined : atajoGuardar}
                                 guardando={guardando}
                                 totalVisita={pasoVis >= 2 ? `${formatoUF(total)} UF` : undefined}
                             >
@@ -626,15 +672,36 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                                 { t: 'Puntos nuevos', c: nuevos.length > 0, d: nuevos.length > 0 ? `se crean ${nuevos.length} ${nuevos.length === 1 ? 'ficha' : 'fichas'}` : 'ninguno' },
                                                 { t: 'Puntos que se quitan', c: quitados.length > 0, d: quitados.length > 0 ? `se cancelan ${quitados.length} ${quitados.length === 1 ? 'ficha' : 'fichas'}` : 'ninguno' },
                                                 { t: 'Análisis y precio', c: analisisCambiado, d: analisisCambiado ? `se guardan, total ${formatoUF(total)} UF` : 'sin cambios' },
+                                                { t: 'Observación para el muestreador', c: indicacionCambiada, d: indicacionCambiada ? `cambia en ${indicacionesCambiadas.length} ${indicacionesCambiadas.length === 1 ? 'punto' : 'puntos'}` : 'sin cambios' },
+                                                { t: 'Observación de la ficha', c: obsFichaCambiada, d: obsFichaCambiada ? (obsFicha.trim() ? 'se actualiza' : 'se borra') : 'sin cambios' },
                                             ].map((x) => (
                                                 <li key={x.t} className="flex items-center gap-2">
                                                     <span className={cn('flex size-5 items-center justify-center rounded-full text-[11px]', x.c ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground')}>{x.c ? <IconCheck size={13} /> : '–'}</span>
                                                     <span className="font-medium">{x.t}</span>
-                                                    <span className="text-muted-foreground">· {x.d}</span>
+                                                    <span className="text-muted-foreground">{x.d}</span>
                                                 </li>
                                             ))}
                                         </ul>
-                                        <p className="mb-0 mt-3 text-xs text-muted-foreground">Al guardar, la visita vuelve a validación técnica. Cada punto conserva su nombre, zona, coordenadas y mapa, salvo lo que cambies en «Puntos».</p>
+                                        {detallePuntos.length > 0 && (
+                                            <ul className="m-0 mt-3 flex list-none flex-col gap-1 rounded-lg bg-muted/50 p-3 text-[13px]">
+                                                {detallePuntos.map((d) => (
+                                                    <li key={d.id}>
+                                                        <b>{d.nombre}</b>
+                                                        {d.cambios.map(([campo, antes, ahora]) => (
+                                                            <div key={campo} className="pl-3 text-muted-foreground">{campo}: {antes || '(vacío)'} → <span className="text-foreground">{ahora || '(vacío)'}</span></div>
+                                                        ))}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                        <p className="mb-0 mt-3 text-xs text-muted-foreground">{hayCambios && !hayCambiosTecnicos ? 'Cambiar solo las observaciones no envía la ficha de nuevo a validación.' : 'Al guardar, la visita vuelve a validación técnica. Cada punto conserva su nombre, zona, coordenadas y mapa, salvo lo que cambies en «Puntos».'}</p>
+                                    </div>
+                                    <IndicacionesMuestreadorForm puntos={puntosFila.map((p) => ({ id: p.id, nombre: p.puntoMuestreo }))} valor={indicaciones} onChange={setIndicaciones} />
+                                    <div className="mb-4 rounded-xl border border-border p-4">
+                                        <label htmlFor="obs-ficha" className="mb-1 block text-[13px] font-semibold">Observación de la ficha</label>
+                                        <p className="m-0 mb-2 text-xs text-muted-foreground">{esUnica ? 'Se muestra en Antecedentes de la ficha.' : `Se muestra en Antecedentes de las fichas de los ${grupo.total} puntos.`} Puede escribirla, corregirla o borrarla. El muestreador no la ve.</p>
+                                        <Textarea id="obs-ficha" rows={3} maxLength={250} value={obsFicha} onChange={(e) => setObsFicha(e.target.value)} placeholder="Sin observación" />
+                                        <p className="m-0 mt-1 text-right text-[11px] text-muted-foreground">{obsFicha.length} / 250 caracteres</p>
                                     </div>
                                     {panelPrecio}
                                     {quitados.length > 0 && (
@@ -660,10 +727,10 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                         nombreLaboratorio={resolvedor.nombreLaboratorio}
                                         nombreTipoEntrega={resolvedor.nombreTipoEntrega}
                                     />
-                                    <div className="rounded-xl border border-border p-4">
-                                        <span className="mb-2 block text-[13px] font-semibold">Observaciones</span>
-                                        <div role="radiogroup" aria-label="Observaciones" className="mb-3 flex flex-wrap gap-x-6 gap-y-1">
-                                            {[{ v: false, t: 'Sin observaciones' }, { v: true, t: 'Añadir observación' }].map((o) => (
+                                    <div className={cn('rounded-xl border border-border p-4', !hayCambiosTecnicos && 'hidden')}>
+                                        <span className="mb-2 block text-[13px] font-semibold">Nota del cambio (queda en el historial)</span>
+                                        <div role="radiogroup" aria-label="Nota del cambio" className="mb-3 flex flex-wrap gap-x-6 gap-y-1">
+                                            {[{ v: false, t: 'Sin nota' }, { v: true, t: 'Añadir nota' }].map((o) => (
                                                 <label key={o.t} className="flex cursor-pointer items-center gap-2.5 text-sm">
                                                     <Radio checked={conObs === o.v} onChange={() => setConObs(o.v)} />
                                                     {o.t}

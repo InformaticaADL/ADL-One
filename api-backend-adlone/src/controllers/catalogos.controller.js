@@ -265,7 +265,7 @@ export const catalogosController = {
             const result = await catalogosService.createMaestro(tableName, data);
             return successResponse(res, result, 'Maestro created successfully');
         } catch (error) {
-            return errorResponse(res, error.message, 500);
+            return errorResponse(res, error.message, error.statusCode || 500);
         }
     },
 
@@ -276,7 +276,7 @@ export const catalogosController = {
             const result = await catalogosService.updateMaestro(tableName, idName, idValue, data);
             return successResponse(res, result, 'Maestro updated successfully');
         } catch (error) {
-            return errorResponse(res, error.message, 500);
+            return errorResponse(res, error.message, error.statusCode || 500);
         }
     },
 

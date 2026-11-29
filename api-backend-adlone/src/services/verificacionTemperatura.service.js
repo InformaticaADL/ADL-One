@@ -9,6 +9,7 @@ import { generarPdfVerificacion } from './verificacionTemperatura.pdf.js';
 import revisionDocumentalService from './revisionDocumental.service.js';
 import firmaRemotaService from './firmaRemota.service.js';
 import auditService from './audit.service.js';
+import { aceptacionEnAppActiva, avisarEnLaApp } from './fichaFirmaRecibe.js';
 import { calcularVerificacion, normalizarLecturas, lecturasVacias, sumarMeses, TOLERANCIA } from '../utils/verificacionTemperatura.calc.js';
 
 // Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" digitalizado.
@@ -84,7 +85,8 @@ const hayColumnasTraza = async (pool) => {
 
 // Registro en App_Audit_Log de cada cambio de estado de una ficha. Nunca
 // interrumpe la acción (audit.service ya captura sus propios errores).
-const auditar = (idUsuario, evento, v, descripcion, extra = {}) => auditService.log({
+// El registro exige un usuario: lo que se hace desde ADL SAMPLING lo anota verificacionTemperaturaMuestreador.js.
+const auditar = (idUsuario, evento, v, descripcion, extra = {}) => idUsuario && auditService.log({
     usuario_id: idUsuario || null,
     area_key: 'gestion-calidad',
     modulo_nombre: 'Verificación de Temperatura',
@@ -794,6 +796,9 @@ const verificacionTemperaturaService = {
         await pool.request().input('id', sql.Int, Number(id)).input('u', sql.Numeric(10, 0), idUsuario || null)
             .query(`UPDATE ${TABLA} SET estado = 'PENDIENTE_FIRMA', fecha_modificacion = GETDATE()${traza} WHERE id_verificacion = @id AND estado = 'BORRADOR'`);
         auditar(idUsuario, 'ENVIO_FIRMA', v, 'Ficha enviada a firma', { estado: 'PENDIENTE_FIRMA' });
+        if (aceptacionEnAppActiva()) {
+            await avisarEnLaApp(v.id_muestreador, 'Documento por firmar', `Revise y firme la verificación de temperatura de ${v.codigo_equipo} en Documentos.`);
+        }
         return this.obtener(id);
     },
 

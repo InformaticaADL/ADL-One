@@ -536,11 +536,11 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
         <div className="shadcn-scope">
             <PageHeader
                 title={esVisita
-                    ? `Visita · ${data?.nombre_centro || 'Sin centro'}`
+                    ? `Visita: ${data?.nombre_centro || 'Sin centro'}`
                     : `Ficha N° ${data?.fichaingresoservicio || '-'}${(data?.es_remuestreo === 'S' || data?.es_remuestreo === true || data?.es_remuestreo === 1) ? ` (REMUESTREO DE LA FICHA N° ${data?.id_ficha_original})` : ''}`}
                 subtitle={isEditing ? 'Modo Edición' : (esVisita
-                    ? `${grupo!.total} puntos · ${data?.nombre_empresaservicios || data?.nombre_empresa || ''}`
-                    : [data?.nombre_empresaservicios || data?.nombre_empresa, data?.nombre_centro].filter(Boolean).join(' · ') || 'Ficha de ingreso')}
+                    ? [`${grupo!.total} puntos`, data?.nombre_empresaservicios || data?.nombre_empresa].filter(Boolean).join(', ')
+                    : [data?.nombre_empresaservicios || data?.nombre_empresa, data?.nombre_centro].filter(Boolean).join(', ') || 'Ficha de ingreso')}
                 onBack={onBack}
                 breadcrumbItems={[
                     { label: 'Fichas de Ingreso', onClick: onBack },
@@ -663,6 +663,22 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                                 <AntecedentesForm ref={antecedentesRef} initialData={mappedInitialDataRef.current} />
                             ) : (
                                 <div className="flex flex-col gap-4">
+                                    {!!String(data.observacion_muestreador || '').trim() && (
+                                        <section className="rounded-xl border border-primary/40 bg-primary/5 p-4 md:px-5" aria-label="Observación para el muestreador">
+                                            <h3 className="m-0 mb-1 text-[13px] font-semibold text-foreground">Observación para el muestreador{esVisita && data.ma_punto_muestreo ? `: ${String(data.ma_punto_muestreo).trim()}` : ''}</h3>
+                                            <p className="m-0 whitespace-pre-line text-sm text-foreground">{String(data.observacion_muestreador).trim()}</p>
+                                        </section>
+                                    )}
+                                    {(() => {
+                                        const observacion = String(data.observaciones_comercial || '').trim();
+                                        if (!observacion || /^(no aplica|sin observaciones\.?)$/i.test(observacion)) return null;
+                                        return (
+                                            <section className="rounded-xl border border-warning/40 bg-warning/10 p-4 md:px-5" aria-label="Observación de la ficha">
+                                                <h3 className="m-0 mb-1 text-[13px] font-semibold text-foreground">Observación de la ficha</h3>
+                                                <p className="m-0 whitespace-pre-line text-sm text-foreground">{observacion}</p>
+                                            </section>
+                                        );
+                                    })()}
                                     {(() => {
                                         const coord = String(data.ma_coordenadas || '').trim();
                                         const m = coord.match(/^(.*?) UTM ([\d.,]*)E ([\d.,]*)S/);
@@ -738,8 +754,8 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                                                     <Seccion titulo="Medición de caudal">
                                                         <Dato label="Medición de caudal" value={data.medicion_caudal || 'No aplica'} />
                                                         {!noCaudal && <Dato label="Modalidad" value={data.nombre_modalidad} />}
-                                                        {!noCaudal && <Dato label="Forma del canal" value={data.nombre_formacanal ? medida(data.nombre_formacanal, '') + (data.formacanal_medida ? ` · ${medida(data.formacanal_medida, data.nombre_um_formacanal)}` : '') : ''} />}
-                                                        {!noCaudal && <Dato label="Dispositivo hidráulico" value={data.nombre_dispositivohidraulico ? medida(data.nombre_dispositivohidraulico, '') + (data.dispositivohidraulico_medida ? ` · ${medida(data.dispositivohidraulico_medida, data.nombre_um_dispositivohidraulico)}` : '') : ''} />}
+                                                        {!noCaudal && <Dato label="Forma del canal" value={data.nombre_formacanal ? medida(data.nombre_formacanal, '') + (data.formacanal_medida ? `, ${medida(data.formacanal_medida, data.nombre_um_formacanal)}` : '') : ''} />}
+                                                        {!noCaudal && <Dato label="Dispositivo hidráulico" value={data.nombre_dispositivohidraulico ? medida(data.nombre_dispositivohidraulico, '') + (data.dispositivohidraulico_medida ? `, ${medida(data.dispositivohidraulico_medida, data.nombre_um_dispositivohidraulico)}` : '') : ''} />}
                                                     </Seccion>
 
                                                     {!esVisita && (

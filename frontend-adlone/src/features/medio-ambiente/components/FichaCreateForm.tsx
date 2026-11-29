@@ -7,6 +7,10 @@ import { PasosLayout, type PasoInfo, type EstadoPaso } from './PasosLayout';
 import type { FuenteAnalisis } from './AgregarParametrosDialog';
 import { PuntosVisitaTable } from './PuntosVisitaTable';
 import { ObservacionesForm } from './ObservacionesForm';
+import { BorradoresFichaDialog } from './BorradoresFichaDialog';
+import { IndicacionesMuestreadorForm } from './IndicacionesMuestreadorForm';
+import { indicacionDe, sinIndicaciones, type Indicaciones } from '../utils/indicacionesMuestreador';
+import { eliminarBorrador, guardarBorrador, leerBorradores, nombreAutomatico, nuevoIdBorrador, type BorradorFicha } from '../utils/borradoresFicha';
 import { ResumenVisita } from './ResumenVisita';
 import type { ObservacionesFormHandle } from './ObservacionesForm';
 import { fichaService } from '../services/ficha.service';
@@ -33,6 +37,7 @@ import {
 
 import { Radio } from '@/components/ui/radio';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -45,24 +50,6 @@ import {
     IconMapPin,
 } from '@tabler/icons-react';
 import { useNavStore } from '../../../store/navStore';
-
-// ─── Borrador de la visita ───────────────────────────────────────────────────────────────────────────
-// Lo que se va completando se guarda en este navegador para retomarlo si se cierra la pestaña.
-const claveBorrador = (idUsuario: unknown) => `adlone:borrador-visita-v2:${idUsuario ?? 0}`;
-
-const leerBorrador = (clave: string): any => {
-    try {
-        const raw = localStorage.getItem(clave);
-        if (!raw) return null;
-        const d = JSON.parse(raw);
-        if (d?.version !== 2) return null;
-        return d;
-    } catch { return null; }
-};
-const escribirBorrador = (clave: string, valor: unknown): boolean => {
-    try { localStorage.setItem(clave, JSON.stringify(valor)); return true; } catch { return false; }
-};
-const borrarBorrador = (clave: string) => { try { localStorage.removeItem(clave); } catch { /* sin acceso al almacenamiento */ } };
 
 // ─── Pasos ───────────────────────────────────────────────────────────────────────────────────────────
 // Antecedentes: un paso por bloque del formulario. Las etiquetas son las que entrega AntecedentesForm en «missing».
@@ -84,7 +71,7 @@ export const PASOS_VIS = [
     { id: 'puntos', titulo: 'Puntos', descripcion: 'Dónde se toma la muestra', subtitulo: 'Genere los nombres, péguelos desde Excel o agréguelos uno a uno.', ayuda: 'Escriba los nombres de los puntos y cuántas réplicas quiere. Cada punto queda registrado por separado dentro de la visita.' },
     { id: 'parametros', titulo: 'Parámetros', descripcion: 'Qué se mide y en qué laboratorio', subtitulo: 'Los de terreno se miden en el lugar. Los de laboratorio llevan entrega y laboratorio.', ayuda: 'Elija un punto y agregue sus parámetros. Aquí no hay precios todavía.' },
     { id: 'precio', titulo: 'Precio', descripcion: 'Tarifa por parámetro', subtitulo: 'Una tarifa por parámetro y punto, más el costo operativo de la visita.', ayuda: 'Parta de un valor repartido o escriba cada tarifa. El valor del punto y el total siempre son la suma.' },
-    { id: 'observaciones', titulo: 'Observaciones', descripcion: 'Resumen y crear', subtitulo: 'Instrucciones comerciales y resumen de la visita.', ayuda: 'Revise el resumen y escriba las instrucciones comerciales. Al crear se registra la visita completa.' },
+    { id: 'observaciones', titulo: 'Observaciones', descripcion: 'Resumen y crear', subtitulo: 'Resumen, instrucciones para el muestreador y observación de la ficha.', ayuda: 'Revise el resumen. Lo que deba saber el muestreador va en «Observación para el muestreador». Al crear se registra la visita completa.' },
 ];
 
 const zonaNoAplica = (zona: string) => /^\s*(no\s*aplica|n\/?a)\s*$/i.test(zona || '');
@@ -155,6 +142,8 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
     const [isObservacionesValid, setIsObservacionesValid] = useState(false);
     // Observaciones: por defecto «Sin observaciones»; solo si se elige «Añadir observación» aparece el cuadro de texto.
     const [conObs, setConObs] = useState(false);
+    // Observación para el muestreador (la lee en el teléfono)
+    const [indicaciones, setIndicaciones] = useState<Indicaciones>(sinIndicaciones);
     const [isSaving, setIsSaving] = useState(false);
     const [, startTransition] = useTransition();
     const [activeTab, setActiveTab] = useState<string>('antecedentes');
@@ -179,8 +168,15 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
     const [formKey, setFormKey] = useState(0);
     const [obsInicial, setObsInicial] = useState('');
     const [obsKey, setObsKey] = useState(0);
-    const claveBorr = claveBorrador(user?.id);
-    const [borradorPendiente, setBorradorPendiente] = useState<any>(() => (cotizacionParaFicha ? null : leerBorrador(claveBorrador(user?.id))));
+    // Borradores guardados: al entrar se ofrecen para retomar; el que se está llenando se autoguarda con su propio nombre.
+    const [borradores, setBorradores] = useState<BorradorFicha[]>(() => leerBorradores(user?.id));
+    const [verBorradores, setVerBorradores] = useState<boolean>(() => !cotizacionParaFicha && leerBorradores(user?.id).length > 0);
+    const [borradorActual, setBorradorActual] = useState<{ id: string; nombre: string; nombrePropio?: boolean } | null>(null);
+    const borradorRef = useRef(borradorActual);
+    borradorRef.current = borradorActual;
+    const [nombrando, setNombrando] = useState<string | null>(null);
+    // Desde que la ficha se crea no se vuelve a autoguardar (reaparecería como borrador)
+    const creadaRef = useRef(false);
 
     // Catálogos de laboratorios, tipos de entrega y zonas UTM.
     const [laboratorios, setLaboratorios] = useState<any[]>([]);
@@ -323,6 +319,8 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
             resolvedor,
             comunes: datosDeLaVisita(),
         });
+        payload.observacionMuestreador = indicacionDe(indicaciones, puntos[0].id);
+        (payload.puntosAdicionales as Array<Record<string, unknown>> | undefined)?.forEach((p, i) => { p.observacionMuestreador = indicacionDe(indicaciones, puntos[i + 1].id); });
         // Aviso previo: ¿ya existe una ficha igual (mismo cliente, centro, objetivo y punto) creada hace poco? No bloquea: el usuario decide.
         try {
             const parecidas = await fichaService.getPosiblesDuplicadas({
@@ -345,7 +343,8 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
             const result = esGrupo ? await fichaService.createGrupo(payload) : await fichaService.create(payload);
 
             if (result && (result.success || result.data?.success)) {
-                borrarBorrador(claveBorr);
+                creadaRef.current = true;
+                if (borradorRef.current) eliminarBorrador(user?.id, borradorRef.current.id);
                 const idToUse = result.data?.id_fichaingresoservicio || result.data?.id || result.id;
                 if (idToUse) {
                     if (cotizacionParaFicha) {
@@ -374,29 +373,38 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
 
     // ─── Borrador ───────────────────────────────────────────────────────────────────────────────────────
     const estadoRef = useRef<any>(null);
-    estadoRef.current = { puntos, parametros, costoOperativo, activeTab, pasoAnt, pasoVis, conObs };
+    estadoRef.current = { puntos, parametros, costoOperativo, activeTab, pasoAnt, pasoVis, conObs, indicaciones };
 
-    const guardarBorradorAhora = useCallback((): boolean => {
+    const guardarBorradorAhora = useCallback((nombrePropio?: string): boolean => {
         const e = estadoRef.current;
-        if (!e || cargandoCotizacion) return true;
+        if (!e || cargandoCotizacion || creadaRef.current) return true;
         const ant = antecedentesRef.current?.getData?.();
         const hayAntecedentes = !!(ant && (ant.selectedCliente || ant.selectedFuente || ant.selectedObjetivo));
         const hayPuntos = e.puntos.some((p: PuntoFila) => p.puntoMuestreo.trim() || p.zona || p.utmNorte.trim() || p.utmEste.trim());
         const hayParametros = e.parametros.some((p: ParametroVisita) => !p.fijo || p.base.id_referenciaanalisis != null);
-        if (!hayAntecedentes && !hayPuntos && !hayParametros) return true;
-        return escribirBorrador(claveBorr, {
+        if (!nombrePropio && !hayAntecedentes && !hayPuntos && !hayParametros && !e.indicaciones.general.trim()) return true;
+        const datos = {
             version: 2,
-            guardadoEn: Date.now(),
             antecedentes: ant || null,
             puntos: e.puntos,
             parametros: e.parametros,
             costoOperativo: e.costoOperativo,
             observaciones: e.conObs ? (observacionesRef.current?.getData() || '') : '',
+            indicaciones: e.indicaciones,
             pestana: e.activeTab,
             pasoAnt: e.pasoAnt,
             pasoVis: e.pasoVis,
-        });
-    }, [claveBorr, cargandoCotizacion]);
+        };
+        const actual = borradorRef.current;
+        const siguiente = {
+            id: actual?.id || nuevoIdBorrador(),
+            nombre: nombrePropio || (actual?.nombrePropio ? actual.nombre : nombreAutomatico(datos)),
+            nombrePropio: !!nombrePropio || !!actual?.nombrePropio,
+        };
+        borradorRef.current = siguiente;
+        setBorradorActual((previo) => (previo && previo.id === siguiente.id && previo.nombre === siguiente.nombre ? previo : siguiente));
+        return guardarBorrador(user?.id, { ...siguiente, guardadoEn: Date.now(), datos });
+    }, [user?.id, cargandoCotizacion]);
 
     useEffect(() => {
         let avisado = false;
@@ -411,41 +419,38 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
         return () => { clearInterval(t); window.removeEventListener('beforeunload', guardar); };
     }, [guardarBorradorAhora, showToast]);
 
+    const abrirListaBorradores = () => {
+        guardarBorradorAhora();
+        setBorradores(leerBorradores(user?.id));
+        setVerBorradores(true);
+    };
+    const handleEliminarBorrador = (b: BorradorFicha) => {
+        eliminarBorrador(user?.id, b.id);
+        setBorradores(leerBorradores(user?.id));
+    };
+
     const handleSalir = () => {
         guardarBorradorAhora();
         onBackToMenu();
     };
 
-    const handleDescartarBorrador = () => {
-        borrarBorrador(claveBorr);
-        setBorradorPendiente(null);
-        const primero = nuevoPunto();
-        setPuntos([primero]);
-        puntosRef.current = [primero];
-        setCostoOperativo(0);
-        setDatosIniciales(null);
-        setFormKey(k => k + 1);
-        setObsInicial('');
-        setConObs(false);
-        setObsKey(k => k + 1);
-        setActiveTab('antecedentes');
-        setPasoAnt(0); setMaxAnt(0); setPasoVis(0); setMaxVis(0);
-        setParametros([]);
-    };
-
-    const handleContinuarBorrador = () => {
-        const d = borradorPendiente;
-        if (!d) return;
-        setBorradorPendiente(null);
+    const handleContinuarBorrador = (b: BorradorFicha) => {
+        const d = b.datos;
+        const abierto = { id: b.id, nombre: b.nombre, nombrePropio: b.nombrePropio };
+        borradorRef.current = abierto;
+        setBorradorActual(abierto);
+        setVerBorradores(false);
         const pts: PuntoFila[] = Array.isArray(d.puntos) && d.puntos.length > 0 ? d.puntos : [nuevoPunto()];
         setPuntos(pts);
         puntosRef.current = pts;
         setParametros(Array.isArray(d.parametros) ? d.parametros : []);
         setCostoOperativo(Number(d.costoOperativo) || 0);
         setObsInicial(d.observaciones || '');
+        setIndicaciones(d.indicaciones || sinIndicaciones());
         setConObs(!!String(d.observaciones || '').trim());
         setObsKey(k => k + 1);
-        if (d.antecedentes) { setDatosIniciales(d.antecedentes); setFormKey(k => k + 1); }
+        setDatosIniciales(d.antecedentes || null);
+        setFormKey(k => k + 1);
         // Borradores de la versión con cuatro pestañas: puntos / analisis / observaciones pasan a «Puntos y análisis».
         const viejo: Record<string, number> = { puntos: 0, analisis: 1, observaciones: 3 };
         if (d.pestana === 'visita' || d.pestana in viejo) {
@@ -522,8 +527,13 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
         setActiveTab('antecedentes');
         irAnt(PASOS_ANT.length - 1);
     };
-    const borradorManual = () => {
-        if (guardarBorradorAhora()) showToast({ type: 'success', message: 'Borrador guardado. Puede cerrar y seguir después.' });
+    // «Guardar borrador»: se le pone un nombre para encontrarlo después
+    const borradorManual = () => setNombrando(borradorRef.current?.nombre || nombreAutomatico({ puntos }));
+    const confirmarNombre = () => {
+        const nombre = (nombrando || '').trim();
+        if (!nombre) return;
+        setNombrando(null);
+        if (guardarBorradorAhora(nombre)) showToast({ type: 'success', message: `Borrador «${nombre}» guardado. Puede retomarlo al crear una ficha.` });
         else showToast({ type: 'warning', message: 'No se pudo guardar el borrador en este navegador.' });
     };
 
@@ -561,8 +571,8 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
                     <ul className="m-0 flex max-h-56 list-none flex-col gap-1.5 overflow-y-auto p-0">
                         {posiblesDuplicadas?.lista.map((d) => (
                             <li key={d.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-[13px]">
-                                <span><strong>Ficha N° {d.ficha || d.id}</strong> · {d.punto}</span>
-                                <span className="shrink-0 text-xs text-muted-foreground">{String(d.fecha || '').slice(0, 10).split('-').reverse().join('-')} · {d.estado}</span>
+                                <span><strong>Ficha N° {d.ficha || d.id}</strong><span className="ml-3">{d.punto}</span></span>
+                                <span className="shrink-0 text-xs text-muted-foreground">{String(d.fecha || '').slice(0, 10).split('-').reverse().join('-')}, {d.estado}</span>
                             </li>
                         ))}
                     </ul>
@@ -581,23 +591,28 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
                 cantidad={createdCount}
             />
 
-            {/* Borrador de una visita que quedó a medias */}
-            <Dialog open={!!borradorPendiente} onOpenChange={() => { /* hay que elegir una opción */ }}>
-                <DialogContent className="max-w-[540px]" showCloseButton={false} onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
+            <BorradoresFichaDialog
+                abierto={verBorradores}
+                borradores={borradores}
+                actualId={borradorActual?.id}
+                textoCerrar={borradorActual ? 'Volver a la ficha' : 'Empezar una ficha nueva'}
+                onCerrar={() => setVerBorradores(false)}
+                onAbrir={handleContinuarBorrador}
+                onEliminar={handleEliminarBorrador}
+            />
+            <Dialog open={nombrando !== null} onOpenChange={(o) => { if (!o) setNombrando(null); }}>
+                <DialogContent className="max-w-[440px]">
                     <DialogHeader>
-                        <DialogTitle>Tiene una visita sin terminar</DialogTitle>
-                        <DialogDescription>
-                            {(() => {
-                                const nombres = (borradorPendiente?.puntos || []).map((p: PuntoFila) => p.puntoMuestreo).filter(Boolean);
-                                return nombres.length > 0 ? `Puntos guardados: ${nombres.join(', ')}. ` : 'Quedó una ficha a medio completar. ';
-                            })()}
-                            Guardado el {borradorPendiente?.guardadoEn ? new Date(borradorPendiente.guardadoEn).toLocaleString('es-CL') : ''}
-                        </DialogDescription>
+                        <DialogTitle>Guardar borrador</DialogTitle>
+                        <DialogDescription>Póngale un nombre para reconocerlo después.</DialogDescription>
                     </DialogHeader>
-                    <DialogFooter className="gap-2 sm:flex-wrap sm:justify-end sm:gap-2">
-                        <Button variant="outline" onClick={handleDescartarBorrador}>Descartar y empezar de nuevo</Button>
-                        <Button onClick={handleContinuarBorrador}>Continuar donde quedé</Button>
-                    </DialogFooter>
+                    <form onSubmit={(e) => { e.preventDefault(); confirmarNombre(); }}>
+                        <Input autoFocus maxLength={80} value={nombrando || ''} onChange={(e) => setNombrando(e.target.value)} aria-label="Nombre del borrador" />
+                        <DialogFooter className="mt-4">
+                            <Button type="button" variant="outline" onClick={() => setNombrando(null)}>Cancelar</Button>
+                            <Button type="submit" disabled={!(nombrando || '').trim()}>Guardar</Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
 
@@ -615,6 +630,7 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
                     { label: 'Fichas de Ingreso', onClick: handleSalir },
                     { label: 'Creación Manual' }
                 ]}
+                rightSection={<Button type="button" variant="outline" onClick={abrirListaBorradores}><IconFileText size={18} /> Borradores</Button>}
             />
 
             {/* overflow-clip (no -hidden): recorta igual las esquinas, pero sin volverse contenedor de scroll;
@@ -745,9 +761,11 @@ export const FichaCreateForm = ({ onBackToMenu, onSuccess }: { onBackToMenu: () 
                                     nombreLaboratorio={resolvedor.nombreLaboratorio}
                                     nombreTipoEntrega={resolvedor.nombreTipoEntrega}
                                 />
+                                <IndicacionesMuestreadorForm puntos={puntos.map((p) => ({ id: p.id, nombre: p.puntoMuestreo }))} valor={indicaciones} onChange={setIndicaciones} />
                                 <div className="rounded-xl border border-border p-4">
-                                    <span className="mb-2 block text-[13px] font-semibold">Observaciones</span>
-                                    <div role="radiogroup" aria-label="Observaciones" className="mb-3 flex flex-wrap gap-x-6 gap-y-1">
+                                    <span className="block text-[13px] font-semibold">Observación de la ficha</span>
+                                    <span className="mb-2 block text-xs text-muted-foreground">Para ADL ONE. El muestreador no la ve.</span>
+                                    <div role="radiogroup" aria-label="Observación de la ficha" className="mb-3 flex flex-wrap gap-x-6 gap-y-1">
                                         {[{ v: false, t: 'Sin observaciones' }, { v: true, t: 'Añadir observación' }].map((o) => (
                                             <label key={o.t} className="flex cursor-pointer items-center gap-2.5 text-sm">
                                                 <Radio checked={conObs === o.v} onChange={() => setConObs(o.v)} />

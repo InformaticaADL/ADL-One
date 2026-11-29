@@ -133,6 +133,16 @@ export const fichaService = {
         return response.data;
     },
     /** «Editar visita»: quita puntos (cada uno se cancela con un motivo). Si queda uno solo, la visita se deshace. */
+    actualizarObservacionComercial: async (id: number, observacion: string) => {
+        const response = await apiClient.post(`/api/fichas/${id}/observacion-comercial`, { observacion });
+        return response.data;
+    },
+
+    actualizarObservacionMuestreador: async (id: number, cambios: Array<{ id: number; texto: string }>) => {
+        const response = await apiClient.post(`/api/fichas/${id}/observacion-muestreador`, { cambios });
+        return response.data;
+    },
+
     quitarPuntosVisita: async (id: number, data: { ids: number[]; idMotivo: number; observacion: string }) => {
         const response = await apiClient.post(`/api/fichas/${id}/quitar-puntos`, data);
         return response.data;
