@@ -56,7 +56,7 @@ const Seccion: React.FC<{ titulo: string; icono: React.ReactNode; accion?: { lab
 );
 
 /**
- * Dashboard de G.C. MAM: reúne en un solo lugar los dashboards que antes estaban dentro de
+ * Dashboard de Gestión de Calidad Medio Ambiente: reúne en un solo lugar los dashboards que antes estaban dentro de
  * Inventario de Equipos (pestaña Dashboard) y de Verificación de Temperatura (Resumen y estadística).
  * Al entrar muestra el resumen General; las pestañas Equipos y Temperaturas tienen el detalle.
  */
@@ -80,7 +80,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
 
     // Se publica apenas entra, sin esperar a que carguen los datos.
     useEffect(() => {
-        setPageBreadcrumb([{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]);
+        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]);
         return () => setPageBreadcrumb([]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -154,9 +154,9 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
             <div className="px-4 pt-4 md:px-6 md:pt-6">
                 <PageHeader
                     title="Dashboard"
-                    subtitle="Indicadores de equipos, verificaciones, puestas en marcha, traspasos y documentación de G.C. MAM."
+                    subtitle="Indicadores de equipos, verificaciones, puestas en marcha, traspasos y documentación de Gestión de Calidad Medio Ambiente."
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
                 />
                 <div className="mb-2 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                     {pestanas.map(({ k, label, icon: Icono }) => (

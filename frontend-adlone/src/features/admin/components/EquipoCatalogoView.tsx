@@ -20,6 +20,8 @@ interface CatalogItem {
     unidad_medida_textual: string;
     unidad_medida_sigla: string;
     tipo_equipo: string;
+    /** S/N: si el muestreador puede elegir los equipos de este tipo en ADL SAMPLING. Se copia a cada equipo. */
+    visible_muestreador?: 'S' | 'N' | null;
 }
 
 interface Props {
@@ -88,7 +90,7 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
         setShowForm(true);
     };
 
-    const VACIO: CatalogItem = { nombre: '', que_mide: '', unidad_medida_textual: '', unidad_medida_sigla: '', tipo_equipo: '' };
+    const VACIO: CatalogItem = { nombre: '', que_mide: '', unidad_medida_textual: '', unidad_medida_sigla: '', tipo_equipo: '', visible_muestreador: 'N' };
     const handleNuevo = () => {
         setEditingItem(null);
         setFormData(VACIO);
@@ -124,9 +126,12 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
             }
 
             if (res.success) {
+                const n = Number(res.equiposActualizados) || 0;
                 showToast({
                     type: 'success',
-                    message: editingItem ? 'Elemento actualizado' : 'Elemento creado'
+                    message: editingItem
+                        ? `Elemento actualizado${n ? `: visibilidad para muestreadores aplicada a ${n} equipo${n === 1 ? '' : 's'}` : ''}`
+                        : 'Elemento creado'
                 });
                 setShowForm(false);
                 fetchItems();
@@ -175,6 +180,17 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
             header: ({ column }) => <DataTableColumnHeader column={column} title="Qué mide" />,
             accessorFn: (i) => i.que_mide || '',
             cell: ({ row }) => <span className="ps-2 text-sm text-muted-foreground">{row.original.que_mide || '—'}</span>,
+        },
+        {
+            id: 'muestreador',
+            meta: { titulo: 'Muestreador', className: 'hidden md:table-cell' },
+            header: ({ column }) => <DataTableColumnHeader column={column} title="Muestreador" />,
+            accessorFn: (i) => (i.visible_muestreador === 'S' ? 'Visible' : 'No visible'),
+            cell: ({ row }) => (
+                <span className={`ps-2 text-xs font-medium ${row.original.visible_muestreador === 'S' ? 'text-success' : 'text-muted-foreground'}`}>
+                    {row.original.visible_muestreador === 'S' ? 'Visible' : 'No visible'}
+                </span>
+            ),
         },
         {
             id: 'sigla',
@@ -254,6 +270,24 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
                                         <IconPencil size={14} />
                                     </span>
                                 )}
+                            </div>
+                        </Field>
+                        <Field
+                            label="Visible para muestreadores"
+                            hint="Si el muestreador puede elegir los equipos de este tipo en ADL SAMPLING. Se aplica a todos los equipos del tipo, y a los nuevos al crearlos o subir el Excel."
+                        >
+                            <div className="flex gap-2">
+                                {([['S', 'Visible'], ['N', 'No visible']] as const).map(([v, txt]) => (
+                                    <Button
+                                        key={v}
+                                        type="button"
+                                        size="sm"
+                                        variant={(formData.visible_muestreador || 'N') === v ? 'default' : 'outline'}
+                                        onClick={() => setFormData({ ...formData, visible_muestreador: v })}
+                                    >
+                                        {txt}
+                                    </Button>
+                                ))}
                             </div>
                         </Field>
                     </CardContent>

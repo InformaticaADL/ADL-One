@@ -12,11 +12,12 @@ import { useNavStore } from '../../../store/navStore';
 import { useToast } from '../../../contexts/ToastContext';
 import { CampoFirma } from '../components/CampoFirma';
 import { VistaPreviaPdf } from '../components/VistaPreviaPdf';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import {
     calidadService, mensajeError, type AccionCorrectiva, type AccionRow, type OrigenAc, type SeguimientoAc,
 } from '../services/calidad.service';
 
-// G. Calidad → Calidad → Acciones Correctivas (OI-FoGe-02). Las de auditoría interna se abren desde un hallazgo NC
+// Gestión de Calidad → Calidad → Acciones Correctivas (OI-FoGe-02). Las de auditoría interna se abren desde un hallazgo NC
 // (fase 3); aquí también se puede abrir una suelta (queja, apelación, auditoría externa, revisión de gerencia,
 // autodetectada u otro). El formulario tiene 4 secciones, como el documento, y su PDF en vivo a la derecha.
 
@@ -64,6 +65,7 @@ export const GcAccionesCorrectivasPage: React.FC<{ onBack: () => void }> = ({ on
                 title="Acciones Correctivas"
                 subtitle="Formulario OI-FoGe-02: análisis de causa, acción propuesta, seguimientos y comprobación de la eficacia."
                 onBack={onBack}
+                rightSection={<BotonFormatoFicha codigos={['OI-FoGe-02']} />}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Acciones Correctivas' }]}
             />
             <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[300px_1fr]">

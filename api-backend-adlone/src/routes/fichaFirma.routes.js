@@ -40,6 +40,22 @@ router.get('/seguimiento/acceso', manejar(async (req, res) =>
 router.get('/seguimiento', manejar(async (req, res) =>
     successResponse(res, await fichaFirmaService.seguimiento(req.user)), 'No se pudo leer el seguimiento de firmas'));
 
+// Traspasos de equipo (G.C. MAM > Traspaso de Equipos): fichas de entrega con su estado de firma.
+const permisoTraspasos = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP', 'GC_ACCESO', 'GC_EQUIPOS']);
+router.get('/traspasos', permisoTraspasos, manejar(async (req, res) =>
+    successResponse(res, await fichaFirmaService.traspasos()), 'No se pudieron leer los traspasos'));
+// Anular un traspaso en proceso (equivocación): Gestión de Calidad MAM, con observación obligatoria.
+router.post('/traspasos/:id/anular', permisoTraspasos, manejar(async (req, res) => {
+    await fichaFirmaService.cancelar(req.params.id, req.user, req.body?.observacion, { desdeTraspasos: true });
+    return successResponse(res, null, 'Traspaso anulado');
+}, 'No se pudo anular el traspaso'));
+router.get('/traspasos/:id/pdf', permisoTraspasos, manejar(async (req, res) => {
+    const { buffer } = await fichaFirmaService.pdfTraspaso(req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    return res.send(buffer);
+}, 'No se pudo generar la ficha'));
+
 // QR del celular: el estado se consulta con el token (antes que /:id para que no lo tome como id).
 router.get('/qr/:token', manejar(async (req, res) => {
     try {

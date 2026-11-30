@@ -13,8 +13,9 @@ import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { VistaPreviaPdf } from '../components/VistaPreviaPdf';
 import { Segmentado } from '../components/quejas-apelaciones/comun';
 import { calidadService, mensajeError, type FilaListadoQa, type FiltroEstadoQa, type TipoQa } from '../services/calidad.service';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 
-// G. Calidad → Calidad → Listado de Quejas y Apelaciones (OI-FoGe-06). A la izquierda se eligen el año, el tipo y
+// Gestión de Calidad → Calidad → Listado de Quejas y Apelaciones (OI-FoGe-06). A la izquierda se eligen el año, el tipo y
 // qué casos van; a la derecha se ve el formulario armándose en vivo. Los casos salen de ADLWeb (todos los recibidos);
 // los cerrados además quedan copiados en el archivo de ADL-One.
 
@@ -106,6 +107,7 @@ export const GcListadoQaPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                 title="Listado de Quejas y Apelaciones"
                 subtitle="Formulario OI-FoGe-06: todas las quejas y apelaciones recibidas, internas y externas."
                 onBack={onBack}
+                rightSection={<BotonFormatoFicha codigos={['OI-FoGe-06']} />}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Listado OI-FoGe-06' }]}
             />
 

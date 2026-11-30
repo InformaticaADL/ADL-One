@@ -44,6 +44,40 @@ export const lineaHistorialCaudal = (v) => {
         + (v.cumple ? '' : ' Equipo pasa a Fuera de Servicio hasta su corrección y nueva verificación.');
 };
 
+/** Aviso por la Notificación Unificada (UNS); si falla, solo queda en el log. */
+const notificar = async (idUsuario, titulo, mensaje, idVerificacion) => {
+    try {
+        const { default: uns } = await import('./uns.service.js');
+        await uns.sendWebNotification(idUsuario, titulo, mensaje, 'INFO', idVerificacion, 'VerificacionCaudal');
+    } catch (e) {
+        logger.warn(`Verificación de caudal: no se pudo avisar al usuario ${idUsuario}: ${e.message}`);
+    }
+};
+
+/** Avisa a quienes dan el V°B° (permiso GC_CAUDAL_VOBO por su rol). No bloquea la respuesta. */
+const avisarVobo = (titulo, mensaje, idVerificacion, excepto = null) => {
+    (async () => {
+        const pool = await getConnection();
+        const r = await pool.request().input('c', sql.VarChar(100), PERMISOS_GC.VOBO_CAUDAL).query(`
+            SELECT DISTINCT u.id_usuario
+            FROM mae_usuario u
+            JOIN rel_usuario_rol ur ON ur.id_usuario = u.id_usuario
+            JOIN rel_rol_permiso rp ON rp.id_rol = ur.id_rol
+            JOIN mae_permiso pe ON pe.id_permiso = rp.id_permiso
+            WHERE pe.codigo = @c AND u.habilitado = 'S'`);
+        for (const u of r.recordset) {
+            if (excepto && Number(u.id_usuario) === Number(excepto)) continue;
+            await notificar(Number(u.id_usuario), titulo, mensaje, idVerificacion);
+        }
+    })().catch((e) => logger.warn(`Verificación de caudal ${idVerificacion}: no se pudo avisar a Gestión de Calidad: ${e.message}`));
+};
+
+/** Lo mínimo para enviar al V°B° (y para firmarlo). */
+const exigirCompleta = (p) => {
+    if (!p.equipo_referencia) throw error('Falta el equipo de referencia.');
+    if (p.caudal_referencia === null || p.lecturas.length < MIN_LECTURAS) throw error(`Faltan datos: el caudal de referencia y al menos ${MIN_LECTURAS} lecturas de la sonda.`);
+};
+
 const exigirTabla = async (pool) => {
     const r = await pool.request().query(`SELECT OBJECT_ID('${TABLA}', 'U') AS t`);
     if (!r.recordset[0].t) throw error('Falta ejecutar la migración add_verificacion_caudal.sql para usar la verificación de caudal.', 503);
@@ -59,7 +93,7 @@ const COLUMNAS = `v.id_verificacion, v.id_equipo, v.codigo_equipo, v.nombre_equi
     CONVERT(VARCHAR(10), v.fecha_verificacion, 23) AS fecha_verificacion, CONVERT(VARCHAR(10), v.fecha_proxima, 23) AS fecha_proxima,
     v.id_equipo_referencia, v.equipo_referencia, v.caudal_referencia, v.unidad, v.lecturas, v.caudal_promedio, v.desviacion_pct,
     v.indice, v.grado, v.cumple, v.observacion, v.estado, v.firma_vobo, v.nombre_vobo, v.id_usuario_vobo, v.fecha_firma,
-    v.motivo_anulacion, v.nombre_crea, v.fecha_creacion`;
+    v.motivo_anulacion, v.id_usuario_crea, v.nombre_crea, v.fecha_creacion`;
 
 const leerLecturas = (j) => { try { return lecturasValidas(JSON.parse(j || '[]')); } catch { return []; } };
 
@@ -180,7 +214,29 @@ const verificacionCaudalService = {
         await exigirTabla(pool);
         const v = publica(await cargar(pool, id));
         // El V°B° se asigna por permiso en Configurar rol / permisos.
-        return { ...v, puede_firmar: v.estado === 'BORRADOR' && (await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL)) };
+        // Flujo: Área Técnica la llena (Borrador) y la envía; Gestión de Calidad da el V°B° firmando (Pendiente V°B° → Firmada).
+        return {
+            ...v,
+            puede_enviar: v.estado === 'BORRADOR',
+            puede_firmar: v.estado === 'PENDIENTE_VOBO' && (await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL)),
+        };
+    },
+
+    /** Área Técnica envía la verificación completa al V°B° de Gestión de Calidad: deja de poder editarse y Calidad recibe el aviso. */
+    async enviarAVobo(id, usuario) {
+        const pool = await getConnection();
+        await exigirTabla(pool);
+        const v = await cargar(pool, id);
+        if (v.estado !== 'BORRADOR') throw error(v.estado === 'PENDIENTE_VOBO' ? 'Ya está enviada al V°B° de Gestión de Calidad.' : 'La verificación ya está firmada o anulada.', 409);
+        exigirCompleta(publica(v));
+        const upd = await pool.request().input('id', sql.Int, Number(id))
+            .query(`UPDATE ${TABLA} SET estado = 'PENDIENTE_VOBO', fecha_modificacion = GETDATE() WHERE id_verificacion = @id AND estado = 'BORRADOR'`);
+        if (!upd.rowsAffected[0]) throw error('La verificación cambió mientras la enviaba; ábrala de nuevo.', 409);
+        auditar(usuario, 'ENVIO_VOBO', v, `Enviada al V°B° de Gestión de Calidad por ${usuario?.name || ''}`);
+        avisarVobo('Verificación de caudal por firmar',
+            `${texto(usuario?.name, 150) || 'Alguien'} envió la verificación de caudal de ${v.codigo_equipo || v.nombre_equipo} (${dmy(v.fecha_verificacion)}) para su V°B°.`,
+            Number(id), usuario?.id);
+        return this.obtener(id, usuario);
     },
 
     async crear(body = {}, usuario) {
@@ -251,11 +307,11 @@ const verificacionCaudalService = {
         const pool = await getConnection();
         await exigirTabla(pool);
         const v = await cargar(pool, id);
-        if (v.estado !== 'BORRADOR') throw error('La verificación ya está firmada o anulada.', 409);
-        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL))) throw error('No tiene el permiso para dar el V°B° de la verificación de caudal.', 403);
+        if (v.estado === 'BORRADOR') throw error('Primero Área Técnica debe enviarla al V°B° de Gestión de Calidad.', 409);
+        if (v.estado !== 'PENDIENTE_VOBO') throw error('La verificación ya está firmada o anulada.', 409);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL))) throw error('El V°B° de la verificación de caudal lo da Gestión de Calidad.', 403);
         const p = publica(v);
-        if (!p.equipo_referencia) throw error('Falta el equipo de referencia.');
-        if (p.caudal_referencia === null || p.lecturas.length < MIN_LECTURAS) throw error(`Faltan datos: el caudal de referencia y al menos ${MIN_LECTURAS} lecturas de la sonda.`);
+        exigirCompleta(p);
         let imagen = '';
         if (body.usar_registrada) imagen = (await firmaDigitalService.vigente('USUARIO', usuario.id))?.imagen || '';
         else if (esImagen(body.imagen)) imagen = body.imagen;
@@ -264,9 +320,13 @@ const verificacionCaudalService = {
         const upd = await pool.request().input('id', sql.Int, Number(id)).input('f', sql.NVarChar(sql.MAX), imagen)
             .input('n', sql.NVarChar(150), texto(usuario.name, 150) || null).input('u', sql.Numeric(10, 0), Number(usuario.id))
             .query(`UPDATE ${TABLA} SET estado = 'FIRMADA', firma_vobo = @f, nombre_vobo = @n, id_usuario_vobo = @u, fecha_firma = GETDATE(),
-                        fecha_modificacion = GETDATE() WHERE id_verificacion = @id AND estado = 'BORRADOR'`);
+                        fecha_modificacion = GETDATE() WHERE id_verificacion = @id AND estado = 'PENDIENTE_VOBO'`);
         if (!upd.rowsAffected[0]) throw error('La verificación cambió mientras firmaba; ábrala de nuevo.', 409);
         auditar(usuario, 'FIRMA', v, `V°B° de ${usuario.name || ''}: ${p.cumple ? 'cumple' : 'no cumple'}`);
+        if (v.id_usuario_crea && Number(v.id_usuario_crea) !== Number(usuario.id)) {
+            await notificar(Number(v.id_usuario_crea), 'Verificación de caudal con V°B°',
+                `${usuario.name || 'Gestión de Calidad'} dio el V°B° a la verificación de caudal de ${v.codigo_equipo || v.nombre_equipo}: ${p.cumple ? 'cumple' : 'no cumple'}.`, Number(id));
+        }
 
         // Aplicar al equipo.
         try {
@@ -304,7 +364,7 @@ const verificacionCaudalService = {
         const pool = await getConnection();
         await exigirTabla(pool);
         const v = await cargar(pool, id);
-        if (v.estado !== 'BORRADOR') throw error('Solo se puede anular una verificación en borrador (la firmada ya se aplicó al equipo).', 409);
+        if (!['BORRADOR', 'PENDIENTE_VOBO'].includes(v.estado)) throw error('Solo se puede anular una verificación sin V°B° (la firmada ya se aplicó al equipo).', 409);
         const m = texto(motivo, 300);
         if (!m) throw error('Indique el motivo de la anulación.');
         await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)

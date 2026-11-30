@@ -155,7 +155,8 @@ const gcDocumentosService = {
         const lim = Math.min(200, Math.max(1, Number(limit) || 50));
         const texto = String(q || '').trim();
         // Misma condición para la lista y el total: cada consulta liga sus propios parámetros.
-        const cond = ["d.modulo = 'EQUIPOS'", "d.entidad_tipo = 'EQUIPO'"];
+        // El programa de mantención (OI-FoGe-23) se guarda aparte: no es una ficha de un equipo.
+        const cond = ["d.modulo = 'EQUIPOS'", "d.entidad_tipo = 'EQUIPO'", "d.codigo_formulario <> 'OI-FoGe-23'"];
         const ligar = (req) => {
             if (tipo && FORMULARIOS_EQUIPO[tipo]) req.input('form', sql.VarChar(20), FORMULARIOS_EQUIPO[tipo].codigo);
             if (anio) req.input('anio', sql.Int, Number(anio));

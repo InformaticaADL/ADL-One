@@ -20,7 +20,8 @@ const RESPALDO = {
     [PERMISOS_GC.FIRMA_CALIDAD]: (a) => a.CALIDAD,
     [PERMISOS_GC.FIRMA_TECNICA]: (a) => a.TECNICA,
     [PERMISOS_GC.EDITAR_PM]: (a) => a.CALIDAD,
-    [PERMISOS_GC.VOBO_CAUDAL]: (a) => a.CALIDAD || a.TECNICA,
+    // El V°B° de caudal es de Gestión de Calidad: Área Técnica la hace y la envía (documento de aprobación por áreas).
+    [PERMISOS_GC.VOBO_CAUDAL]: (a) => a.CALIDAD,
     [PERMISOS_GC.CREAR_TIPO]: (a) => a.CALIDAD,
     [PERMISOS_GC.SEGUIMIENTO_FIRMAS]: (a) => a.CALIDAD,
     [PERMISOS_GC.AUDITORIAS]: (a) => a.CALIDAD,
@@ -64,3 +65,10 @@ export const permisosGc = async (poolOTx, idUsuario, codigos) => {
 };
 
 export const puedeGc = async (poolOTx, idUsuario, codigo) => (await permisosGc(poolOTx, idUsuario, [codigo]))[codigo];
+
+/** ¿Es de Informática? Caso excepcional (soporte y pruebas): puede firmar las dos partes de una puesta en marcha. */
+export const esInformatica = async (poolOTx, idUsuario) => {
+    if (!idUsuario) return false;
+    const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    return (await rolesDe(poolOTx, idUsuario)).some((r) => sinTildes(r).includes('informatica'));
+};

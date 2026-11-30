@@ -5,7 +5,7 @@ import apiClient from '../../../config/axios.config';
 
 const BASE = '/api/verificaciones-caudal';
 
-export type EstadoVerifCaudal = 'BORRADOR' | 'FIRMADA' | 'ANULADA';
+export type EstadoVerifCaudal = 'BORRADOR' | 'PENDIENTE_VOBO' | 'FIRMADA' | 'ANULADA';
 export const UNIDADES_CAUDAL = ['L/s', 'm³/h'] as const;
 
 export interface VerificacionCaudal {
@@ -36,6 +36,8 @@ export interface VerificacionCaudal {
     fecha_creacion: string;
     /** Quien mira puede dar el V°B° (rol de Calidad o de Medio Ambiente). */
     puede_firmar?: boolean;
+    /** Borrador: Área Técnica la envía al V°B° de Gestión de Calidad. */
+    puede_enviar?: boolean;
 }
 
 export interface SondaCaudal { id_equipo: number; codigo: string; nombre: string; sede: string | null; estado_equipo: string | null; modalidad_control: string | null; ultima_verificacion: string | null; siguiente_verificacion: string | null }
@@ -63,6 +65,7 @@ export const verificacionCaudalService = {
     actualizar: async (id: number, cuerpo: CuerpoVerifCaudal) => (await apiClient.put(`${BASE}/${id}`, cuerpo)).data.data as VerificacionCaudal,
     firmar: async (id: number, cuerpo: { imagen?: string; usar_registrada?: boolean }) =>
         (await apiClient.post(`${BASE}/${id}/firmar`, cuerpo)).data.data as VerificacionCaudal,
+    enviarVobo: async (id: number) => (await apiClient.post(`${BASE}/${id}/enviar-vobo`)).data.data as VerificacionCaudal,
     anular: async (id: number, motivo: string) => (await apiClient.post(`${BASE}/${id}/anular`, { motivo })).data.data as VerificacionCaudal,
     pdfUrl: async (id: number) => URL.createObjectURL((await apiClient.get(`${BASE}/${id}/pdf`, { responseType: 'blob' })).data as Blob),
     vistaPreviaUrl: async (cuerpo: CuerpoVerifCaudal) =>

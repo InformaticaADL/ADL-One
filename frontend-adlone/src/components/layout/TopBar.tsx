@@ -198,12 +198,12 @@ function useBreadcrumbLabels() {
 
         const dynMod = dynamicModules.find((m) => m.id === activeModule);
         const fixedMod = FIXED_TOP_MODULES.find((m) => m.id === activeModule);
-        // Las páginas de Gestión de Calidad (submódulos «gc-…» y el inventario de equipos) también se abren desde Admin. Info: viven en el módulo «G. Calidad» del
-        // menú, así que su ruta es siempre «Inicio / G. Calidad / …» sin importar por dónde se entró (antes unas mostraban Admin. Info y otras G. Calidad).
+        // Las páginas de Gestión de Calidad (submódulos «gc-…» y el inventario de equipos) también se abren desde Admin. Info: viven en el módulo «Gestión de Calidad» del
+        // menú, así que su ruta es siempre «Inicio / Gestión de Calidad / …» sin importar por dónde se entró (antes unas mostraban Admin. Info y otras Gestión de Calidad).
         const esDeCalidad = !!activeSubmodule && (activeSubmodule.startsWith('gc-') || activeSubmodule === 'admin-equipos-gestion');
         const modCalidad = dynamicModules.find((m) => m.id === 'gestion_calidad');
         const moduleLabel = esDeCalidad
-            ? (FIXED_TOP_MODULES.find((m) => m.id === 'gestion_calidad')?.label ?? modCalidad?.label ?? 'G. Calidad')
+            ? (FIXED_TOP_MODULES.find((m) => m.id === 'gestion_calidad')?.label ?? modCalidad?.label ?? 'Gestión de Calidad')
             : (fixedMod?.label ?? dynMod?.label ?? STATIC_MODULE_LABELS[activeModule] ?? humanizarId(activeModule));
 
         let submoduleLabel: string | null = null;
@@ -236,21 +236,23 @@ export function RouteBreadcrumb({ scrolled }: { scrolled?: boolean }) {
     // ese tramo y su onClick pasa al tramo del módulo, así «Admin. Info» es un enlace y vuelve a donde la página decía.
     const normalizar = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
     const primero = pageBreadcrumb[0];
-    // «G. Calidad» (menú) y «Gestión de Calidad» (título de sus páginas) son el MISMO módulo: sin esto la ruta decía «Inicio / G. Calidad / Gestión de Calidad / …».
+    // «Gestión de Calidad» (menú) y «Gestión de Calidad» (título de sus páginas) son el MISMO módulo: sin esto la ruta decía «Inicio / Gestión de Calidad / Gestión de Calidad / …».
     const esCalidad = (t: string) => normalizar(t).includes('calidad');
-    const aliasCalidad = !!primero && !!moduleLabel && esCalidad(primero.label) && esCalidad(moduleLabel);
-    // Las páginas de Gestión de Calidad también se abren desde Admin. Info: se muestran siempre bajo «G. Calidad» (donde viven en el menú), para que la
+    // «Gestión de Calidad Medio Ambiente» / «… Laboratorio» son subsecciones, no el módulo repetido: se muestran.
+    const esSubseccionCalidad = (t: string) => /medioambiente|laboratorio/.test(normalizar(t));
+    const aliasCalidad = !!primero && !!moduleLabel && esCalidad(primero.label) && esCalidad(moduleLabel) && !esSubseccionCalidad(primero.label);
+    // Las páginas de Gestión de Calidad también se abren desde Admin. Info: se muestran siempre bajo «Gestión de Calidad» (donde viven en el menú), para que la
     // ruta sea la misma sin importar por dónde se entró.
-    const calidadDesdeAdmin = !!primero && !!moduleLabel && esCalidad(primero.label) && !esCalidad(moduleLabel) && normalizar(moduleLabel).startsWith('admin');
+    const calidadDesdeAdmin = !!primero && !!moduleLabel && esCalidad(primero.label) && !esSubseccionCalidad(primero.label) && !esCalidad(moduleLabel) && normalizar(moduleLabel).startsWith('admin');
     const repiteModulo = !!primero && !!moduleLabel && (() => {
         const a = normalizar(primero.label), b = normalizar(moduleLabel);
-        return a === b || a.startsWith(b) || b.startsWith(a);
+        return a === b || (!esSubseccionCalidad(primero.label) && (a.startsWith(b) || b.startsWith(a)));
     })() || aliasCalidad || calidadDesdeAdmin;
-    const moduloMostrado = calidadDesdeAdmin ? 'G. Calidad' : moduleLabel;
+    const moduloMostrado = calidadDesdeAdmin ? 'Gestión de Calidad' : moduleLabel;
     const tramosDeLaPagina = repiteModulo ? pageBreadcrumb.slice(1) : pageBreadcrumb;
     // El módulo es un enlace cuando hay algo más abajo: lleva a la portada del módulo (la que ven al elegirlo, sin submódulo). Si la página
     // dio su propio onClick para el módulo, se usa ese.
-    // Entrando desde Admin. Info, «G. Calidad» vuelve a la portada de Gestión de Calidad (no a la de Admin. Info).
+    // Entrando desde Admin. Info, «Gestión de Calidad» vuelve a la portada de Gestión de Calidad (no a la de Admin. Info).
     const calidadViaAdmin = activeModule === 'admin_informacion' && !!activeSubmodule && (activeSubmodule.startsWith('gc-') || activeSubmodule === 'admin-equipos-gestion');
     const alModulo = calidadViaAdmin
         ? () => setActiveSubmodule('gestion_calidad')

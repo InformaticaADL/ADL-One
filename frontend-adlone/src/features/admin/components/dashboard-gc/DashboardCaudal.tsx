@@ -34,6 +34,7 @@ export const DashboardCaudal: React.FC<{ onIr: () => void }> = ({ onIr }) => {
         return {
             firmadas: firmadas.length,
             borrador: vigentes.filter((v) => v.estado === 'BORRADOR').length,
+            porVobo: vigentes.filter((v) => v.estado === 'PENDIENTE_VOBO').length,
             pctCumple: firmadas.length ? Math.round((cumplen / firmadas.length) * 100) : null,
             sondas: ultimas.length,
             noCumplenHoy: ultimas.filter((v) => v.cumple === false),
@@ -55,6 +56,7 @@ export const DashboardCaudal: React.FC<{ onIr: () => void }> = ({ onIr }) => {
                 <Kpi label="Cumplen" valor={r.pctCumple === null ? '—' : `${r.pctCumple}%`} tono="text-success" detalle="de las firmadas" />
                 <Kpi label="Sondas que hoy no cumplen" valor={r.noCumplenHoy.length} tono="text-destructive" detalle={`de ${r.sondas} sondas verificadas`} />
                 <Kpi label="Próxima verificación vencida" valor={r.vencidas} tono="text-destructive" />
+                <Kpi label="Pendientes de V°B°" valor={r.porVobo} tono="text-warning" detalle="enviadas a Gestión de Calidad" />
                 <Kpi label="En borrador" valor={r.borrador} tono="text-muted-foreground" />
             </FilaKpis>
             <div className="grid gap-4 lg:grid-cols-2">

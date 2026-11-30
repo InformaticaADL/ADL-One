@@ -2,13 +2,17 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNotificationStore } from '../../../store/notificationStore';
 import type { Notification } from '../../../store/notificationStore';
 import { useNavStore } from '../../../store/navStore';
+import { useAuth } from '../../../contexts/AuthContext';
 import './GlobalNotificationHub.css';
 
 const GlobalNotificationHub: React.FC = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [showToast, setShowToast] = useState(false);
     const { notifications, fetchNotifications, markAsRead } = useNotificationStore();
-    const { setActiveModule, setActiveSubmodule, setPendingRequestId, setFirmaPendienteId, setPuestaMarchaPendienteId, setPmRecepcionEquipoId, selectedRequestId } = useNavStore();
+    const { hasPermission } = useAuth();
+    // Puesta en Marcha y Verificación Caudal: Gestión de Calidad las tiene en su módulo; Área Técnica, en Medio Ambiente.
+    const moduloEquipos = () => (['GC_ACCESO', 'MA_A_GEST_EQUIPO', 'GC_PM_FIRMA_CALIDAD'].some((p) => hasPermission(p)) ? 'gestion_calidad' : 'medio_ambiente');
+    const { setActiveModule, setActiveSubmodule, setPendingRequestId, setFirmaPendienteId, setPuestaMarchaPendienteId, setPmRecepcionEquipoId, setCaudalPendienteId, selectedRequestId } = useNavStore();
     const containerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -53,8 +57,16 @@ const GlobalNotificationHub: React.FC = () => {
         // Calidad > Puesta en Marcha directo en esa puesta en marcha.
         if (notif.id_referencia && notif.area === 'PuestaMarcha') {
             setPuestaMarchaPendienteId(notif.id_referencia);
-            setActiveModule('gestion_calidad');
+            setActiveModule(moduloEquipos());
             setActiveSubmodule('gc-puesta-marcha');
+            return;
+        }
+
+        // Verificación de caudal enviada al V°B° (o que ya lo tiene): abre Gestión de Calidad > Verificación de caudal en ella.
+        if (notif.id_referencia && notif.area === 'VerificacionCaudal') {
+            setCaudalPendienteId(notif.id_referencia);
+            setActiveModule(moduloEquipos());
+            setActiveSubmodule('gc-verificacion-caudal');
             return;
         }
 

@@ -3,6 +3,7 @@ import { getConnection } from '../config/database.js';
 import { pdfFichaTecnica, pdfHistorial, pdfEntrega, pdfRecepcion, pdfCaudal } from './fichasEquipo.pdf.js';
 import { generarPdfVerificacion } from './verificacionTemperatura.pdf.js';
 import { pdfListadoQa, pdfPrograma, pdfPlan, pdfReunion, pdfHallazgos, pdfInforme, pdfAccionCorrectiva } from './calidad.pdf.js';
+import { pdfVerifEquipos, pdfVerifMau, pdfListaMateriales } from './verificacionTerreno.pdf.js';
 
 // Fechas de revisión documental de los formularios de Gestión de Calidad (la que va en el encabezado de cada
 // ficha, "Fecha Revisión"). Cada año tiene una fecha de inicio y rige hasta el día anterior a la del año siguiente.
@@ -21,7 +22,7 @@ const BASE = [
 // (migrations/add_documentos_control.sql); sin ella se usan estos valores, que son los de los formularios vigentes.
 export const DOCUMENTOS_BASE = [
     { codigo: 'OI-FoGe-22', nombre: 'Ficha Técnica de Equipos', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
-    { codigo: 'OI-FoGe-23', nombre: 'Por confirmar (formulario de equipos)', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
+    { codigo: 'OI-FoGe-23', nombre: 'Programa Mantención y Calibración Externa de Equipos', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
     { codigo: 'OI-FoGe-24', nombre: 'Historial de equipo', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
     { codigo: 'OI-FoGe-30', nombre: 'Verificación Intermedia Sonda Caudal', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
     { codigo: 'OI-FoGe-36', nombre: 'Ficha Entrega de Equipo', version: 'Versión 01', fecha_vigencia: '2013-03-10', fecha_revision: null },
@@ -35,6 +36,10 @@ export const DOCUMENTOS_BASE = [
     { codigo: 'OI-FoGe-09', nombre: 'Hallazgos de Auditoría', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
     { codigo: 'OI-FoGe-10', nombre: 'Reunión Inicial y Final Auditoría Interna', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
     { codigo: 'OI-FoGe-11', nombre: 'Informe de Auditorías Internas', version: 'Versión 01', fecha_vigencia: '2016-06-20', fecha_revision: null },
+    // G.C. Medio Ambiente → verificaciones de terreno.
+    { codigo: 'OI-FoGe-26', nombre: 'Lista de Verificación intermedia de equipo pH, Temperatura oxígeno y cloro', version: 'Versión 07', fecha_vigencia: '2021-08-13', fecha_revision: null },
+    { codigo: 'OI-FoMa-03', nombre: 'Lista de Verificación Muestreador Automático', version: 'Versión 06', fecha_vigencia: '2016-07-18', fecha_revision: null },
+    { codigo: 'OI-FoMa-19', nombre: 'Lista de Verificación Materiales y equipos de muestreo', version: 'Versión 00', fecha_vigencia: '2016-07-18', fecha_revision: null },
 ];
 
 const error = (mensaje, statusCode = 400) => Object.assign(new Error(mensaje), { statusCode });
@@ -114,7 +119,8 @@ export const encabezadoDe = (doc, lista, { fecha = null, anio = null } = {}) => 
     };
 };
 
-// Formulario en blanco de cada documento, para ver cómo queda su encabezado (OI-FoGe-23 todavía no tiene formulario).
+// Formulario en blanco de cada documento, para ver cómo queda su encabezado. El OI-FoGe-23 no tiene formulario en
+// blanco: es el programa del año en curso armado con el inventario (se importa al usarlo para no cruzar módulos al cargar).
 const FORMULARIO_EN_BLANCO = {
     'OI-FoGe-22': (encabezado) => pdfFichaTecnica({ encabezado }),
     'OI-FoGe-24': (encabezado) => pdfHistorial({ encabezado }),
@@ -129,6 +135,13 @@ const FORMULARIO_EN_BLANCO = {
     'OI-FoGe-10': (encabezado) => pdfReunion({ encabezado, auditoria: {}, inicial: [], final: [] }),
     'OI-FoGe-11': (encabezado) => pdfInforme({ encabezado, auditoria: {}, noConformidades: [], observacionesAuditoria: [] }),
     'OI-FoGe-02': (encabezado) => pdfAccionCorrectiva({ encabezado, ac: {} }),
+    'OI-FoGe-26': (encabezado) => pdfVerifEquipos({ encabezado, v: {} }),
+    'OI-FoMa-03': (encabezado) => pdfVerifMau({ encabezado, v: {} }),
+    'OI-FoMa-19': (encabezado) => pdfListaMateriales({ encabezado, v: {} }),
+    'OI-FoGe-23': async (encabezado) => {
+        const { default: programa } = await import('./programaMantencion.service.js');
+        return (await programa.pdf(new Date().getFullYear(), { encabezado })).buffer;
+    },
 };
 export const CODIGOS_CON_FORMULARIO = Object.keys(FORMULARIO_EN_BLANCO);
 

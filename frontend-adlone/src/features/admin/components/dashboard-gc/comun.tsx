@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { cn } from '@/lib/utils';
 import { COLOR } from './datos';
 
-// Piezas comunes de los dashboards de G.C. MAM (mismo estilo que EquiposDashboard).
+// Piezas comunes de los dashboards de Gestión de Calidad Medio Ambiente (mismo estilo que EquiposDashboard).
 
 
 export const Tarjeta: React.FC<{ titulo: string; subtitulo?: string; children: React.ReactNode; className?: string }> = ({ titulo, subtitulo, children, className }) => (

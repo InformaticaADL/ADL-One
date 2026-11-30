@@ -38,7 +38,9 @@ async function origenesDelEvento(pool, codigoEvento, idTipo) {
         .forEach((r) => { if (r.id_rol) rolesDelEvento.add(num(r.id_rol)); if (r.id_usuario) directos.add(num(r.id_usuario)); });
     if (idTipo) {
         // Los gestores del tipo reciben el aviso por su rol (o nombrados), aunque no estén en la configuración del evento.
-        (await q(`SELECT id_rol, id_usuario FROM rel_solicitud_tipo_permiso WHERE id_tipo = @t AND tipo_acceso IN ('GESTION', 'DESTINO_DERIVACION')`, ['t', sql.Numeric(10, 0), idTipo]))
+        // Los posibles destinos de derivación solo cuentan en los avisos de derivación (no reciben la solicitud antes).
+        const accesos = codigoEvento.includes('DERIVACION') ? "'GESTION', 'DESTINO_DERIVACION'" : "'GESTION'";
+        (await q(`SELECT id_rol, id_usuario FROM rel_solicitud_tipo_permiso WHERE id_tipo = @t AND tipo_acceso IN (${accesos})`, ['t', sql.Numeric(10, 0), idTipo]))
             .forEach((r) => { if (r.id_rol) rolesDelEvento.add(num(r.id_rol)); if (r.id_usuario) directos.add(num(r.id_usuario)); });
     }
     return { rolesDelEvento, directos };

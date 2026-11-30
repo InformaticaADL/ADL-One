@@ -6,7 +6,7 @@ import type { Caso } from '../../services/quejasApelaciones.service';
 import { fmtDay, type Requisito } from './reglas';
 
 // =============================================================================
-// Componentes comunes del módulo Quejas y apelaciones (G. Calidad → Calidad).
+// Componentes comunes del módulo Quejas y apelaciones (Gestión de Calidad → Calidad).
 // Catálogos, fechas y validaciones están en reglas.ts.
 // =============================================================================
 

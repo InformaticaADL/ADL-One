@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatearFechaHoraCorta } from '@/lib/fechas';
-import { IconDownload, IconEye, IconInfoCircle, IconCalendarEvent, IconChecks, IconPlus, IconTrash, IconDeviceFloppy, IconCircleCheck, IconFileText, IconBan, IconAlertTriangle, IconDeviceMobile, IconSend, IconPackage } from '@tabler/icons-react';
+import { IconDownload, IconEye, IconInfoCircle, IconCalendarEvent, IconChecks, IconPlus, IconTrash, IconDeviceFloppy, IconCircleCheck, IconFileText, IconBan, IconAlertTriangle, IconDeviceMobile, IconSend, IconPackage, IconPencil, IconCheck, IconX } from '@tabler/icons-react';
 import { VistaPreviaPdf } from './VistaPreviaPdf';
 import { PuestasMarchaEquipo } from './PuestasMarchaEquipo';
 import { CampoFirma, type CampoFirmaHandle } from './CampoFirma';
@@ -131,6 +131,8 @@ interface Props {
     idEquipo?: number | null;
     /** Datos que ya se tienen (fila de la lista o el formulario en curso). */
     equipo?: Partial<Equipo> | null;
+    /** La ficha de entrega cierra un traspaso: al enviarla a firma se pregunta si se realiza la puesta en marcha. */
+    desdeTraspaso?: boolean;
     onClose: () => void;
 }
 
@@ -273,10 +275,10 @@ const ListaResponsables: React.FC<{ label: string; valor: string; lista: Respons
  * generar se ven y se pueden ajustar los datos que van en la hoja; generar no
  * modifica el equipo.
  */
-export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, onClose }) => {
+export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, desdeTraspaso, onClose }) => {
     const { showToast } = useToast();
     const { user, hasPermission } = useAuth();
-    const { setPmRecepcionEquipoId, setActiveModule, setActiveSubmodule } = useNavStore();
+    const { setPmRecepcionEquipoId, setPmTraspaso, setActiveModule, setActiveSubmodule } = useNavStore();
     // Ficha de entrega firmada por quien recibe: la recepción quedó en el historial y corresponde la Puesta en Marcha por recepción.
     const [pmRecepcion, setPmRecepcion] = useState(false);
     const irAPmRecepcion = () => {
@@ -286,7 +288,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
         setActiveSubmodule('gc-puesta-marcha');
         onClose();
     };
-    // Anular una ficha guardada: quien edita equipos o tiene G. Calidad > Equipos.
+    // Anular una ficha guardada: quien edita equipos o tiene Gestión de Calidad > Equipos.
     const puedeAnular = hasPermission('AI_MA_EDITAR_EQUIPO') || hasPermission('GC_EQUIPOS');
     const [cargando, setCargando] = useState(false);
     // La vista previa al lado solo en pantallas anchas (en angostas, botón «Vista previa»).
@@ -300,6 +302,9 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
     // Nueva observación desde el historial (se agrega a la observación del equipo).
     const [nuevaObs, setNuevaObs] = useState<{ fecha: string; texto: string }>({ fecha: '', texto: '' });
     const [agregandoObs, setAgregandoObs] = useState(false);
+    // Corrección de una observación ya escrita: la línea original (tal como está) y su nuevo texto.
+    const [editObs, setEditObs] = useState<{ original: string; texto: string } | null>(null);
+    const [guardandoEdit, setGuardandoEdit] = useState(false);
     // Años agregados con «+ Año» que todavía no tienen observaciones (ej. 2026).
     const [aniosExtra, setAniosExtra] = useState<number[]>([]);
     const [nuevoAnio, setNuevoAnio] = useState<string | null>(null);
@@ -325,6 +330,9 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
     // Enviar la ficha de entrega a firmar: primero se revisa y se confirma.
     const [envioAbierto, setEnvioAbierto] = useState(false);
     const [revisada, setRevisada] = useState(false);
+    // Traspaso: ¿se realiza la puesta en marcha al enviar? Sin elegir no se puede enviar.
+    const preguntaPuesta = tipo === 'entrega' && !!desdeTraspaso && !!idEquipo;
+    const [hacerPuesta, setHacerPuesta] = useState<boolean | null>(null);
     const [enviando, setEnviando] = useState(false);
     // Entrega
     const [entrega, setEntrega] = useState<DatosFichaEntrega | null>(null);
@@ -561,10 +569,22 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
                 firma_equipo: firmasEntrega.equipo,
                 id_firmante_entrega: firmanteEntrega.id_usuario,
                 id_firmante_area: firmanteArea.id_usuario,
+                ...(desdeTraspaso ? { origen: 'TRASPASO' } : {}),
             });
             const aQuienes = firmanteEntrega.id_usuario === firmanteArea.id_usuario ? firmanteEntrega.nombre : `${firmanteEntrega.nombre} y ${firmanteArea.nombre}`;
             showToast({ type: 'success', message: `Ficha enviada a firmar a ${aQuienes}${enviada.pide_en_app ? `. A ${enviada.pide_en_app} se le pidió aceptar el equipo en ADL SAMPLING` : ''}` });
             setEnvioAbierto(false);
+            if (preguntaPuesta && hacerPuesta && idEquipo) {
+                // Se abre la puesta en marcha con lo que ya se sabe del traspaso; Gestión de Calidad completa el resto.
+                const fechaDmy = entrega.fecha_entrega ? entrega.fecha_entrega.split('-').reverse().join('/') : '';
+                setPmTraspaso({
+                    idEquipo,
+                    fecha: entrega.fecha_entrega || undefined,
+                    observacion: `Puesta en marcha por traspaso del equipo${entrega.responsable_equipo ? ` a ${entrega.responsable_equipo}` : ''}${fechaDmy ? ` (ficha de entrega del ${fechaDmy})` : ''}.`,
+                });
+                setActiveModule('gestion_calidad');
+                setActiveSubmodule('gc-puesta-marcha');
+            }
             onClose();
         } catch (e) {
             showToast({ type: 'error', message: (e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'No se pudo enviar la ficha a firmar' });
@@ -703,7 +723,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
 
     // Vista previa en vivo: se regenera cuando cambia lo que va en el documento.
     const clavePrevia = JSON.stringify(
-        tipo === 'historial' ? { anio, lineas: historial?.lineas.length }
+        tipo === 'historial' ? { anio, lineas: historial?.lineas }
             : tipo === 'tecnica' ? { tecnica, autorizados, filas, firmasSel }
                 : tipo === 'entrega' ? { entrega, firmasEntrega }
                     : { recepcion, firmasRecepcion },
@@ -755,6 +775,24 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
             showToast({ type: 'error', message: msg || 'No se pudo agregar la observación' });
         } finally {
             setAgregandoObs(false);
+        }
+    };
+    // Corrige solo esa línea de la observación del equipo (no crea una nueva).
+    const guardarEdicionObs = async () => {
+        if (!idEquipo || !editObs) return;
+        const texto = editObs.texto.replace(/\s+/g, ' ').trim();
+        if (texto === editObs.original.trim()) { setEditObs(null); return; }
+        setGuardandoEdit(true);
+        try {
+            const h = await api.historialObservacionEditar(idEquipo, editObs.original, texto);
+            setHistorial(h);
+            setEditObs(null);
+            showToast({ type: 'success', message: 'Observación corregida' });
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            showToast({ type: 'error', message: msg || 'No se pudo corregir la observación' });
+        } finally {
+            setGuardandoEdit(false);
         }
     };
     // Formulario "Añadir observación" del historial.
@@ -997,12 +1035,42 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
                                             <span className="px-3 py-2">Observación</span>
                                         </div>
                                         <div className="max-h-[320px] divide-y divide-border overflow-y-auto">
-                                            {lineasAnio.map((l, i) => (
-                                                <div key={i} className="grid grid-cols-[110px_1fr] text-sm">
-                                                    <span className="px-3 py-2 tabular-nums text-muted-foreground">{l.fecha}</span>
-                                                    <span className="px-3 py-2">{l.texto}</span>
-                                                </div>
-                                            ))}
+                                            {lineasAnio.map((l, i) => {
+                                                const editando = editObs?.original === l.texto;
+                                                return (
+                                                    <div key={i} className="group grid grid-cols-[110px_1fr] text-sm">
+                                                        <span className="px-3 py-2 tabular-nums text-muted-foreground">{l.fecha}</span>
+                                                        {editando ? (
+                                                            <div className="flex flex-col gap-1.5 px-3 py-2">
+                                                                <Textarea autoFocus rows={3} maxLength={500} value={editObs.texto}
+                                                                    onChange={(e) => setEditObs((p) => (p ? { ...p, texto: e.target.value } : p))}
+                                                                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardarEdicionObs(); } }} />
+                                                                <span className="text-[11px] text-muted-foreground">Mantenga la fecha al inicio: es la que decide el año. Se corrige esta línea, no se agrega otra.</span>
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <Button type="button" size="sm" variant="ghost" disabled={guardandoEdit} onClick={() => setEditObs(null)}>
+                                                                        <IconX size={14} /> Cancelar
+                                                                    </Button>
+                                                                    <Button type="button" size="sm" disabled={guardandoEdit || editObs.texto.trim().length < 2} onClick={guardarEdicionObs}>
+                                                                        <IconCheck size={14} /> {guardandoEdit ? 'Guardando…' : 'Guardar'}
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-start gap-2 px-3 py-2">
+                                                                <span className="flex-1">{l.texto}</span>
+                                                                {idEquipo && (
+                                                                    <button type="button" title="Editar esta observación" aria-label="Editar esta observación"
+                                                                        disabled={!!editObs}
+                                                                        onClick={() => setEditObs({ original: l.texto, texto: l.texto })}
+                                                                        className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition hover:bg-muted hover:text-foreground hover:opacity-100 disabled:pointer-events-none disabled:opacity-20 group-hover:opacity-100">
+                                                                        <IconPencil size={14} />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                     {historial.sin_fecha > 0 && (
@@ -1309,7 +1377,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
                             <div className="flex flex-col gap-4">
                                 <p className="flex items-start gap-1.5 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
                                     <IconInfoCircle size={14} className="mt-px shrink-0" />
-                                    Formulario libre: no crea una puesta en marcha ni escribe en el historial del equipo. Para registrarla con la validación de Área Técnica y Gestión de Calidad use «Puesta en Marcha» (G. Calidad o el menú del equipo en el inventario).
+                                    Formulario libre: no crea una puesta en marcha ni escribe en el historial del equipo. Para registrarla con la validación de Área Técnica y Gestión de Calidad use «Puesta en Marcha» (Gestión de Calidad o el menú del equipo en el inventario).
                                 </p>
                                 {!!idEquipo && <PuestasMarchaEquipo idEquipo={idEquipo} />}
                                 <div className="grid gap-3 sm:grid-cols-3">
@@ -1470,7 +1538,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
                             <IconEye size={16} /> {generando === 'ver' ? 'Generando…' : 'Vista previa'}
                         </Button>
                         {tipo === 'entrega' && responsablesEnt.length > 0 && (
-                            <Button variant="secondary" disabled={!puedeEnviarAFirma || !!generando} onClick={() => { setRevisada(false); setEnvioAbierto(true); }}
+                            <Button variant="secondary" disabled={!puedeEnviarAFirma || !!generando} onClick={() => { setRevisada(false); setHacerPuesta(null); setEnvioAbierto(true); }}
                                 title={!puedeEnviarAFirma ? 'Elija el responsable de entrega y el responsable de área' : undefined}>
                                 <IconSend size={16} /> Enviar a firma
                             </Button>
@@ -1565,13 +1633,32 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, on
                         <IconInfoCircle size={14} className="mt-px shrink-0" />
                         A cada uno le llega una solicitud de firma (Solicitudes &gt; Firmas pendientes) y un aviso. Podrán firmar en pantalla, con su firma registrada o con el celular. Cuando firmen todos se guarda la ficha y le avisamos.
                     </p>
+                    {preguntaPuesta && (
+                        <div className="rounded-lg border border-border p-3">
+                            <p className="text-sm font-medium">¿Realizar la puesta en marcha del equipo?</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Sí: al enviar se abre la Puesta en Marcha (OI-FoGe-42) con el equipo, la fecha y la observación ya puestos; Gestión de Calidad completa el resto.
+                                No: solo se envía a firmar la ficha de entrega.
+                            </p>
+                            <div className="mt-2 flex gap-2">
+                                {([[true, 'Sí'], [false, 'No']] as const).map(([v, l]) => (
+                                    <button key={l} type="button" aria-pressed={hacerPuesta === v} onClick={() => setHacerPuesta(v)}
+                                        className={cn('h-8 flex-1 rounded-md border px-3 text-sm transition-colors',
+                                            hacerPuesta === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted')}>
+                                        {l}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <label className="flex cursor-pointer items-center gap-2 text-sm">
                         <Checkbox checked={revisada} onCheckedChange={(v) => setRevisada(v === true)} />
                         Revisé la ficha y está todo bien
                     </label>
                     <DialogFooter className="gap-2">
                         <Button variant="outline" onClick={() => setEnvioAbierto(false)} disabled={enviando}>Volver a revisar</Button>
-                        <Button onClick={enviarAFirma} disabled={!revisada || enviando}><IconSend size={16} /> {enviando ? 'Enviando…' : 'Enviar a firma'}</Button>
+                        <Button onClick={enviarAFirma} disabled={!revisada || enviando || (preguntaPuesta && hacerPuesta === null)}
+                            title={preguntaPuesta && hacerPuesta === null ? 'Indique si se realiza la puesta en marcha' : undefined}><IconSend size={16} /> {enviando ? 'Enviando…' : 'Enviar a firma'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

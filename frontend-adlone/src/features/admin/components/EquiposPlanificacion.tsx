@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IconCircleCheck, IconDownload, IconEraser, IconPencil, IconX } from '@tabler/icons-react';
+import { IconCircleCheck, IconDownload, IconEraser, IconPencil, IconX, IconCalendarStats } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { equipoService, type Equipo } from '../services/equipo.service';
 import { COLOR_CONTROL, type ReglasControl, type ModalidadControl } from '../utils/reglasControlEquipo';
 import { RegistrarRevisionDialog } from './RegistrarRevisionDialog';
+import { ProgramaMantencionDialog } from './ProgramaMantencionDialog';
 
 // Planificación de revisiones: cuántas vencen cada mes, por tipo de control, y cuáles son. Se elige
 // un mes a la izquierda; a la derecha están sus equipos: al hacer clic en uno (o marcar varios) se abre
@@ -58,6 +59,7 @@ export const EquiposPlanificacion: React.FC<Props> = ({ reglas, onEditEquipo, pu
     const [mesSel, setMesSel] = useState<string | null>(null);
     const [marcados, setMarcados] = useState<Set<number>>(new Set());
     const [registrando, setRegistrando] = useState<Equipo[]>([]);
+    const [programaAbierto, setProgramaAbierto] = useState(false);
 
     const cargar = () => equipoService.getResumenCalidad()
         .then((r) => setEquipos(r.equipos))
@@ -158,6 +160,12 @@ export const EquiposPlanificacion: React.FC<Props> = ({ reglas, onEditEquipo, pu
 
     return (
         <div className="flex flex-col gap-4 pb-6">
+            {/* OI-FoGe-23: el programa anual en el formato del documento, armado con estas mismas fechas. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+                <span className="text-xs text-muted-foreground">Programa de Mantención y Calibración Externa de Equipos (OI-FoGe-23) con las fechas de este plan.</span>
+                <Button size="sm" variant="outline" onClick={() => setProgramaAbierto(true)}><IconCalendarStats size={15} /> Generar OI-FoGe-23</Button>
+            </div>
+            <ProgramaMantencionDialog open={programaAbierto} onClose={() => setProgramaAbierto(false)} />
             {/* Resumen por tipo de control (clic para filtrar) */}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {resumenControles.map(({ m, total, atrasadas }) => (

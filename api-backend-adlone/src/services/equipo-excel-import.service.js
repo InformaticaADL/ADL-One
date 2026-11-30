@@ -168,10 +168,12 @@ const HEADER_KEYWORDS = {
 // Los de inventario (marca, modelo, serie, influencia) se suman solo si la BD
 // ya tiene esas columnas (migrations/add_equipo_datos_inventario.sql).
 const CAMPOS_INVENTARIO = ['marca', 'modelo', 'n_serie', 'influencia_significativa', 'justificacion_influencia'];
+// «Visible para Muestreador» no se compara ni se toma del Excel: la fija el tipo del equipo al guardar
+// (utils/visibilidadMuestreador.js), así que un valor viejo en la planilla no aparece como cambio.
 const CAMPOS_COMPARABLES = [
     'nombre', 'tipo', 'ubicacion', 'estado', 'sigla', 'correlativo',
     'tiene_fc', 'error0', 'error15', 'error30', 'equipo_asociado',
-    'visible_muestreador', 'que_mide', 'unidad_medida_textual', 'unidad_medida_sigla',
+    'que_mide', 'unidad_medida_textual', 'unidad_medida_sigla',
     'informe', 'ultima_verificacion', 'siguiente_verificacion', 'plazo_vigencia',
     'estado_equipo', 'observacion', 'id_muestreador',
     'proveedor', 'fecha_compra', 'documento_compra', 'n_documento_compra', 'valor_unitario', 'fecha_baja',

@@ -8,7 +8,7 @@ export interface DynamicModuleLink {
     id: string;
     label: string;
     permission?: string | string[];
-    /** Subcategoría dentro del módulo padre (ej. G. Calidad: "Medio Ambiente" / "Laboratorio"). Sin ella, el enlace se muestra en la lista plana de siempre. */
+    /** Subcategoría dentro del módulo padre (ej. Gestión de Calidad: "Medio Ambiente" / "Laboratorio"). Sin ella, el enlace se muestra en la lista plana de siempre. */
     subgrupo?: string;
 }
 

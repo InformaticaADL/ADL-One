@@ -15,6 +15,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import PdfViewerModal from '../../facturacion/components/PdfViewerModal';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import {
     fichasEquipoService as api,
     type FichaArchivo,
@@ -162,11 +163,14 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                 title="Archivo de fichas de equipo"
                 subtitle="Fichas guardadas (OI-FoGe-22 / 24 / 36 / 42) de todos los equipos, consultables por año de vigencia."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Archivo de fichas' }]}
+                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Archivo de fichas' }]}
                 rightSection={(
-                    <Button variant="outline" onClick={() => { cargar(); cargarAnios(); }} disabled={cargando}>
-                        <IconRefresh size={16} className={cn(cargando && 'animate-spin')} /> Actualizar
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42', 'OI-FoGe-39', 'OI-FoGe-30']} />
+                        <Button variant="outline" onClick={() => { cargar(); cargarAnios(); }} disabled={cargando}>
+                            <IconRefresh size={16} className={cn(cargando && 'animate-spin')} /> Actualizar
+                        </Button>
+                    </div>
                 )}
             />
 

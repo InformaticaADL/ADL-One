@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist } from '@tabler/icons-react';
+import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange } from '@tabler/icons-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
@@ -9,7 +9,7 @@ import { esAreaCalidad } from '../utils/areasRoles';
 interface Props {
     onNavigate: (view: string) => void;
     onBack: () => void;
-    /** Qué subcategoría de G. Calidad mostrar: Medio Ambiente (con sus submódulos), Calidad (quejas y apelaciones) o Laboratorio (sin los suyos propios todavía). */
+    /** Qué subcategoría de Gestión de Calidad mostrar: Medio Ambiente (con sus submódulos), Calidad (quejas y apelaciones) o Laboratorio (sin los suyos propios todavía). */
     seccion: 'mam' | 'cal' | 'lab';
 }
 
@@ -65,6 +65,13 @@ const OPCIONES_CALIDAD: HubOption[] = [
         description: 'Acción Correctiva (OI-FoGe-02): de una no conformidad de auditoría u otro origen, con sus seguimientos y eficacia.',
         grupo: 'Auditorías Internas (ISO 17020)',
     },
+    {
+        id: 'gc-revision-documental',
+        label: 'Revisión documental',
+        icon: <IconCalendarCheck size={20} stroke={1.75} />,
+        description: 'Versión, vigencia y fecha de revisión anual de los formularios (equipos, calidad y terreno), con su formato.',
+        grupo: 'Documentación',
+    },
 ];
 
 export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => {
@@ -90,6 +97,13 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
             label: 'Nuevo Equipo',
             icon: <IconPackageImport size={20} stroke={1.75} />,
             description: 'Ingreso de un equipo al inventario: tipo existente (código automático) o equipo nuevo.',
+            grupo: 'Equipos',
+        },
+        {
+            id: 'gc-traspasos',
+            label: 'Traspaso de Equipos',
+            icon: <IconArrowsExchange size={20} stroke={1.75} />,
+            description: 'Fichas de entrega (OI-FoGe-36) de cada traspaso: completados o en proceso de firma. Nuevo traspaso con buscador de equipos.',
             grupo: 'Equipos',
         },
         {
@@ -131,21 +145,21 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
             id: 'gc-verif-equipos-campo',
             label: 'Verificación pH, Oxígeno y Cloro',
             icon: <IconFlask size={20} stroke={1.75} />,
-            description: 'Formulario OI-FoGe-26: se llena desde el folio OI-FoMa-01, que trae el equipo usado y su error de temperatura.',
+            description: 'Formulario OI-FoGe-26: revisión de las fichas que completó el muestreador. Solo consulta.',
             grupo: 'Verificaciones',
         },
         {
             id: 'gc-verif-mau',
             label: 'Muestreador Automático',
             icon: <IconDeviceAnalytics size={20} stroke={1.75} />,
-            description: 'Formulario OI-FoMa-03: lista de verificación del MAU y la sonda de caudal, con los códigos y errores del muestreo.',
+            description: 'Formulario OI-FoMa-03: revisión de las fichas que completó el muestreador. Solo consulta.',
             grupo: 'Verificaciones',
         },
         {
             id: 'gc-lista-materiales',
             label: 'Materiales y EPP',
             icon: <IconChecklist size={20} stroke={1.75} />,
-            description: 'Formulario OI-FoMa-19: chequeo de seguridad, RILES e implementos. Solo consulta — se completará desde la preparación de la salida.',
+            description: 'Formulario OI-FoMa-19: revisión de las fichas que completó el muestreador. Solo consulta.',
             grupo: 'Verificaciones',
         },
         {
@@ -155,13 +169,6 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
             description: 'Fichas guardadas de los equipos (OI-FoGe-22/24/36/42) por año de vigencia, formulario y sede.',
             grupo: 'Documentación',
         },
-        {
-            id: 'gc-revision-documental',
-            label: 'Revisión documental',
-            icon: <IconCalendarCheck size={20} stroke={1.75} />,
-            description: 'Fechas de revisión anual que llevan los formularios de equipos.',
-            grupo: 'Documentación',
-        },
     ];
 
     const visibleOptions = OPTIONS.filter(opt => {
@@ -169,8 +176,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
         // Mismo permiso de lectura que las fichas en el backend (permisoFichas).
         if (opt.id === 'gc-archivo-fichas') return GC_ACCESS || hasPermission('GC_VERIF_TEMP');
         if (opt.id === 'gc-nuevo-equipo') return GC_ACCESS && hasPermission('AI_MA_CREAR_EQUIPO');
-        if (opt.id === 'gc-revision-documental' || opt.id === 'gc-puesta-marcha' || opt.id === 'gc-verificacion-caudal') return GC_ACCESS;
-        // Verificaciones de terreno: mientras la migración no cree el permiso, basta el acceso de G. Calidad.
+        // Puesta en Marcha y caudal: también quien firma por un área (Área Técnica crea y envía; la otra área aprueba).
+        if (opt.id === 'gc-puesta-marcha' || opt.id === 'gc-verificacion-caudal') return GC_ACCESS || hasPermission('GC_PM_FIRMA_CALIDAD'); // Área Técnica las tiene en la unidad Medio Ambiente
+        if (opt.id === 'gc-traspasos') return GC_ACCESS;
+        // Verificaciones de terreno: mientras la migración no cree el permiso, basta el acceso de Gestión de Calidad.
         if (opt.id === 'gc-verif-equipos-campo' || opt.id === 'gc-verif-mau' || opt.id === 'gc-lista-materiales') {
             return hasPermission('MA_VERIF_TERRENO') || GC_ACCESS;
         }
@@ -203,10 +212,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
         return (
             <div className="shadcn-scope w-full p-4 md:p-6">
                 <PageHeader
-                    title="Gestión de Calidad · Laboratorio"
+                    title="Gestión de Calidad Laboratorio"
                     subtitle="Sección pendiente de definir."
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'G.C. LAB' }]}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Laboratorio' }]}
                 />
                 <Card className="mt-2 bg-muted/40 p-5">
                     <p className="text-center text-sm text-muted-foreground">Sección pendiente de definir.</p>
@@ -218,10 +227,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
     return (
         <div className="shadcn-scope w-full p-4 md:p-6">
             <PageHeader
-                title="Gestión de Calidad · Medio Ambiente"
+                title="Gestión de Calidad Medio Ambiente"
                 subtitle="Gestión de inventarios, validación de equipos y control de calidad ADL."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM' }]}
+                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }]}
             />
             <HubGrid options={visibleOptions} onNavigate={onNavigate} emptyText="No tiene permisos para acceder a las funcionalidades de este hub." />
         </div>

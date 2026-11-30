@@ -225,10 +225,10 @@ const DetallePanel: React.FC<{ eq: Equipo; onClose: () => void; onEdit?: (eq: Eq
 export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHeader = false, onEditEquipo, recargar = 0 }) => {
     const { setActiveSubmodule, setPageBreadcrumb } = useNavStore();
     // Pantalla propia (no embebida en la pestaña Calendario del inventario, ver hideHeader): publica
-    // su propia ruta de arriba, igual que las demás pantallas de Medio Ambiente en G. Calidad.
+    // su propia ruta de arriba, igual que las demás pantallas de Medio Ambiente en Gestión de Calidad.
     useEffect(() => {
         if (hideHeader) return;
-        setPageBreadcrumb([{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Calendario de Vencimientos' }]);
+        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Calendario de Vencimientos' }]);
         return () => setPageBreadcrumb([]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hideHeader]);

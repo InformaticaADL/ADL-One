@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Attachment, AttachmentGroup, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription, AttachmentActions, AttachmentAction, AttachmentTrigger } from '@/components/ui/attachment';
 import { cn } from '@/lib/utils';
-import { IconMessage, IconSend, IconPaperclip, IconX } from '@tabler/icons-react';
+import { IconMessage, IconSend, IconPaperclip, IconX, IconLock } from '@tabler/icons-react';
 import { ursService } from '../../../services/urs.service';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
@@ -131,6 +131,12 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
                 )}
             </div>
 
+            {/* Escriben solo quien creó la solicitud, quien la gestiona o a quien está derivada (el backend también lo exige). */}
+            {request.can_chat === false ? (
+                <div className="flex shrink-0 items-center justify-center gap-1.5 border-t border-border p-3 text-xs text-muted-foreground">
+                    <IconLock size={14} /> Solo lectura: no participa en esta solicitud.
+                </div>
+            ) : (
             <div className="flex shrink-0 flex-col gap-2 border-t border-border p-3">
                 {files.length > 0 && (
                     <AttachmentGroup>
@@ -170,6 +176,7 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
                     </Button>
                 </div>
             </div>
+            )}
         </div>
     );
 };

@@ -7,8 +7,11 @@ const BASE = '/api/firmas-fichas';
 
 export type EstadoFichaFirma = 'PENDIENTE' | 'COMPLETA' | 'CANCELADA';
 
-/** RECIBE = el muestreador que recibe el equipo y lo acepta (o rechaza) desde ADL SAMPLING. */
-export interface FirmanteFicha { rol: 'ENTREGA' | 'RESPONSABLE_AREA' | 'RECIBE'; nombre: string; cargo: string | null; estado: 'PENDIENTE' | 'FIRMADA' | 'RECHAZADA'; modo?: string | null; fecha_firma?: string | null }
+/**
+ * RECIBE = quien recibe el equipo: el muestreador que la acepta (o rechaza) desde ADL SAMPLING, o cuya firma va en la
+ * ficha. Cuenta como una firma más en el seguimiento.
+ */
+export interface FirmanteFicha { rol: 'RECIBE' | 'ENTREGA' | 'RESPONSABLE_AREA'; nombre: string; cargo: string | null; estado: 'PENDIENTE' | 'FIRMADA' | 'RECHAZADA'; modo?: string | null; fecha_firma?: string | null }
 
 export interface FirmaPendiente {
     id_ficha_firma: number;
@@ -34,6 +37,25 @@ export interface FichaFirmaEnviada {
     fecha_completa: string | null;
     id_documento: number | null;
     motivo_cancelacion: string | null;
+    firmantes: FirmanteFicha[];
+}
+
+/** Gestión de Calidad Medio Ambiente > Traspaso de Equipos: ficha de entrega con quien recibe y sus firmas. */
+export interface TraspasoEquipo {
+    id_ficha_firma: number;
+    id_equipo: number | null;
+    codigo_equipo: string | null;
+    nombre_equipo: string | null;
+    sede: string | null;
+    estado: EstadoFichaFirma;
+    fecha_creacion: string;
+    fecha_completa: string | null;
+    motivo_cancelacion: string | null;
+    nombre_crea: string | null;
+    recibe: string | null;
+    fecha_entrega: string | null;
+    origen: 'TRASPASO' | null;
+    recibe_firmo: boolean;
     firmantes: FirmanteFicha[];
 }
 
@@ -78,6 +100,11 @@ export const fichaFirmaService = {
     accesoSeguimiento: async () => (await apiClient.get(`${BASE}/seguimiento/acceso`)).data.data.puede as boolean,
     /** Todas las solicitudes de firma (permiso GC_SEGUIMIENTO_FIRMAS). */
     seguimiento: async () => (await apiClient.get(`${BASE}/seguimiento`)).data.data as FichaFirmaSeguimiento[],
+    /** Traspasos de equipo (fichas de entrega) con su estado de firma. */
+    traspasos: async () => (await apiClient.get(`${BASE}/traspasos`)).data.data as TraspasoEquipo[],
+    /** Anula un traspaso en proceso (Gestión de Calidad MAM); la observación es obligatoria. */
+    anularTraspaso: async (id: number, observacion: string) => { await apiClient.post(`${BASE}/traspasos/${id}/anular`, { observacion }); },
+    traspasoPdfUrl: async (id: number) => URL.createObjectURL((await apiClient.get(`${BASE}/traspasos/${id}/pdf`, { responseType: 'blob' })).data as Blob),
     obtener: async (id: number) => (await apiClient.get(`${BASE}/${id}`)).data.data as DetalleFichaFirma,
     /** El PDF se baja con el token y se muestra con una url local (solo para ver). */
     pdfUrl: async (id: number) => URL.createObjectURL((await apiClient.get(`${BASE}/${id}/pdf`, { responseType: 'blob' })).data as Blob),

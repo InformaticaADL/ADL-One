@@ -885,6 +885,27 @@ frontend-adlone/
   - Nuevos permisos atómicos en `permisosCalidad.js`: `GC_AUDITORIAS` (ver) y `GC_AUDITORIAS_EDITAR` (crear/modificar).
   - Migración completa idempotente `add_calidad_auditorias.sql` con las 10 tablas del sistema de calidad. Rutas montadas en `/api/calidad`.
 
+### 90. Aprobación por áreas, Traspaso de Equipos, Programa de Mantención y ajustes de G. Calidad (Noviembre 2026) ✅🔁🧰
+
+- **Puesta en Marcha con aprobación por áreas** (`puestaMarcha.service.js`, `GcPuestaMarchaPage.tsx`, migración `add_puesta_marcha_evento.sql`): la crean Área Técnica (Mario Jofré, Pablo Flores) o Gestión de Calidad y siempre la aprueba **el área contraria**, con la firma de otra persona (Informática es la excepción y puede firmar las dos partes). El área sale del permiso de quien crea (`GC_PM_FIRMA_TECNICA` / `GC_PM_FIRMA_CALIDAD`); solo quien tiene los dos la elige.
+  - **Rechazar**: el área que aprueba rechaza con **observación obligatoria**; la puesta en marcha vuelve a quien la creó, que **corrige la misma y la reenvía** (`POST /api/puestas-marcha/:id/rechazar` y `/:id/reenviar`). Estado nuevo `RECHAZADA` (cabe en la columna actual).
+  - **Anular**: quien la creó (o Calidad con permiso de edición) la anula con observación obligatoria, también estando rechazada. Una aprobada no se anula.
+  - **Registro de pasos** (`mae_puesta_marcha_evento`): creada, firma, rechazo, corrección, reenvío, anulación y aprobación, con quién, cuándo y su observación; se ve en el panel «Registro» del detalle. Solo lo aprobado entra al historial del equipo.
+  - **Avisos**: al crear o reenviar, al área que aprueba; al aprobar o rechazar, a quien la creó; al anular, al área que debía aprobar.
+- **Verificación de caudal con envío al V°B°** (`verificacionCaudal.service.js`, `GcVerificacionCaudalPage.tsx`): Área Técnica la llena (Borrador) y la **envía al V°B°** (`POST /api/verificaciones-caudal/:id/enviar-vobo`); queda «Pendiente V°B°», ya no se edita y Gestión de Calidad recibe el aviso. El V°B° lo da **solo Gestión de Calidad** y solo sobre las enviadas; al firmarse se aplica al equipo como antes. Filtro «Pendientes V°B°» e indicador en el dashboard de caudal. `GC_CAUDAL_VOBO` se quitó a Área Técnica MAM, Coordinación MAM y Gerencia Técnica (la regla de respaldo de `permisosCalidad.js` también queda solo para Calidad).
+- **Área Técnica en la unidad Medio Ambiente**: Puesta en Marcha y Verificación Caudal se agregaron al menú de **Medio Ambiente** (bajo Muestreadores, `mae_menu_link`), visibles con `GC_PM_FIRMA_TECNICA` / `GC_PM_FIRMA_CALIDAD`. Área Técnica ya no ve el módulo Gestión de Calidad. Las pantallas, el breadcrumb, «Volver» y los avisos se adaptan al módulo desde el que se entra.
+- **Traspaso de Equipos** (`GcTraspasosPage.tsx`, `fichaFirma.service.js`): tarjeta nueva en G.C. MAM con las fichas de entrega (OI-FoGe-36) de cada traspaso y sus firmas (Recibe / Entrega / Área), filtros *En proceso*, *Completados* y *Cancelados*, PDF y «Nuevo traspaso» con buscador de equipos (`GET /api/firmas-fichas/traspasos`). Un traspaso en proceso se puede **anular con observación obligatoria** (`POST /api/firmas-fichas/traspasos/:id/anular`); queda quién anuló y se avisa a los firmantes pendientes y a quien lo envió.
+- **Traspaso → Puesta en Marcha**: al enviar a firma una ficha de traspaso se pregunta «¿Realizar la puesta en marcha?» (Sí / No). Con Sí se abre la Puesta en Marcha por asignación con el equipo, la fecha y la observación ya completos.
+- **Quien recibe cuenta como firma**: en el seguimiento de firmas, «Enviadas», el detalle y el contador «x de y», el responsable del equipo cuenta como la primera firma (antes una ficha mostraba «0 de 2» en vez de «0 de 3»). Si se le pidió aceptar la ficha en ADL SAMPLING, manda esa respuesta; si no, la firma que trae la ficha (sin contarla dos veces).
+- **Firmas proporcionales en los PDF** (`fichasEquipo.pdf.js`): toda firma se recorta de su lienzo vacío antes de dibujarse (ignorando puntitos sueltos en los bordes), así el trazo llena su casilla. En la ficha de entrega, la casilla «FIRMA» de quien recibe es más alta cuando hay firma. Dependencia `pngjs` declarada en `package.json`.
+- **Programa de Mantención y Calibración Externa (OI-FoGe-23)** (`programaMantencion.service.js`, `programaMantencion.pdf.js`, `ProgramaMantencionDialog.tsx`): se arma solo desde el inventario y las revisiones registradas, por año, con las X en el mes de cada revisión y su proyección (trimestral, semestral o anual en meses calendario), MOD+SOD y MPA+SON en una fila, y exclusión de dados de baja y de equipos que aún no ingresan. Se abre desde Inventario > Plan y desde Revisión documental; se descarga o se guarda como versión oficial (`/api/programa-mantencion`).
+- **Historial por año (OI-FoGe-24)**: cada observación tiene un lápiz para **corregirla en el mismo lugar**, sin crear una línea nueva (`PUT /api/admin/equipos/:id/fichas/historial/observacion`). Debe conservar su fecha; si la línea es de un equipo asociado, se corrige en ese equipo, y la versión anterior queda en el historial de cambios.
+- **Ver formato de ficha** (`BotonFormatoFicha.tsx`): botón en las pantallas de G. Calidad que muestra el formulario en blanco con el encabezado vigente de Revisión documental, sin guardar nada.
+- **Visible para muestreadores por tipo** (`utils/visibilidadMuestreador.js`, migración `add_visible_muestreador_catalogo.sql`): la marca se define una vez por tipo en el catálogo y se copia a cada equipo al crearlo, editarlo o subir el Excel. En la carga del inventario manda la columna del Excel si dice Sí o No; vacía, se conserva la del equipo, y si este no tiene, sale de su tipo.
+- **Eliminación definitiva de equipos de informática**: un computador o PC ya no queda bloqueado por sus fichas anuladas; esas fichas se borran con el equipo y su resumen queda en el registro de la eliminación.
+- **Consultas de equipo**: las notificaciones de una solicitud solo llegan a quien la gestiona (o al destino de una derivación), y quien no participa la ve **solo lectura**, sin poder escribir en su chat (`canActOnRequest` en `addComment`).
+- **Nombres completos**: «Gestión de Calidad», «Gestión de Calidad Medio Ambiente» y «Gestión de Calidad Laboratorio» en menú, paneles, rutas y avisos.
+
 ---
 
 ## 🔧 Configuración para Desarrollo
@@ -994,6 +1015,11 @@ npm run dev       # Puerto 5173
 | **Auditorías Internas (OI-FoGe-08/09/10/11)** | Plan de auditoría, reunión inicial/final con firmas, hojas de hallazgos (C/NC/OBS) e informe final en PDF | ✅ Implementado |
 | **Acciones Correctivas (OI-FoGe-02)** | Apertura desde NC de auditoría, 5 Porqués / espina de pescado, seguimiento de eficacia y cierre formal con PDF | ✅ Implementado |
 | **Archivo Quejas y Apelaciones (OI-FoGe-06)** | Sincronización y archivo local de casos cerrados en ADLWeb + emisión de listado consolidado PDF | ✅ Implementado |
+| **Aprobación por áreas (Puesta en Marcha)** | Crea Técnica o Calidad, aprueba el área contraria; rechazo con corrección y reenvío, anulación con observación, registro de pasos y avisos + migración `add_puesta_marcha_evento.sql` | ✅ Implementado (requiere migración) |
+| **V°B° de caudal por envío** | Área Técnica envía, solo Gestión de Calidad firma (estado `PENDIENTE_VOBO`) | ✅ Implementado |
+| **Traspaso de Equipos** | Fichas de entrega con estado de firmas, nuevo traspaso con buscador, anulación con observación y paso a Puesta en Marcha | ✅ Implementado |
+| **Programa de Mantención (OI-FoGe-23)** | Programa anual generado del inventario y las revisiones, PDF y versiones oficiales | ✅ Implementado |
+| **Firmas proporcionales en PDF** | Recorte automático del lienzo vacío de cada firma (`pngjs`) | ✅ Implementado |
 
 ---
 

@@ -11,11 +11,12 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { VistaPreviaPdf } from '../components/VistaPreviaPdf';
 import { calidadService, mensajeError, type AuditoriaRow, type ElementoIso, type Programa } from '../services/calidad.service';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 
 const MES_NOMBRE = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const ESTADO_AUDITORIA: Record<string, 'warning' | 'secondary' | 'success' | 'destructive'> = { PLANIFICADA: 'secondary', EN_CURSO: 'warning', CERRADA: 'success', ANULADA: 'destructive' };
 
-// G. Calidad → Calidad → Programa Anual de Auditorías Internas (OI-FoGe-07). A la izquierda, una grilla de
+// Gestión de Calidad → Calidad → Programa Anual de Auditorías Internas (OI-FoGe-07). A la izquierda, una grilla de
 // elemento × mes para marcar cuándo se audita cada uno; a la derecha, el formulario en vivo. Un mes ya tomado por
 // una auditoría creada (fase 3) queda bloqueado: solo se libera anulando esa auditoría.
 
@@ -168,6 +169,7 @@ export const GcProgramaAuditoriaPage: React.FC<{ onBack: () => void }> = ({ onBa
                 title="Programa Anual de Auditorías Internas"
                 subtitle="Formulario OI-FoGe-07: qué elemento del sistema de calidad se audita cada mes."
                 onBack={onBack}
+                rightSection={<BotonFormatoFicha codigos={['OI-FoGe-07']} />}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Programa Anual OI-FoGe-07' }]}
             />
 

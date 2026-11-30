@@ -1,6 +1,6 @@
 import { fichasEquipoService, type FichaArchivo, type TipoFichaGuardada, type EstadoFichaArchivo } from '../../services/fichasEquipo.service';
 
-// Funciones de datos de los dashboards de G.C. MAM.
+// Funciones de datos de los dashboards de Gestión de Calidad Medio Ambiente.
 
 export const COLOR = {
     ok: 'var(--sc-success)',

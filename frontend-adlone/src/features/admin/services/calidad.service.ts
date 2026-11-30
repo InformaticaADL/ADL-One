@@ -1,7 +1,7 @@
 import apiClient from '../../../config/axios.config';
 import type { PdfGenerado } from './fichasEquipo.service';
 
-// G. Calidad → Calidad (base ADL-One): archivo de quejas y apelaciones cerradas, Listado OI-FoGe-06 y, en las
+// Gestión de Calidad → Calidad (base ADL-One): archivo de quejas y apelaciones cerradas, Listado OI-FoGe-06 y, en las
 // próximas fases, auditorías internas. Ver api-backend-adlone/src/routes/calidad.routes.js.
 const BASE = '/api/calidad';
 

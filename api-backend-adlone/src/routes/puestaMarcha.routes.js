@@ -12,7 +12,8 @@ import logger from '../utils/logger.js';
 // o tiene Gestión de Calidad; firmar pide además ser una de las dos partes (el servicio exige personas distintas).
 const router = express.Router();
 router.use(authenticate);
-const permiso = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO']);
+// También entra quien firma por un área (Área Técnica: Mario Jofré, Pablo Flores): crea y aprueba según su permiso.
+const permiso = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD']);
 
 const manejar = (fn, mensaje) => async (req, res) => {
     try {
@@ -87,6 +88,8 @@ router.put('/:id', permiso, manejar(async (req, res) => successResponse(res, awa
 router.get('/:id/registro-interno', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.registroInterno(req.params.id, req.user)), 'No se pudo leer el registro interno'));
 router.post('/:id/firmar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.firmar(req.params.id, req.body, req.user), 'Firma registrada'), 'No se pudo registrar la firma'));
 router.post('/:id/enviar-a-firmar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.enviarAFirmar(req.params.id, req.body, req.user), 'Enviado a firmar'), 'No se pudo enviar a firmar'));
+router.post('/:id/rechazar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.rechazar(req.params.id, req.body?.observacion, req.user), 'Puesta en marcha rechazada'), 'No se pudo rechazar la puesta en marcha'));
+router.post('/:id/reenviar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.reenviar(req.params.id, req.body || {}, req.user), 'Puesta en marcha reenviada'), 'No se pudo reenviar la puesta en marcha'));
 router.post('/:id/anular', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.anular(req.params.id, req.body?.motivo, req.user), 'Puesta en marcha anulada'), 'No se pudo anular la puesta en marcha'));
 router.post('/:id/adjuntos', permiso, subirArchivo, manejar(async (req, res) =>
     successResponse(res, await puestaMarchaService.adjuntar(req.params.id, { documento: req.body?.documento, archivo: req.file, observacion: req.body?.observacion }, req.user), 'Documento adjuntado'), 'No se pudo adjuntar el documento'));

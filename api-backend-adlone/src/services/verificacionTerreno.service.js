@@ -67,19 +67,39 @@ const datosDeFolio = async (folio) => {
         .input('corr', sql.NVarChar(100), m.frecuencia_correlativo || '')
         .query(`
             SELECT q.id_equipo, LTRIM(RTRIM(q.codigo)) AS codigo, LTRIM(RTRIM(q.nombre)) AS nombre,
-                   LTRIM(RTRIM(q.marca)) AS marca, LTRIM(RTRIM(q.n_serie)) AS n_serie,
-                   x.tienefc, x.error0, x.error15, x.error30, x.usado_instalacion, x.usado_retiro
+                   LTRIM(RTRIM(q.marca)) AS marca, LTRIM(RTRIM(q.n_serie)) AS n_serie, LTRIM(RTRIM(q.modelo)) AS modelo,
+                   LTRIM(RTRIM(q.Estado)) AS estado_equipo,
+                   CONVERT(VARCHAR(10), q.fecha_vigencia, 23) AS vigencia,
+                   CONVERT(VARCHAR(10), q.Ultima_verificacion, 23) AS ultima_verificacion,
+                   x.tienefc, x.error0, x.error15, x.error30, x.usado_instalacion, x.usado_retiro,
+                   CASE WHEN x.seleccionado = 'S' OR x.usado_instalacion = 'S' OR x.usado_retiro = 'S' THEN 1 ELSE 0 END AS usado
             FROM App_Ma_Equipos_MUESTREOS x
             JOIN mae_equipo q ON q.id_equipo = x.id_equipo
             WHERE x.id_fichaingresoservicio = @ficha AND x.frecuencia_correlativo = @corr
             ORDER BY q.codigo`);
 
+    // ¿El equipo estaba en condiciones el día del muestreo? Según su propia ficha, no según lo que se marque.
+    const alerta = (x) => {
+        if (x.estado_equipo && !/operativo/i.test(x.estado_equipo)) return `El equipo figura como «${x.estado_equipo}».`;
+        if (x.vigencia && m.fecha_muestreo && x.vigencia < m.fecha_muestreo) {
+            return `Su vigencia venció el ${x.vigencia.split('-').reverse().join('-')}, antes del muestreo.`;
+        }
+        return null;
+    };
+
     const equipos = eq.recordset.map((x) => ({
         id_equipo: Number(x.id_equipo), codigo: x.codigo, nombre: x.nombre, marca: x.marca, n_serie: x.n_serie,
+        modelo: x.modelo || null, estado_equipo: x.estado_equipo || null,
+        vigencia: x.vigencia || null, ultima_verificacion: x.ultima_verificacion || null,
+        alerta: alerta(x),
+        // La app deja asociados todos los equipos disponibles; sólo los seleccionados se usaron de verdad.
+        usado: Number(x.usado) === 1,
         familia: familiaDe(x.codigo),
         tiene_fc: String(x.tienefc || '').toUpperCase() === 'S',
         error_t0: num(x.error0), error_t15: num(x.error15), error_t30: num(x.error30),
     }));
+
+    const usados = equipos.filter((x) => x.usado);
 
     return {
         folio: Number(m.folio),
@@ -104,12 +124,14 @@ const datosDeFolio = async (folio) => {
         },
         equipos,
         // Atajos para cada formulario: el primero de cada familia es el que se propone.
+        // Sólo se propone un equipo que se usó en el muestreo: proponer uno asociado pero no seleccionado
+        // dejaría en el formulario un código y unos errores que no corresponden a lo que se midió.
         sugerencias: {
-            ph: equipos.find((x) => x.familia === 'ph') || null,
-            oxigeno: equipos.find((x) => x.familia === 'oxigeno') || null,
-            cloro: equipos.find((x) => x.familia === 'cloro') || null,
-            mau: equipos.find((x) => x.familia === 'mau') || null,
-            sonda_caudal: equipos.find((x) => x.familia === 'sonda_caudal') || null,
+            ph: usados.find((x) => x.familia === 'ph') || null,
+            oxigeno: usados.find((x) => x.familia === 'oxigeno') || null,
+            cloro: usados.find((x) => x.familia === 'cloro') || null,
+            mau: usados.find((x) => x.familia === 'mau') || null,
+            sonda_caudal: usados.find((x) => x.familia === 'sonda_caudal') || null,
         },
     };
 };
@@ -146,6 +168,7 @@ const buscarMuestreos = async ({ texto = '', limite = 40, tabla = null } = {}) =
             JOIN mae_equipo q ON q.id_equipo = x.id_equipo
             WHERE x.id_fichaingresoservicio = a.id_fichaingresoservicio
               AND x.frecuencia_correlativo = a.frecuencia_correlativo
+              AND (x.seleccionado = 'S' OR x.usado_instalacion = 'S' OR x.usado_retiro = 'S')
               AND (${like}))`);
     }
     const pk = nombreTabla === 'mae_ma_lista_materiales' ? 'id_lista' : 'id_verificacion';

@@ -17,6 +17,7 @@ import { ESTADO_META, fmtFecha, fmtNum, hoyYmd, nombrePeriodo } from '../utils/v
 import { VerificacionTempEditor, MesaVerificacionTemp, EliminarFichaDialog, EliminarFichasDialog } from '../components/verificacion-temperatura/VerificacionTempEditor';
 import { CrearFichasDialog } from '../components/verificacion-temperatura/CrearFichasDialog';
 import { ErroresPatronPanel } from '../components/verificacion-temperatura/ErroresPatronPanel';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 
 interface Props {
     onBack: () => void;
@@ -29,7 +30,7 @@ const ABIERTA = (e: EstadoVerificacion) => e === 'BORRADOR' || e === 'PENDIENTE_
 // La mesa se desplaza hacia el lado, así que caben varias; sobre este máximo se abren las primeras.
 const MAX_MESA = 12;
 
-// Sección de G. Calidad que reemplaza la planilla "Guia - Verificación
+// Sección de Gestión de Calidad que reemplaza la planilla "Guia - Verificación
 // Temperatura <mes>.xlsx": cada fila es una ficha OI-FoGe-39 (lo que antes era
 // una hoja por equipo) y la tabla hace de hoja "Resumen".
 export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
@@ -158,11 +159,14 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 title="Verificación de Temperatura"
                 subtitle="Formulario OI-FoGe-39 · Verificación intermedia de temperatura de los equipos de medición."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación de Temperatura' }]}
+                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación de Temperatura' }]}
                 rightSection={(
-                    <Button onClick={() => setCrearAbierto(true)}>
-                        <IconFilePlus size={16} /> Crear fichas
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <BotonFormatoFicha codigos={['OI-FoGe-39']} />
+                        <Button onClick={() => setCrearAbierto(true)}>
+                            <IconFilePlus size={16} /> Crear fichas
+                        </Button>
+                    </div>
                 )}
             />
 

@@ -17,7 +17,7 @@ interface Props {
 
 /**
  * Puesta en marcha desde el Inventario de Equipos: las que tiene el equipo, registrar una nueva (con el equipo ya
- * elegido) y abrir cada una para firmarla, adjuntar documentos o ver su PDF. Es la misma Puesta en Marcha de G. Calidad.
+ * elegido) y abrir cada una para firmarla, adjuntar documentos o ver su PDF. Es la misma Puesta en Marcha de Gestión de Calidad.
  */
 export const PuestaMarchaEquipoDialog: React.FC<Props> = ({ equipo, onClose, onFormularioLibre }) => {
     const { showToast } = useToast();

@@ -6,32 +6,7 @@ import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERI
 
 const CARTA = 'LETTER';
 const MARGEN_X = 60;
-const AZUL = '#1f3a93';
-
-const CONTROL = [
-    ['Elaborado por:', 'Alejandra Poblete'],
-    ['Revisado por:', 'Patricio Bustos'],
-    ['Aprobado por:', 'Patricio Bustos'],
-];
-const NOTA_COPIA = 'La copia original administrada por Gestión de Calidad posee las firmas correspondientes.';
-
-/** Elaborado / Revisado / Aprobado, bajo el encabezado y solo en la primera hoja. */
-const firmasControl = (doc, x, y, w) => {
-    const wCol = w / 3;
-    const hNombre = 24;
-    const hFirma = 26;
-    CONTROL.forEach(([etiqueta, nombre], i) => {
-        const xx = x + wCol * i;
-        rect(doc, xx, y, wCol, hNombre);
-        doc.font('Helvetica-Bold').fontSize(7.5).fillColor(AZUL).text(etiqueta, xx + 5, y + 3, { width: wCol - 10, lineBreak: false });
-        doc.font('Helvetica-BoldOblique').fontSize(8).text(nombre, xx + 5, y + 12, { width: wCol - 10, lineBreak: false });
-        rect(doc, xx, y + hNombre, wCol, hFirma);
-        doc.font('Helvetica-Bold').fontSize(7.5).text('Firma:', xx + 5, y + hNombre + 3, { width: wCol - 10, lineBreak: false });
-    });
-    const yNota = y + hNombre + hFirma + 2;
-    doc.font('Helvetica-Oblique').fontSize(6.5).fillColor(NEGRO).text(NOTA_COPIA, x, yNota, { width: w, align: 'center' });
-    return yNota + 10;
-};
+// Estos formularios de terreno no llevan la tabla Elaborado / Revisado / Aprobado de los de Gestión de Calidad.
 
 /** Casilla cuadrada; marcada cuando corresponde. */
 const casilla = (doc, x, y, marcada, lado = 9) => {
@@ -98,7 +73,7 @@ export const pdfVerifEquipos = (d = {}) => {
     const { doc, listo } = nuevoDoc(`OI-FoGe-26 Verificación de equipos ${v.folio_foma || ''}`.trim(), false, CARTA);
     const X = MARGEN_X;
     const W = doc.page.width - X * 2;
-    let y = firmasControl(doc, X, encabezado(doc, 'verif_equipos', X, 34, W, d.encabezado) + 5, W);
+    let y = encabezado(doc, 'verif_equipos', X, 34, W, d.encabezado) + 5;
     y += 10;
 
     const wEt = W * 0.3;
@@ -228,7 +203,7 @@ export const pdfVerifMau = (d = {}) => {
     const { doc, listo } = nuevoDoc(`OI-FoMa-03 Muestreador automático ${v.folio_foma || ''}`.trim(), false, CARTA);
     const X = MARGEN_X;
     const W = doc.page.width - X * 2;
-    let y = firmasControl(doc, X, encabezado(doc, 'verif_mau', X, 34, W, d.encabezado) + 5, W);
+    let y = encabezado(doc, 'verif_mau', X, 34, W, d.encabezado) + 5;
     y += 10;
 
     const wEt = W * 0.3;
@@ -299,7 +274,7 @@ export const pdfListaMateriales = (d = {}) => {
     const { doc, listo } = nuevoDoc(`OI-FoMa-19 Materiales y EPP ${v.folio_foma || ''}`.trim(), true, CARTA);
     const X = 50;
     const W = doc.page.width - X * 2;
-    let y = firmasControl(doc, X, encabezado(doc, 'lista_materiales', X, 30, W, d.encabezado) + 5, W);
+    let y = encabezado(doc, 'lista_materiales', X, 30, W, d.encabezado) + 5;
     y += 10;
 
     doc.font('Helvetica-Bold').fontSize(10).fillColor(NEGRO).text('Lista de chequeo materiales y EEPP', X, y, { width: W, align: 'center' });

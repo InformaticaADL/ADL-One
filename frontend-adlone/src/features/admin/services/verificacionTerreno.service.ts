@@ -1,7 +1,7 @@
 import apiClient from '../../../config/axios.config';
 import type { PdfGenerado } from './fichasEquipo.service';
 
-// G.C. MAM → verificaciones de terreno: OI-FoGe-26 (pH/oxígeno/cloro), OI-FoMa-03 (muestreador automático)
+// Gestión de Calidad Medio Ambiente → verificaciones de terreno: OI-FoGe-26 (pH/oxígeno/cloro), OI-FoMa-03 (muestreador automático)
 // y OI-FoMa-19 (materiales y EPP). Los tres se llenan desde el folio de la planilla OI-FoMa-01.
 const BASE = '/api/verificaciones-terreno';
 
@@ -22,6 +22,11 @@ export interface EquipoMuestreo {
     id_equipo: number; codigo: string; nombre: string; marca: string | null; n_serie: string | null;
     familia: string | null; tiene_fc: boolean;
     error_t0: number | null; error_t15: number | null; error_t30: number | null;
+    modelo: string | null; estado_equipo: string | null; vigencia: string | null; ultima_verificacion: string | null;
+    /** Por qué el equipo no estaba en condiciones el día del muestreo, o null. */
+    alerta: string | null;
+    /** La app asocia todos los equipos disponibles; sólo los seleccionados se usaron. */
+    usado: boolean;
 }
 
 export interface Muestreo {

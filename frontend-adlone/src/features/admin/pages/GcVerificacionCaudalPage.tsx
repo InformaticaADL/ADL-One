@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { IconPlus, IconSearch, IconFileTypePdf, IconBan, IconCircleCheck, IconClock, IconEdit, IconDroplet } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconFileTypePdf, IconBan, IconCircleCheck, IconClock, IconEdit, IconDroplet, IconSend } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { firmaUsuarioService } from '../../../services/firmaUsuario.service';
 import PdfViewerModal from '../../facturacion/components/PdfViewerModal';
 import { CampoFirma } from '../components/CampoFirma';
 import { sumarMeses } from '../utils/reglasControlEquipo';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import {
     verificacionCaudalService as api,
     calcularCaudal,
@@ -38,7 +39,8 @@ const num = (v: number | null | undefined, d = 2) => (v === null || v === undefi
 const EstadoBadge: React.FC<{ v: VerificacionCaudal }> = ({ v }) => (
     v.estado === 'FIRMADA' ? <Badge variant="success" className="gap-1"><IconCircleCheck size={12} /> Con V°B°</Badge>
         : v.estado === 'ANULADA' ? <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Anulada</Badge>
-            : <Badge variant="warning" className="gap-1"><IconClock size={12} /> Borrador</Badge>
+            : v.estado === 'PENDIENTE_VOBO' ? <Badge variant="warning" className="gap-1"><IconSend size={12} /> Pendiente V°B°</Badge>
+                : <Badge variant="outline" className="gap-1"><IconClock size={12} /> Borrador</Badge>
 );
 const ResultadoBadge: React.FC<{ cumple: boolean | null; grado: string | null }> = ({ cumple, grado }) => (
     cumple === null ? <span className="text-xs text-muted-foreground">—</span>
@@ -59,7 +61,7 @@ const CeldaFicha: React.FC<{ etiqueta: string; children: React.ReactNode; classN
 // molinete. Se llena en borrador; con el V°B° se aplica al equipo (próxima verificación o Fuera de Servicio), queda en su
 // historial y el PDF firmado va al Archivo de Fichas.
 export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
-    const { setActiveSubmodule } = useNavStore();
+    const { activeModule, setActiveSubmodule, caudalPendienteId, setCaudalPendienteId } = useNavStore();
     const { showToast } = useToast();
     const [filas, setFilas] = useState<VerificacionCaudal[]>([]);
     const [cargando, setCargando] = useState(true);
@@ -79,6 +81,14 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
         }
     }, [busqueda, estado, showToast]);
     useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t); }, [cargar]);
+    // Llegó desde un aviso (enviada al V°B° o ya con V°B°): se abre directo.
+    useEffect(() => {
+        if (caudalPendienteId) {
+            setAbierta(caudalPendienteId);
+            setCaudalPendienteId(null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [caudalPendienteId]);
 
     const verPdf = async (v: VerificacionCaudal) => {
         try {
@@ -94,8 +104,8 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                 title="Verificación Sonda Caudal"
                 subtitle="Formulario OI-FoGe-30 · Verificación intermedia semestral (±10 %) contra el equipo de referencia."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación Sonda Caudal' }]}
-                rightSection={<Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button>}
+                breadcrumbItems={[activeModule === 'medio_ambiente' ? { label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') } : { label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación Sonda Caudal' }]}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
             />
 
             <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center">
@@ -104,7 +114,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                     <Input className="pl-8" placeholder="Buscar por sonda o equipo de referencia…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                 </div>
                 <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
-                    {[['', 'Todas'], ['BORRADOR', 'Borradores'], ['FIRMADA', 'Con V°B°'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
+                    {[['', 'Todas'], ['BORRADOR', 'Borradores'], ['PENDIENTE_VOBO', 'Pendientes V°B°'], ['FIRMADA', 'Con V°B°'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
                         <button key={v || 'todas'} type="button" onClick={() => setEstado(v)}
                             className={cn('h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm transition-colors', estado === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted')}>
                             {l}
@@ -249,7 +259,7 @@ const FormularioCaudalDialog: React.FC<{ inicial?: VerificacionCaudal; onClose: 
         setGuardando(true);
         try {
             const v = inicial ? await api.actualizar(inicial.id_verificacion, cuerpo()) : await api.crear(cuerpo());
-            showToast({ type: 'success', message: calc.completa ? 'Verificación guardada: falta el V°B°' : 'Borrador guardado' });
+            showToast({ type: 'success', message: calc.completa ? 'Verificación guardada: envíela al V°B° de Gestión de Calidad' : 'Borrador guardado' });
             onGuardada(v);
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar la verificación' });
@@ -410,6 +420,7 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
 
     if (!v) return null;
     const borrador = v.estado === 'BORRADOR';
+    const porFirmar = v.estado === 'PENDIENTE_VOBO';
     const completa = !!v.equipo_referencia && v.caudal_referencia !== null && v.lecturas.length >= MIN_LECTURAS;
 
     return (
@@ -431,7 +442,22 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
                     {v.estado === 'ANULADA' && <p className="text-destructive sm:col-span-2">Anulada: {v.motivo_anulacion}</p>}
                 </div>
 
-                {borrador && v.puede_firmar && (
+                {/* Área Técnica la llena y la envía; Gestión de Calidad da el V°B° firmando. */}
+                {borrador && v.puede_enviar && (
+                    completa ? (
+                        <div className="flex flex-col gap-2 rounded-lg border border-primary/40 p-3">
+                            <p className="text-sm font-semibold">Enviar al V°B° de Gestión de Calidad</p>
+                            <p className="text-xs text-muted-foreground">Al enviarla ya no se puede editar. Gestión de Calidad recibe el aviso y da el V°B° firmando; recién ahí se aplica al equipo.</p>
+                            <Button className="self-start gap-1" disabled={ocupado}
+                                onClick={() => ejecutar(() => api.enviarVobo(v.id_verificacion), 'Enviada al V°B° de Gestión de Calidad')}>
+                                <IconSend size={15} /> Enviar a visto bueno
+                            </Button>
+                        </div>
+                    ) : <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">Para enviarla al V°B° falta completar el equipo de referencia, el caudal de referencia y al menos {MIN_LECTURAS} lecturas.</p>
+                )}
+                {porFirmar && !v.puede_firmar && <p className="text-xs text-muted-foreground">Enviada a Gestión de Calidad: espera su V°B°.</p>}
+
+                {porFirmar && v.puede_firmar && (
                     completa ? (
                         <div className="flex flex-col gap-3 rounded-lg border border-primary/40 p-3">
                             <p className="text-sm font-semibold">V°B°</p>
@@ -449,13 +475,12 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
                         </div>
                     ) : <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">Para el V°B° falta completar el equipo de referencia, el caudal de referencia y al menos {MIN_LECTURAS} lecturas.</p>
                 )}
-                {borrador && !v.puede_firmar && <p className="text-xs text-muted-foreground">Dar el V°B° requiere el permiso «Verificación de caudal: dar el V°B°».</p>}
 
                 <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">
                     <div className="flex flex-wrap gap-2">
                         <Button variant="outline" onClick={() => verPdf(v)}><IconFileTypePdf size={15} /> Ver PDF</Button>
                         {borrador && <Button variant="outline" onClick={() => onEditar(v)}><IconEdit size={15} /> Editar</Button>}
-                        {borrador && !anulando && <Button variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => setAnulando(true)}><IconBan size={15} /> Anular</Button>}
+                        {(borrador || porFirmar) && !anulando && <Button variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => setAnulando(true)}><IconBan size={15} /> Anular</Button>}
                     </div>
                     {anulando && (
                         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1">

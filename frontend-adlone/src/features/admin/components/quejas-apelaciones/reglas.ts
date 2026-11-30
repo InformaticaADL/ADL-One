@@ -2,7 +2,7 @@ import type { Caso } from '../../services/quejasApelaciones.service';
 import { IconFlag, IconProgress, IconFlagCheck } from '@tabler/icons-react';
 
 // =============================================================================
-// Reglas del módulo Quejas y apelaciones (G. Calidad → Calidad): catálogos,
+// Reglas del módulo Quejas y apelaciones (Gestión de Calidad → Calidad): catálogos,
 // fechas y validaciones. Son las mismas del panel de ADLWeb
 // (frontend-adlclone/src/components/QualityComplaintsManager.tsx), porque los dos
 // sistemas administran los mismos casos. Los componentes están en comun.tsx.

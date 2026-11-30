@@ -16,11 +16,18 @@ interface NavState {
     // Puesta en marcha que me enviaron a firmar: Gestión de Calidad > Puesta en Marcha la abre sola al llegar desde una notificación.
     puestaMarchaPendienteId: number | null;
     setPuestaMarchaPendienteId: (id: number | null) => void;
+    /** Verificación de caudal a abrir al llegar desde un aviso (enviada al V°B° o con V°B°). */
+    caudalPendienteId: number | null;
+    setCaudalPendienteId: (id: number | null) => void;
     // Equipo recién recibido por un muestreador (ficha de entrega firmada): Puesta en Marcha abre sola la nueva
     // puesta en marcha «por recepción» de ese equipo.
     pmRecepcionEquipoId: number | null;
     setPmRecepcionEquipoId: (id: number | null) => void;
-    // KPI pulsado en el Dashboard de G.C. MAM: Inventario de Equipos abre el listado con ese filtro.
+    // Traspaso cuya ficha de entrega se envió a firmar marcando «realizar la puesta en marcha»: Puesta en Marcha
+    // abre sola la nueva con el equipo, la fecha de entrega y la observación ya puestos.
+    pmTraspaso: { idEquipo: number; fecha?: string; observacion?: string } | null;
+    setPmTraspaso: (v: { idEquipo: number; fecha?: string; observacion?: string } | null) => void;
+    // KPI pulsado en el Dashboard de Gestión de Calidad Medio Ambiente: Inventario de Equipos abre el listado con ese filtro.
     equiposKpiPendiente: 'all' | 'activos' | 'vencidos' | 'por_vencer' | 'sin_asignar' | null;
     setEquiposKpiPendiente: (filtro: 'all' | 'activos' | 'vencidos' | 'por_vencer' | 'sin_asignar' | null) => void;
     pendingChatId: number | null; // For deep-linking to specific chat
@@ -95,7 +102,9 @@ export const useNavStore = create<NavState>()(
             aplicarSolicitudId: null,
             firmaPendienteId: null,
             puestaMarchaPendienteId: null,
+            caudalPendienteId: null,
             pmRecepcionEquipoId: null,
+            pmTraspaso: null,
             equiposKpiPendiente: null,
             pendingChatId: null,
             pendingQaCasoId: null,
@@ -142,7 +151,9 @@ export const useNavStore = create<NavState>()(
             setAplicarSolicitudId: (id) => set({ aplicarSolicitudId: id }),
             setFirmaPendienteId: (id) => set({ firmaPendienteId: id }),
             setPuestaMarchaPendienteId: (id) => set({ puestaMarchaPendienteId: id }),
+            setCaudalPendienteId: (id) => set({ caudalPendienteId: id }),
             setPmRecepcionEquipoId: (id) => set({ pmRecepcionEquipoId: id }),
+            setPmTraspaso: (v) => set({ pmTraspaso: v }),
             setEquiposKpiPendiente: (filtro) => set({ equiposKpiPendiente: filtro }),
             setPendingChatId: (id) => set({ pendingChatId: id }),
             setPendingQaCasoId: (id) => set({ pendingQaCasoId: id }),

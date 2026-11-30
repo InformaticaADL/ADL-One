@@ -12,6 +12,7 @@ import auditService from './audit.service.js';
 import ExcelJS from 'exceljs';
 import fs from 'fs';
 import path from 'path';
+import { visibilidadParaGuardar } from '../utils/visibilidadMuestreador.js';
 
 // Un equipo asignado a un muestreador después de que éste ya tenía muestreos agendados debe aparecerle también en esos muestreos (y en la app ADL SAMPLING).
 // Se hace sin esperar y sin que un error afecte al guardado del equipo; además un proceso periódico (utils/scheduler.js) cubre cualquier otra vía.
@@ -367,6 +368,46 @@ const hayInfluenciaEnCatalogo = async (pool) => {
     catalogoConInfluencia = !!r.recordset[0].i;
     return catalogoConInfluencia;
 };
+/**
+ * «Visible para muestreadores» sale del tipo (ver utils/visibilidadMuestreador.js), no de lo que llegue del formulario
+ * o del Excel. Sólo al registrar un tipo nuevo se respeta lo indicado, porque es ahí donde se define para ese tipo.
+ */
+const fijarVisibilidad = async (poolOTx, data, { tipoNuevo = !!data.tipo_nuevo, actual = null } = {}) => {
+    if (tipoNuevo) {
+        data.visible_muestreador = (data.visible_muestreador === 'S' || data.visible_muestreador === 'SI') ? 'S' : 'N';
+        return;
+    }
+    // Si el tipo no está en el catálogo (o aún no corre la migración), se conserva lo indicado o lo que ya tenía.
+    const indicado = data.visible_muestreador === 'S' || data.visible_muestreador === 'SI' ? 'S' : null;
+    data.visible_muestreador = await visibilidadParaGuardar(poolOTx, data, actual ?? indicado);
+};
+
+/**
+ * Cambió la visibilidad de un tipo en el catálogo: se aplica a todos sus equipos, que es lo que ve el muestreador.
+ * Se enlaza por la sigla del tipo (o por su nombre de tipo si no tiene sigla). Devuelve cuántos equipos cambiaron.
+ */
+const propagarVisibilidadDeTipo = async (pool, id) => {
+    const r = await pool.request().input('id', sql.Int, Number(id)).query(`
+        UPDATE e SET e.visible_muestreador = c.visible_muestreador
+        FROM mae_equipo e
+        JOIN mae_equipo_catalogo c ON c.id_equipocatalogo = @id
+        WHERE c.visible_muestreador IN ('S', 'N')
+          AND ISNULL(e.visible_muestreador, '') <> c.visible_muestreador
+          AND (
+                (LTRIM(RTRIM(ISNULL(c.sigla, ''))) <> ''
+                 AND (UPPER(LTRIM(RTRIM(e.sigla))) = UPPER(LTRIM(RTRIM(c.sigla)))
+                      OR UPPER(LEFT(e.codigo, CHARINDEX('.', e.codigo + '.') - 1)) = UPPER(LTRIM(RTRIM(c.sigla)))))
+             OR (LTRIM(RTRIM(ISNULL(c.sigla, ''))) = ''
+                 AND UPPER(LTRIM(RTRIM(e.tipoequipo))) = UPPER(LTRIM(RTRIM(c.tipo_equipo))))
+          );
+        SELECT @@ROWCOUNT AS n`);
+    return r.recordset[0]?.n || 0;
+};
+
+const hayVisibleEnCatalogo = async (pool) =>
+    !!(await pool.request().query("SELECT COL_LENGTH('mae_equipo_catalogo', 'visible_muestreador') AS c")).recordset[0].c;
+const flagSNCatalogo = (v) => (v === 'S' || v === 'SI' || v === true ? 'S' : v === 'N' || v === 'NO' || v === false ? 'N' : null);
+
 const registrarTipoEnCatalogo = async (pool, data) => {
     try {
         const nombre = String(data.nombre || '').trim();
@@ -375,6 +416,7 @@ const registrarTipoEnCatalogo = async (pool, data) => {
         if (ya.recordset[0]) return;
         const conSigla = await hayColumnasCatalogo(pool);
         const conInfluencia = await hayInfluenciaEnCatalogo(pool);
+        const conVisible = !!(await pool.request().query("SELECT COL_LENGTH('mae_equipo_catalogo', 'visible_muestreador') AS c")).recordset[0].c;
         await pool.request()
             .input('nombre', sql.NVarChar(200), nombre)
             .input('que_mide', sql.NVarChar(500), data.que_mide || null)
@@ -385,8 +427,9 @@ const registrarTipoEnCatalogo = async (pool, data) => {
             .input('mod', sql.VarChar(30), data.modalidad_control || null)
             .input('infl', sql.NVarChar(20), String(data.influencia_significativa || '').trim() || null)
             .input('just', sql.NVarChar(1000), String(data.justificacion_influencia || '').trim().slice(0, 1000) || null)
-            .query(`INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conSigla ? ', sigla, modalidad_control' : ''}${conInfluencia ? ', influencia_significativa, justificacion_influencia' : ''})
-                    VALUES (@nombre, @que_mide, @umt, @ums, @tipo${conSigla ? ', @sigla, @mod' : ''}${conInfluencia ? ', @infl, @just' : ''})`);
+            .input('vis', sql.Char(1), data.visible_muestreador === 'S' ? 'S' : 'N')
+            .query(`INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conSigla ? ', sigla, modalidad_control' : ''}${conInfluencia ? ', influencia_significativa, justificacion_influencia' : ''}${conVisible ? ', visible_muestreador' : ''})
+                    VALUES (@nombre, @que_mide, @umt, @ums, @tipo${conSigla ? ', @sigla, @mod' : ''}${conInfluencia ? ', @infl, @just' : ''}${conVisible ? ', @vis' : ''})`);
         logger.info(`Tipo de equipo nuevo agregado al catálogo: ${nombre}`);
     } catch (e) {
         logger.error('No se pudo registrar el tipo nuevo en el catálogo:', e);
@@ -465,16 +508,18 @@ export const equipoService = {
         try {
             const pool = await getConnection();
             const { nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo } = data;
-            
+            const conVisible = await hayVisibleEnCatalogo(pool);
+
             await pool.request()
                 .input('nombre', sql.NVARCHAR, nombre)
                 .input('que_mide', sql.NVARCHAR, que_mide)
                 .input('unidad_medida_textual', sql.NVARCHAR, unidad_medida_textual)
                 .input('unidad_medida_sigla', sql.NVARCHAR, unidad_medida_sigla)
                 .input('tipo_equipo', sql.NVARCHAR, tipo_equipo)
+                .input('vis', sql.Char(1), flagSNCatalogo(data.visible_muestreador) || 'N')
                 .query(`
-                    INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo)
-                    VALUES (@nombre, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @tipo_equipo)
+                    INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conVisible ? ', visible_muestreador' : ''})
+                    VALUES (@nombre, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @tipo_equipo${conVisible ? ', @vis' : ''})
                 `);
             return { success: true };
         } catch (error) {
@@ -507,7 +552,16 @@ export const equipoService = {
                         tipo_equipo = @tipo_equipo
                     WHERE id_equipocatalogo = @id
                 `);
-            return { success: true };
+            // La visibilidad para el muestreador es del tipo: si cambia, cambia en todos sus equipos.
+            const vis = flagSNCatalogo(data.visible_muestreador);
+            let equiposActualizados = 0;
+            if (vis && await hayVisibleEnCatalogo(pool)) {
+                await pool.request().input('id', sql.INT, id).input('vis', sql.Char(1), vis)
+                    .query('UPDATE mae_equipo_catalogo SET visible_muestreador = @vis WHERE id_equipocatalogo = @id');
+                equiposActualizados = await propagarVisibilidadDeTipo(pool, id);
+                if (equiposActualizados) logger.info(`Visible para muestreadores = ${vis} aplicado a ${equiposActualizados} equipos del tipo ${tipo_equipo || nombre}.`);
+            }
+            return { success: true, equiposActualizados };
         } catch (error) {
             logger.error('Error in updateEquipoCatalogo service:', error);
             throw error;
@@ -1163,6 +1217,7 @@ export const equipoService = {
     createEquipo: async (data, userId = null) => {
         exigirDocumentoCompra(data);
         prepararAltaPendiente(data);
+        await fijarVisibilidad(await getConnection(), data);
         // Validate Vigencia (no aplica si el equipo queda fuera de servicio o dado de baja, ni a los equipos que se crean
         // desde la subida del inventario en Excel: esos se cargan tal como vienen, aunque su vigencia ya esté vencida).
         if (data.vigencia && !estadoSinVigenciaExigida(data.estado_equipo) && !data.origen_excel) {
@@ -1294,6 +1349,13 @@ export const equipoService = {
         equiposData.forEach(prepararAltaPendiente);
 
         const pool = await getConnection();
+        // En un alta de tipo nuevo todos los equipos son de ese tipo y comparten lo que se definió para él;
+        // si no, cada uno (p. ej. cada fila del Excel) toma la de su tipo en el catálogo.
+        const tipoNuevo = !!equiposData[0]?.tipo_nuevo;
+        for (const d of equiposData) {
+            if (tipoNuevo) d.visible_muestreador = equiposData[0].visible_muestreador;
+            await fijarVisibilidad(pool, d, { tipoNuevo });
+        }
         await hasInvColumns(pool);
         const transaction = new sql.Transaction(pool);
         try {
@@ -1566,8 +1628,14 @@ export const equipoService = {
             const observacionAgregada = String(data.observacion_agregada ?? '').trim();
             requestMain.input('observacion', sql.VarChar(8000), [String(observacionBase).trim(), observacionAgregada].filter(Boolean).join('\n'));
 
-            const visMuest = data.hasOwnProperty('visible_muestreador') ? data.visible_muestreador : current.visible_muestreador;
-            requestMain.input('visible_muestreador', sql.VarChar(1), (visMuest === 'SI' || visMuest === 'S') ? 'S' : 'N');
+            const visMuest = await visibilidadParaGuardar(transaction, {
+                codigo: data.codigo ?? current.codigo,
+                sigla: data.sigla ?? current.sigla,
+                tipo: data.hasOwnProperty('tipo') ? data.tipo : current.tipoequipo,
+                nombre: data.nombre ?? current.nombre,
+            }, String(current.visible_muestreador || '').trim());
+            data.visible_muestreador = visMuest;
+            requestMain.input('visible_muestreador', sql.VarChar(1), visMuest);
 
             requestMain.input('que_mide', sql.VarChar(8000), data.hasOwnProperty('que_mide') ? (data.que_mide || '') : (current.que_mide || ''));
             requestMain.input('unidad_medida_textual', sql.VarChar(8000), data.hasOwnProperty('unidad_medida_textual') ? (data.unidad_medida_textual || '') : (current.unidad_medida_textual || ''));
@@ -1887,15 +1955,20 @@ export const equipoService = {
         const current = (await pool.request().input('id', sql.Int, Number(id)).query('SELECT * FROM mae_equipo WHERE id_equipo = @id')).recordset[0];
         if (!current) throw err('Equipo no encontrado.', 404);
 
+        // Equipos de informática (computadores, PC): no son instrumentos de medición, así que sus fichas guardadas no
+        // los atan; se borran junto con el equipo (queda copia de sus datos, sin el PDF, en mae_equipo_eliminado).
+        const esInformatica = /^(COM|PC)$/i.test(String(current.sigla || '').trim())
+            || /comput|inform[aá]tic|^pc\b/i.test(`${current.tipoequipo || ''} ${current.nombre || ''}`);
+
         // Documentos y registros ya generados con este equipo: si tiene alguno, no se borra (usar "Dar de baja").
-        const asociados = (await pool.request().input('id', sql.Int, Number(id)).query(`
+        const asociados = (await pool.request().input('id', sql.Int, Number(id)).input('info', sql.Bit, esInformatica ? 1 : 0).query(`
             SELECT
                 (SELECT COUNT(*) FROM mae_verificacion_temperatura WHERE id_equipo = @id) +
                 (SELECT CASE WHEN OBJECT_ID('mae_verificacion_caudal', 'U') IS NULL THEN 0 ELSE
                     (SELECT COUNT(*) FROM mae_verificacion_caudal WHERE id_equipo = @id) END) +
                 (SELECT CASE WHEN OBJECT_ID('mae_puesta_marcha', 'U') IS NULL THEN 0 ELSE
                     (SELECT COUNT(*) FROM mae_puesta_marcha WHERE id_equipo = @id) END) +
-                (SELECT CASE WHEN OBJECT_ID('mae_gc_documento', 'U') IS NULL THEN 0 ELSE
+                (SELECT CASE WHEN OBJECT_ID('mae_gc_documento', 'U') IS NULL OR @info = 1 THEN 0 ELSE
                     (SELECT COUNT(*) FROM mae_gc_documento WHERE entidad_tipo = 'EQUIPO' AND id_entidad = @id) END) +
                 -- Muestreos, fichas de firma y errores del termómetro patrón: la base los protege con claves foráneas, así que se avisa antes
                 -- de intentar borrar en vez de dejar que falle con un error de base de datos.
@@ -1907,6 +1980,18 @@ export const equipoService = {
             throw err('Este equipo ya tiene verificaciones, puesta en marcha o fichas guardadas asociadas: no se puede eliminar definitivamente. Use "Dar de baja".', 409);
         }
 
+        // Informática: las fichas guardadas que se van a borrar (sin el PDF) quedan en la copia del equipo eliminado.
+        let fichas = [];
+        if (esInformatica) {
+            const hayDocs = (await pool.request().query("SELECT OBJECT_ID('mae_gc_documento', 'U') AS a")).recordset[0].a;
+            if (hayDocs) {
+                fichas = (await pool.request().input('id', sql.Numeric(10, 0), Number(id)).query(`
+                    SELECT id_documento, codigo_formulario, tipo_documento, codigo_entidad, anio, fecha_documento, nombre_archivo,
+                           estado, motivo_anulacion, nombre_usuario, fecha_creacion, datos
+                    FROM mae_gc_documento WHERE entidad_tipo = 'EQUIPO' AND id_entidad = @id`)).recordset;
+            }
+        }
+
         const transaction = new sql.Transaction(pool);
         try {
             await transaction.begin();
@@ -1916,12 +2001,18 @@ export const equipoService = {
                 .input('nom', sql.NVarChar(200), current.nombre || null)
                 .input('tipo', sql.NVarChar(200), current.tipoequipo || null)
                 .input('sede', sql.VarChar(10), current.sede || null)
-                .input('snap', sql.NVarChar(sql.MAX), JSON.stringify(current))
+                .input('snap', sql.NVarChar(sql.MAX), JSON.stringify(fichas.length ? { ...current, fichas_eliminadas: fichas } : current))
                 .input('motivo', sql.NVarChar(500), motivo)
                 .input('usu', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
                 .input('nomUsu', sql.NVarChar(150), usuario?.name ? String(usuario.name).slice(0, 150) : null)
                 .query(`INSERT INTO mae_equipo_eliminado (id_equipo_original, codigo, nombre, tipoequipo, sede, snapshot_json, motivo, id_usuario_elimina, nombre_usuario)
                         VALUES (@id_eq, @cod, @nom, @tipo, @sede, @snap, @motivo, @usu, @nomUsu)`);
+            if (fichas.length) {
+                const ids = fichas.map((f) => Number(f.id_documento)).join(',');
+                await new sql.Request(transaction).query(`
+                    IF OBJECT_ID('mae_gc_documento_firma', 'U') IS NOT NULL DELETE FROM mae_gc_documento_firma WHERE id_documento IN (${ids});
+                    DELETE FROM mae_gc_documento WHERE id_documento IN (${ids});`);
+            }
             await new sql.Request(transaction).input('id', sql.Numeric(10, 0), Number(id))
                 .query('DELETE FROM mae_equipo_historial WHERE id_equipo = @id');
             const del = await new sql.Request(transaction).input('id', sql.Int, Number(id))
@@ -2009,7 +2100,7 @@ export const equipoService = {
             updReq.input('error30', sql.Numeric(10, 1), target.error30 || 0);
             updReq.input('equipo_asociado', sql.VarChar(200), target.equipo_asociado || '0');
             updReq.input('observacion', sql.VarChar(8000), target.observacion || '');
-            updReq.input('visible_muestreador', sql.VarChar(1), target.visible_muestreador || 'N');
+            updReq.input('visible_muestreador', sql.VarChar(1), await visibilidadParaGuardar(transaction, { codigo: target.codigo, sigla: target.sigla, tipo: target.tipoequipo, nombre: target.nombre }, String(target.visible_muestreador || '').trim()));
             updReq.input('que_mide', sql.VarChar(8000), target.que_mide || '');
             updReq.input('unidad_medida_textual', sql.VarChar(8000), target.unidad_medida_textual || '');
             updReq.input('unidad_medida_sigla', sql.VarChar(8000), target.unidad_medida_sigla || '');

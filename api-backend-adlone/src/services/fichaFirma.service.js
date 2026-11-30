@@ -66,6 +66,27 @@ const puedeVerPropia = (f, idUsuario) => Number(f.id_usuario_crea) === Number(id
 const puedeSeguimiento = (pool, idUsuario) => puedeGc(pool, idUsuario, PERMISOS_GC.SEGUIMIENTO_FIRMAS);
 
 /** Quien la envió, quien debe firmarla o quien lleva el seguimiento (solo para ver: firmar sigue siendo de cada firmante). */
+// Quien recibe el equipo (el muestreador) no es usuario firmante: su firma va en la ficha (datos.firma_equipo). En el
+// seguimiento cuenta igual como una firma más (la primera), para que «x de y» y «Falta:» lo incluyan siempre.
+const COLS_RECIBE = `JSON_VALUE(datos, '$.responsable_equipo') AS recibe,
+    CASE WHEN datos LIKE '%"firma_equipo":"data:image%' THEN 1 ELSE 0 END AS recibe_firmo`;
+const firmanteRecibe = (idFicha, nombre, firmo, fecha = null) => ({
+    id_ficha_firma: idFicha, rol: 'RECIBE', nombre, cargo: 'Recibe el equipo', estado: firmo ? 'FIRMADA' : 'PENDIENTE', fecha_firma: fecha,
+});
+/**
+ * Quien recibe, como firmante (va primero: firma antes que los demás). Si se le pidió aceptar la ficha en ADL SAMPLING
+ * (fila de mae_ficha_firma_recibe), manda esa (aceptada / rechazada / pendiente); si no, la firma que trae la ficha.
+ */
+const firmanteQueRecibe = (f, fila) => {
+    const enApp = comoFirmante(fila);
+    if (enApp) return { id_ficha_firma: f.id_ficha_firma, cargo: 'Recibe el equipo', ...enApp };
+    return f.recibe ? firmanteRecibe(f.id_ficha_firma, f.recibe, !!f.recibe_firmo) : null;
+};
+const conRecibe = (f, firmantes, fila = null) => {
+    const r = firmanteQueRecibe(f, fila);
+    return r ? [r, ...firmantes] : firmantes;
+};
+
 const puedeVer = async (pool, f, idUsuario) => puedeVerPropia(f, idUsuario) || puedeSeguimiento(pool, idUsuario);
 
 /** La ficha, solo si a este muestreador se le pidió aceptarla. */
@@ -106,6 +127,8 @@ const fichaFirmaService = {
             datos.firma_equipo = body.firma_equipo;
             if (!datos.fecha_recepcion) datos.fecha_recepcion = hoyYmd();
         }
+        // De dónde salió: un traspaso (solicitud aplicada o «Nuevo traspaso» de G.C. MAM) o una entrega suelta.
+        if (body.origen === 'TRASPASO') datos.origen = 'TRASPASO';
         // Se comprueba que la ficha se puede generar antes de enviarla a nadie.
         await fichasEquipoService.entregaPdf({ ...datos }, null);
 
@@ -167,7 +190,9 @@ const fichaFirmaService = {
         const r = await pool.request().input('u', sql.Numeric(10, 0), Number(usuario.id)).query(`
             SELECT f.id_ficha_firma, f.tipo_ficha, f.codigo_equipo, f.nombre_equipo, f.nombre_crea, f.fecha_creacion, fm.rol,
                    (SELECT COUNT(*) FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = f.id_ficha_firma AND x.estado = 'FIRMADA') AS firmadas,
-                   (SELECT COUNT(*) FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = f.id_ficha_firma) AS total
+                   (SELECT COUNT(*) FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = f.id_ficha_firma) AS total,
+                   JSON_VALUE(f.datos, '$.responsable_equipo') AS recibe,
+                   CASE WHEN f.datos LIKE '%"firma_equipo":"data:image%' THEN 1 ELSE 0 END AS recibe_firmo
             FROM mae_ficha_firma f
             JOIN mae_ficha_firma_firmante fm ON fm.id_ficha_firma = f.id_ficha_firma
             WHERE f.estado = 'PENDIENTE' AND fm.id_usuario = @u AND fm.estado = 'PENDIENTE'
@@ -175,8 +200,8 @@ const fichaFirmaService = {
         // Una persona puede ser a la vez responsable de entrega y de área: se muestra una sola vez, con sus cargos.
         const porFicha = new Map();
         const reciben = await recibePorFichas(pool, r.recordset.map((x) => x.id_ficha_firma));
-        for (const x of r.recordset) {
-            const q = comoFirmante(reciben.get(x.id_ficha_firma));
+        for (const { recibe, recibe_firmo, ...x } of r.recordset) {
+            const q = firmanteQueRecibe({ id_ficha_firma: x.id_ficha_firma, recibe, recibe_firmo }, reciben.get(x.id_ficha_firma));
             if (q && !porFicha.has(x.id_ficha_firma)) { x.total += 1; if (q.estado === 'FIRMADA') x.firmadas += 1; }
             const previo = porFicha.get(x.id_ficha_firma);
             if (previo) previo.roles.push(x.rol); else porFicha.set(x.id_ficha_firma, { ...x, roles: [x.rol] });
@@ -194,14 +219,18 @@ const fichaFirmaService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         const fichas = (await pool.request().input('u', sql.Numeric(10, 0), Number(usuario.id)).query(`
-            SELECT TOP 100 id_ficha_firma, tipo_ficha, codigo_equipo, nombre_equipo, estado, fecha_creacion, fecha_completa, id_documento, motivo_cancelacion
+            SELECT TOP 100 id_ficha_firma, tipo_ficha, codigo_equipo, nombre_equipo, estado, fecha_creacion, fecha_completa, id_documento, motivo_cancelacion,
+                   ${COLS_RECIBE}
             FROM mae_ficha_firma WHERE id_usuario_crea = @u ORDER BY fecha_creacion DESC`)).recordset;
         if (!fichas.length) return [];
         const ids = fichas.map((f) => Number(f.id_ficha_firma)).join(',');
         const firmantes = (await pool.request().query(`
             SELECT id_ficha_firma, rol, nombre, cargo, estado, fecha_firma FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
         const reciben = await recibePorFichas(pool, fichas.map((f) => f.id_ficha_firma));
-        return fichas.map((f) => ({ ...f, firmantes: [...firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma), ...[comoFirmante(reciben.get(f.id_ficha_firma))].filter(Boolean)] }));
+        return fichas.map(({ recibe, recibe_firmo, ...f }) => ({
+            ...f,
+            firmantes: conRecibe({ ...f, recibe, recibe_firmo }, firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma), reciben.get(f.id_ficha_firma)),
+        }));
     },
 
     /**
@@ -220,14 +249,54 @@ const fichaFirmaService = {
         if (!(await puedeSeguimiento(pool, usuario.id))) throw error('No tiene el permiso de seguimiento de firmas (GC_SEGUIMIENTO_FIRMAS).', 403);
         const fichas = (await pool.request().query(`
             SELECT TOP 500 id_ficha_firma, tipo_ficha, codigo_equipo, nombre_equipo, estado, fecha_creacion, fecha_completa,
-                   id_documento, motivo_cancelacion, nombre_crea
+                   id_documento, motivo_cancelacion, nombre_crea, ${COLS_RECIBE}
             FROM mae_ficha_firma ORDER BY fecha_creacion DESC`)).recordset;
         if (!fichas.length) return [];
         const ids = fichas.map((f) => Number(f.id_ficha_firma)).join(',');
         const firmantes = (await pool.request().query(`
             SELECT id_ficha_firma, rol, nombre, cargo, estado, fecha_firma FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
         const reciben = await recibePorFichas(pool, fichas.map((f) => f.id_ficha_firma));
-        return fichas.map((f) => ({ ...f, firmantes: [...firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma), ...[comoFirmante(reciben.get(f.id_ficha_firma))].filter(Boolean)] }));
+        return fichas.map(({ recibe, recibe_firmo, ...f }) => ({
+            ...f,
+            firmantes: conRecibe({ ...f, recibe, recibe_firmo }, firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma), reciben.get(f.id_ficha_firma)),
+        }));
+    },
+
+    /**
+     * Traspasos de equipo (G.C. MAM): todas las fichas de entrega enviadas a firmar, con quien recibe y el estado de
+     * cada firma. COMPLETA = firmaron todos; PENDIENTE = en proceso. El permiso lo pide la ruta.
+     * Las imágenes de firma no se leen: solo se mira si la de quien recibe ya está puesta.
+     */
+    async traspasos() {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const fichas = (await pool.request().query(`
+            SELECT TOP 1000 id_ficha_firma, id_equipo, codigo_equipo, nombre_equipo, sede, estado, fecha_creacion,
+                   fecha_completa, motivo_cancelacion, nombre_crea,
+                   JSON_VALUE(datos, '$.responsable_equipo') AS recibe,
+                   JSON_VALUE(datos, '$.fecha_entrega') AS fecha_entrega,
+                   JSON_VALUE(datos, '$.origen') AS origen,
+                   CASE WHEN datos LIKE '%"firma_equipo":"data:image%' THEN 1 ELSE 0 END AS recibe_firmo
+            FROM mae_ficha_firma WHERE tipo_ficha = 'ENTREGA' ORDER BY fecha_creacion DESC`)).recordset;
+        if (!fichas.length) return [];
+        const ids = fichas.map((f) => Number(f.id_ficha_firma)).join(',');
+        const firmantes = (await pool.request().query(`
+            SELECT id_ficha_firma, rol, nombre, cargo, estado, fecha_firma FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
+        return fichas.map((f) => ({
+            ...f,
+            recibe_firmo: !!f.recibe_firmo,
+            firmantes: firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma),
+        }));
+    },
+
+    /** PDF de un traspaso para G.C. MAM (el permiso lo pide la ruta): como está, o el archivado si ya está completo. */
+    async pdfTraspaso(id) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const f = await cargarFicha(pool, id);
+        if (f.tipo_ficha !== 'ENTREGA') throw error('No es una ficha de entrega.', 404);
+        if (f.estado === 'COMPLETA' && f.id_documento) return gcDocumentosService.pdf(f.id_documento);
+        return pdfDe(f);
     },
 
     /** Detalle para quien debe firmar, quien la envió o Gestión de Calidad (sin imágenes de firma). */
@@ -261,10 +330,11 @@ const fichaFirmaService = {
             responsable_equipo: f.datos.responsable_equipo || '',
             fecha_entrega: f.datos.fecha_entrega || '',
             observaciones: f.datos.observaciones || '',
-            firmantes: [
-                ...f.firmantes.map((x) => ({ rol: x.rol, nombre: x.nombre, cargo: x.cargo, estado: x.estado, modo: x.modo, fecha_firma: x.fecha_firma })),
-                ...[comoFirmante(recibe)].filter(Boolean),
-            ],
+            firmantes: conRecibe(
+                { id_ficha_firma: f.id_ficha_firma, recibe: f.datos.responsable_equipo || '', recibe_firmo: !!f.datos.firma_equipo },
+                f.firmantes.map((x) => ({ rol: x.rol, nombre: x.nombre, cargo: x.cargo, estado: x.estado, modo: x.modo, fecha_firma: x.fecha_firma })),
+                recibe,
+            ),
         };
     },
 
@@ -401,19 +471,34 @@ const fichaFirmaService = {
         }
     },
 
-    /** La anula quien la envió (mientras falten firmas). */
-    async cancelar(id, usuario, motivo = '') {
+    /**
+     * La anula quien la envió (mientras falten firmas). Desde Traspaso de Equipos (`desdeTraspasos`, el permiso lo pide la
+     * ruta) la anula también Gestión de Calidad MAM, aunque no la haya enviado: queda quién y la observación (obligatoria).
+     */
+    async cancelar(id, usuario, motivo = '', { desdeTraspasos = false } = {}) {
         const pool = await getConnection();
         await exigirTablas(pool);
         const f = await cargarFicha(pool, id);
-        if (Number(f.id_usuario_crea) !== Number(usuario.id)) throw error('Solo quien envió la ficha puede cancelarla.', 403);
-        if (f.estado !== 'PENDIENTE') throw error('Solo se puede cancelar una ficha que aún tiene firmas pendientes.', 409);
-        const m = String(motivo || '').trim();
-        if (m.length < 3) throw error('Escriba el motivo de la cancelación.');
-        await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m.slice(0, 300))
-            .query("UPDATE mae_ficha_firma SET estado = 'CANCELADA', motivo_cancelacion = @m, fecha_cancelacion = GETDATE() WHERE id_ficha_firma = @id");
-        for (const x of f.firmantes.filter((p) => p.estado === 'PENDIENTE')) {
-            await notificar(x.id_usuario, 'Firma cancelada', `Se canceló la solicitud de firma de la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}. Motivo: ${m}`, Number(id));
+        const esCreador = Number(f.id_usuario_crea) === Number(usuario.id);
+        if (!esCreador && !desdeTraspasos) throw error('Solo quien envió la ficha puede cancelarla.', 403);
+        if (desdeTraspasos && f.tipo_ficha !== 'ENTREGA') throw error('No es una ficha de traspaso.', 404);
+        if (f.estado !== 'PENDIENTE') {
+            throw error(f.estado === 'COMPLETA'
+                ? 'El traspaso ya está completo (firmaron todos): no se puede anular.'
+                : 'Ya está anulada.', 409);
+        }
+        const obs = String(motivo || '').replace(/\s+/g, ' ').trim();
+        if (obs.length < 3) throw error('Escriba la observación de la anulación: es obligatoria.');
+        // Si la anula otra persona (desde Traspaso de Equipos), queda su nombre junto a la observación.
+        const m = (esCreador ? obs : `${usuario.name || 'Gestión de Calidad'}: ${obs}`).slice(0, 300);
+        const upd = await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)
+            .query("UPDATE mae_ficha_firma SET estado = 'CANCELADA', motivo_cancelacion = @m, fecha_cancelacion = GETDATE() WHERE id_ficha_firma = @id AND estado = 'PENDIENTE'");
+        if (!upd.rowsAffected[0]) throw error('La ficha cambió mientras la anulaba; actualice la lista.', 409);
+        const avisar = new Set(f.firmantes.filter((p) => p.estado === 'PENDIENTE').map((x) => Number(x.id_usuario)));
+        if (!esCreador && f.id_usuario_crea) avisar.add(Number(f.id_usuario_crea));
+        avisar.delete(Number(usuario.id));
+        for (const idU of avisar) {
+            await notificar(idU, 'Firma cancelada', `Se anuló la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}. Observación: ${m}`, Number(id));
         }
         const recibe = await leerRecibe(pool, id);
         if (recibe && await resolverRecibe(pool, id, 'ANULADA', { motivo: m })) {

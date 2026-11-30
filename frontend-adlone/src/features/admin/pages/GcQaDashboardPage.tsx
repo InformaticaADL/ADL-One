@@ -3,7 +3,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { useNavStore } from '../../../store/navStore';
 import { DashboardQA } from '../components/quejas-apelaciones/DashboardQA';
 
-/** G. Calidad → Calidad → Dashboard de quejas y apelaciones (datos de la base de ADLWeb). */
+/** Gestión de Calidad → Calidad → Dashboard de quejas y apelaciones (datos de la base de ADLWeb). */
 export const GcQaDashboardPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { setActiveSubmodule, setPendingQaCasoId } = useNavStore();
     return (

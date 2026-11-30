@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { IconDeviceFloppy, IconBan, IconCircleCheck, IconSearch } from '@tabler/icons-react';
+import { IconDeviceFloppy, IconBan, IconCircleCheck, IconSearch, IconFileText } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +34,8 @@ interface Props {
     children: (ctx: {
         datos: Formulario;
         items: ItemsApi;
+        /** El muestreo del folio: equipos usados con su ficha. Null mientras carga. */
+        muestreo: Muestreo | null;
         editable: boolean;
         set: (cambios: Partial<Formulario>) => void;
     }) => React.ReactNode;
@@ -45,6 +47,8 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
     const [lista, setLista] = useState<FilaListado[]>([]);
     const [items, setItems] = useState<ItemsApi | null>(null);
     const [elegido, setElegido] = useState<number | null>(null);
+    /** Formato en blanco del formulario, sólo para revisarlo. */
+    const [verFormato, setVerFormato] = useState(false);
     const [datos, setDatos] = useState<Formulario | null>(null);
     const [refMuestreo, setRefMuestreo] = useState<Muestreo | null>(null);
     const [muestreos, setMuestreos] = useState<MuestreoListado[]>([]);
@@ -58,8 +62,8 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
     const [motivo, setMotivo] = useState('');
 
     const cargarLista = useCallback(async () => {
-        try { setLista(await svc.listar(tipo)); } catch { /* lista vacía */ }
-    }, [tipo]);
+        try { setLista(await svc.listar(tipo, soloVista ? { estado: 'FIRMADA' } : {})); } catch { /* lista vacía */ }
+    }, [tipo, soloVista]);
 
     useEffect(() => { cargarLista(); }, [cargarLista]);
     useEffect(() => {
@@ -166,7 +170,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                 title={titulo}
                 subtitle={subtitulo}
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: titulo }]}
+                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: titulo }]}
             />
             <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_1fr]">
                 {/* Izquierda: crear desde el folio, lista y formulario */}
@@ -177,6 +181,14 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                                 {avisoSoloVista || "Este formulario todavía no se completa desde aquí."}
                             </p>
+                            <Button
+                                size="sm"
+                                variant={verFormato ? 'default' : 'outline'}
+                                className="mt-2 w-full"
+                                onClick={() => { setElegido(null); setVerFormato(true); }}
+                            >
+                                <IconFileText size={14} /> Ver formato de ficha
+                            </Button>
                         </section>
                     ) : (
                     <section className="shrink-0 rounded-xl border border-border bg-card shadow-sm">
@@ -228,14 +240,20 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                     )}
 
                     <section className="shrink-0 rounded-xl border border-border bg-card shadow-sm">
-                        <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">Ya registrados ({lista.length})</p>
+                        <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+                            {soloVista ? 'Completadas por el muestreador' : 'Ya registrados'} ({lista.length})
+                        </p>
                         <div className="max-h-44 divide-y divide-border overflow-y-auto">
-                            {lista.length === 0 && <p className="p-3 text-xs text-muted-foreground">Todavía no hay ninguno.</p>}
+                            {lista.length === 0 && (
+                                <p className="p-3 text-xs text-muted-foreground">
+                                    {soloVista ? 'Todavía no hay fichas completadas por el muestreador.' : 'Todavía no hay ninguno.'}
+                                </p>
+                            )}
                             {lista.map((f) => (
                                 <button
                                     key={f.id}
                                     type="button"
-                                    onClick={() => setElegido(f.id)}
+                                    onClick={() => { setVerFormato(false); setElegido(f.id); }}
                                     className={cn('flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-muted/60',
                                         elegido === f.id && 'bg-muted')}
                                 >
@@ -273,7 +291,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                                     </p>
                                 </div>
                             )}
-                            {children({ datos, items, editable, set })}
+                            {children({ datos, items, muestreo: refMuestreo, editable, set })}
                             <div>
                                 <label className="text-xs font-medium">Observaciones</label>
                                 <Textarea
@@ -298,9 +316,15 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                 {/* Derecha: el documento, actualizándose mientras se escribe */}
                 <div className="min-h-0">
                     <VistaPreviaPdf
-                        generar={async () => (datos ? { url: await svc.vistaPreviaUrl(tipo, datos), nombre: `${tipo}.pdf` } : null)}
-                        clave={datos ? JSON.stringify(datos) : ''}
-                        aviso={datos ? null : 'Elija un formulario de la lista o cree uno con el folio del muestreo.'}
+                        generar={async () => {
+                            if (datos) return { url: await svc.vistaPreviaUrl(tipo, datos), nombre: `${tipo}.pdf` };
+                            if (verFormato) return { url: await svc.vistaPreviaUrl(tipo, {}), nombre: `${tipo}-formato.pdf` };
+                            return null;
+                        }}
+                        clave={datos ? JSON.stringify(datos) : verFormato ? 'formato' : ''}
+                        aviso={datos || verFormato ? null : (soloVista
+                            ? 'Elija una ficha completada o pulse «Ver formato de ficha».'
+                            : 'Elija un formulario de la lista o cree uno con el folio del muestreo.')}
                         className="h-full"
                     />
                 </div>

@@ -17,7 +17,7 @@ export const GcListaMaterialesPage: React.FC<{ onBack: () => void }> = ({ onBack
         subtitulo="Formulario OI-FoMa-19: chequeo de seguridad, RILES e implementos de muestreo."
         onBack={onBack}
         soloVista
-        avisoSoloVista="Este chequeo se llena antes de salir a terreno, cuando el muestreo aún no tiene folio OI-FoMa-01. Se habilitará en la sección de preparación de la salida; por ahora solo se consulta el formato y lo ya registrado."
+        avisoSoloVista="Estas fichas las completa el muestreador. Aquí sólo se revisan las que ya terminó y firmó; Gestión de Calidad no las crea ni las modifica."
     >
         {({ datos, items, editable, set }) => {
             const marcados = (datos.items || {}) as Record<string, boolean>;

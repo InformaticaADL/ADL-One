@@ -191,6 +191,9 @@ export const fichasEquipoService = {
     historialObservacion: async (idEquipo: number, fecha: string, texto: string) =>
         (await apiClient.post(`${BASE}/${idEquipo}/fichas/historial/observacion`, { fecha, texto })).data.data as HistorialAnios,
 
+    /** Corrige una observación ya escrita (`original`, tal como está) sin agregar otra línea. */
+    historialObservacionEditar: async (idEquipo: number, original: string, texto: string) =>
+        (await apiClient.put(`${BASE}/${idEquipo}/fichas/historial/observacion`, { original, texto })).data.data as HistorialAnios,
     historialPdf: async (idEquipo: number, anio: number) =>
         comoPdf(await apiClient.get(`${BASE}/${idEquipo}/fichas/historial/pdf`, { params: { anio }, responseType: 'blob' }), `OI-FoGe-24 ${anio}.pdf`),
 

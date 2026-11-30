@@ -189,6 +189,10 @@ class UrsController {
     async addComment(req, res) {
         try {
             const { id } = req.params;
+            // Escriben en el chat solo quien la creó, quien la gestiona o a quien está derivada (no quien solo puede verla).
+            if (!await canActOnRequest(id, req.user)) {
+                return res.status(403).json({ error: 'No participa en esta solicitud: no puede escribir en su chat' });
+            }
             const { mensaje: rawMensaje, es_privado } = req.body;
             const idUsuario = req.user.id;
             const files = req.files || [];

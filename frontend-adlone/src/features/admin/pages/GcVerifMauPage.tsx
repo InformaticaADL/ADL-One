@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { MarcoVerificacionTerreno } from '../components/MarcoVerificacionTerreno';
 import { SelectorMarca } from '../components/SelectorMarca';
+import { EquipoDelMuestreo } from '../components/EquipoDelMuestreo';
 import type { Marca } from '../services/verificacionTerreno.service';
 
 // OI-FoMa-03 · Lista de verificación del muestreador automático. Del muestreo llegan el código del MAU y de
@@ -32,42 +33,26 @@ export const GcVerifMauPage: React.FC<{ onBack: () => void }> = ({ onBack }) => 
         titulo="Muestreador Automático"
         subtitulo="Formulario OI-FoMa-03: verificación del MAU y la sonda de caudal usados en el muestreo."
         onBack={onBack}
+        soloVista
+        avisoSoloVista="Estas fichas las completa el muestreador. Aquí sólo se revisan las que ya terminó y firmó; Gestión de Calidad no las crea ni las modifica."
     >
-        {({ datos, items, editable, set }) => {
+        {({ datos, items, muestreo, editable, set }) => {
             const marcas = (datos.items || {}) as Record<string, Marca>;
             return (
                 <>
-                    <div className="grid grid-cols-2 gap-2">
-                        <div>
-                            <label className="text-xs font-medium">Código equipo (MAU)</label>
-                            <Input value={datos.codigo_equipo || ''} onChange={(e) => set({ codigo_equipo: e.target.value })}
-                                disabled={!editable} className="mt-1 h-8 text-xs" />
-                        </div>
-                        <div>
-                            <label className="text-xs font-medium">Cód. sonda caudal</label>
-                            <Input value={datos.codigo_sonda_caudal || ''} onChange={(e) => set({ codigo_sonda_caudal: e.target.value })}
-                                disabled={!editable} className="mt-1 h-8 text-xs" />
-                        </div>
-                    </div>
-
-                    <div>
-                        <p className="text-xs font-medium">Error T° <span className="text-muted-foreground">(viene del muestreo)</span></p>
-                        <div className="mt-1 grid grid-cols-3 gap-2">
-                            {([['error_t0', '0,0'], ['error_t15', '15,0'], ['error_t30', '30,0']] as const).map(([campo, etiqueta]) => (
-                                <div key={campo}>
-                                    <span className="text-[10px] text-muted-foreground">Error {etiqueta}</span>
-                                    <Input
-                                        value={datos[campo] ?? ''}
-                                        onChange={(e) => set({ [campo]: e.target.value === '' ? null : Number(e.target.value) })}
-                                        disabled={!editable}
-                                        type="number"
-                                        step="0.1"
-                                        className="h-8 text-xs"
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                    <EquipoDelMuestreo
+                        titulo="Muestreador automático"
+                        codigo={datos.codigo_equipo}
+                        errores={[datos.error_t0, datos.error_t15, datos.error_t30]}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra un muestreador automático en uso: no hay equipo que verificar."
+                    />
+                    <EquipoDelMuestreo
+                        titulo="Sonda de caudal"
+                        codigo={datos.codigo_sonda_caudal}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra una sonda de caudal en uso."
+                    />
 
                     {items.mau.map(({ grupo, items: lista }) => (
                         <SelectorMarca
@@ -116,18 +101,11 @@ export const GcVerifMauPage: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                         <span className="text-[10px] text-muted-foreground">Acepta medición de volumen</span>
                         <SiNo valor={datos.acepta_volumen} editable={editable} onChange={(v) => set({ acepta_volumen: v })} />
 
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                            <div>
-                                <span className="text-[10px] text-muted-foreground">Inicio</span>
-                                <Input value={datos.hora_inicio || ''} disabled={!editable} placeholder="HH:MM"
-                                    onChange={(e) => set({ hora_inicio: e.target.value })} className="h-8 text-xs" />
-                            </div>
-                            <div>
-                                <span className="text-[10px] text-muted-foreground">Término</span>
-                                <Input value={datos.hora_termino || ''} disabled={!editable} placeholder="HH:MM"
-                                    onChange={(e) => set({ hora_termino: e.target.value })} className="h-8 text-xs" />
-                            </div>
-                        </div>
+                        <p className="mt-2 text-[11px] text-muted-foreground">
+                            Inicio <strong className="text-foreground">{datos.hora_inicio || '—'}</strong>
+                            {' · '}Término <strong className="text-foreground">{datos.hora_termino || '—'}</strong>
+                            <span className="ml-1">(del muestreo)</span>
+                        </p>
                     </div>
                 </>
             );

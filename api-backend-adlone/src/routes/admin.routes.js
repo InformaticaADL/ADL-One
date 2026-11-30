@@ -205,6 +205,7 @@ router.post('/equipos/fichas/recepcion/pdf', ...permisoFichas, fichasEquipo.rece
 router.get('/equipos/:id/fichas/historial', ...permisoFichas, fichasEquipo.historialAnios);
 router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichas, fichasEquipo.historialPdf);
 router.post('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacion);
+router.put('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacionEditar);
 router.get('/equipos/:id/fichas/tecnica', ...permisoFichas, fichasEquipo.tecnicaDatos);
 router.get('/equipos/:id/fichas/recepcion', ...permisoFichas, fichasEquipo.recepcionDatos);
 router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichas, fichasEquipo.tecnicaPdf);

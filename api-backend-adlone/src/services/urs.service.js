@@ -661,6 +661,8 @@ class UrsService {
                 
                 // Compatibility fallback
                 solicitud.can_resolve = solicitud.can_manage;
+                // Chat: la misma regla que el backend al recibir un mensaje (solicitante, gestión o derivada a la persona/su rol).
+                solicitud.can_chat = solicitud.can_manage || Number(solicitud.id_solicitante) === Number(reqUserId);
             }
 
             // Cargar Historial de Derivaciones

@@ -2128,12 +2128,20 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                             <FieldLabel label="Tiene Factor de Corrección" help="Indica si se debe aplicar una constante de corrección a los valores medidos por el equipo. Si está activo, el FC de cada punto (Error con signo invertido) aparece debajo de Error 0/15/30 y se calcula solo — no es editable directamente." />
                                         </label>
                                         )}
-                                        <label className="flex items-center gap-2">
+                                        {/* La define el tipo de equipo (catálogo) y se asigna sola al guardar; sólo al registrar un
+                                            tipo nuevo se elige, porque ahí se define para todo ese tipo. */}
+                                        <label className={cn('flex items-center gap-2', !esNuevoTipo && 'opacity-70')}>
                                             <Checkbox
                                                 checked={formData.visible_muestreador === 'SI'}
+                                                disabled={!esNuevoTipo}
                                                 onCheckedChange={(checked) => setFormData((p: any) => ({ ...p, visible_muestreador: checked ? 'SI' : 'NO' }))}
                                             />
-                                            <FieldLabel label="Visible para Muestreadores" help="Determina si el equipo estará visible y seleccionable para los muestreadores en la aplicación móvil." />
+                                            <FieldLabel
+                                                label="Visible para Muestreadores"
+                                                help={esNuevoTipo
+                                                    ? 'Tipo nuevo: indique si los equipos de este tipo los podrá elegir el muestreador en ADL SAMPLING. Queda definido para todo el tipo.'
+                                                    : 'La define el tipo de equipo y se asigna automáticamente al guardar (también al subir el Excel). Se cambia para todo el tipo en el catálogo de equipos.'}
+                                            />
                                         </label>
                                         <label className="flex items-center gap-2">
                                             <Checkbox

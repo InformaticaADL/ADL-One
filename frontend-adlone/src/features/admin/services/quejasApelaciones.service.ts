@@ -1,6 +1,6 @@
 import apiClient from '../../../config/axios.config';
 
-// Quejas y apelaciones (G. Calidad → Calidad). Los datos viven en la base de ADLWeb; el backend de
+// Quejas y apelaciones (Gestión de Calidad → Calidad). Los datos viven en la base de ADLWeb; el backend de
 // ADL-One los lee y escribe (ver api-backend-adlone/src/services/quejasApelaciones.service.js).
 const BASE = '/api/calidad/quejas-apelaciones';
 

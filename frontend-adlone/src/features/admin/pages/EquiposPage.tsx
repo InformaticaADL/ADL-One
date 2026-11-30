@@ -64,6 +64,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useNavStore } from '../../../store/navStore';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
 
@@ -231,7 +232,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     // (mae_equipo.documento_*), así que la columna no necesita pedir nada extra.
     const [docDescargando, setDocDescargando] = useState<number | null>(null);
     // Formularios del equipo en PDF (OI-FoGe-22 / 24 / 36).
-    const [fichaEquipo, setFichaEquipo] = useState<{ tipo: TipoFichaEquipo; equipo: Equipo } | null>(null);
+    const [fichaEquipo, setFichaEquipo] = useState<{ tipo: TipoFichaEquipo; equipo: Equipo; traspaso?: boolean } | null>(null);
     // Recepción y puesta en marcha: se registra en el módulo Puesta en Marcha (con validación y paso al historial).
     const [puestaMarchaEquipo, setPuestaMarchaEquipo] = useState<Equipo | null>(null);
     // Document preview modal
@@ -393,7 +394,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
 
     const { pendingRequestId, setPendingRequestId, hideNotification, setPageBreadcrumb, setActiveSubmodule, aplicarSolicitudId, setAplicarSolicitudId } = useNavStore();
 
-    // Llegó desde un KPI del Dashboard de G.C. MAM: se abre el listado con ese filtro.
+    // Llegó desde un KPI del Dashboard de Gestión de Calidad Medio Ambiente: se abre el listado con ese filtro.
     // (handleKpiClick se define más abajo; el efecto corre después del render, cuando ya existe.)
     const { equiposKpiPendiente, setEquiposKpiPendiente } = useNavStore();
     useEffect(() => {
@@ -1499,7 +1500,8 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     title="Inventario de Equipos"
                     subtitle="Administra y supervisa los equipos de medición del sistema."
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
+                    rightSection={<BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
                 />
 
                 {/* Misma botonera segmentada que el resto de los listados (borde, fondo
@@ -1868,7 +1870,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                         const principal = plan.equipos.find((e) => e.rol === 'PRINCIPAL');
                         if (principal) {
                             const res = await equipoService.getEquipoById(principal.id_equipo).catch(() => null);
-                            if (res?.data) setFichaEquipo({ tipo: 'entrega', equipo: res.data as Equipo });
+                            if (res?.data) setFichaEquipo({ tipo: 'entrega', equipo: res.data as Equipo, traspaso: true });
                         }
                     }
                 }}
@@ -2128,6 +2130,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 tipo={fichaEquipo?.tipo ?? null}
                 idEquipo={fichaEquipo?.equipo.id_equipo}
                 equipo={fichaEquipo?.equipo}
+                desdeTraspaso={!!fichaEquipo?.traspaso}
                 onClose={() => setFichaEquipo(null)}
             />
 
@@ -2550,7 +2553,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3">
                             <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-destructive" />
                             <p className="text-sm text-foreground">
-                                Esto borra por completo a <b>{equipoAEliminar?.codigo}</b> ({equipoAEliminar?.nombre}): no queda como "Dado de Baja", y su correlativo queda libre para un equipo nuevo. Solo sirve para un ingreso erróneo: si ya tiene verificaciones, puesta en marcha o fichas guardadas, se rechaza. No se puede deshacer.
+                                Esto borra por completo a <b>{equipoAEliminar?.codigo}</b> ({equipoAEliminar?.nombre}): no queda como "Dado de Baja", y su correlativo queda libre para un equipo nuevo. Solo sirve para un ingreso erróneo: si ya tiene verificaciones, puesta en marcha o fichas guardadas, se rechaza{/^(COM|PC)$/i.test(String(equipoAEliminar?.sigla || '')) || /comput|inform[aá]tic|^pc/i.test(`${equipoAEliminar?.tipo || ''} ${equipoAEliminar?.nombre || ''}`) ? ' (en equipos de informática, sus fichas guardadas se borran junto con el equipo)' : ''}. No se puede deshacer.
                             </p>
                         </div>
                         <div>

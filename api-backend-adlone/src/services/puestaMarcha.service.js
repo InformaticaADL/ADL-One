@@ -10,7 +10,7 @@ import { ITEMS_RECEPCION } from './fichasEquipo.pdf.js';
 import { equipoService } from './equipo.service.js';
 import auditService from './audit.service.js';
 import { areasPorRoles } from '../utils/areasRoles.js';
-import { PERMISOS_GC, permisosGc, puedeGc } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, permisosGc, puedeGc, esInformatica } from '../utils/permisosCalidad.js';
 import { calcularSiguiente, resolverModalidad } from '../utils/reglasControlEquipo.js';
 import { hoyChile } from '../utils/fechaChile.js';
 
@@ -196,6 +196,75 @@ const notificar = async (idUsuario, titulo, mensaje, idPuesta) => {
     }
 };
 
+// ─── Aprobación por áreas (documento «Puesta en marcha: creación y aprobación por áreas») ──────────────────────────
+// Crea Área Técnica o Gestión de Calidad (el área sale del permiso de quien crea; Informática, que tiene los dos, elige)
+// y aprueba la otra área con la firma de otra persona (Informática es la excepción). El área que aprueba puede rechazar
+// con observación: vuelve a quien la creó, que corrige la misma y la reenvía. Quien la creó puede anularla antes de
+// aprobarse, también con observación. Solo lo aprobado entra al historial del equipo; cada paso queda en
+// mae_puesta_marcha_evento (migrations/add_puesta_marcha_evento.sql).
+const TABLA_EVT = 'mae_puesta_marcha_evento';
+const otraArea = (area) => (area === 'TECNICA' ? 'CALIDAD' : 'TECNICA');
+
+let hayTablaEvt = false;
+const hayTablaEventos = async (pool) => {
+    if (hayTablaEvt) return true;
+    const r = await pool.request().query(`SELECT OBJECT_ID('${TABLA_EVT}', 'U') AS a`);
+    hayTablaEvt = !!r.recordset[0].a;
+    return hayTablaEvt;
+};
+
+/** Deja un paso en el registro de la puesta en marcha. Si falla (o falta la tabla), solo queda en el log: no corta la acción. */
+const registrarEvento = async (pool, idPuesta, accion, { area = null, usuario = null, nombre = null, observacion = null } = {}) => {
+    try {
+        if (!(await hayTablaEventos(pool))) return;
+        await pool.request()
+            .input('id', sql.Int, Number(idPuesta))
+            .input('acc', sql.VarChar(12), accion)
+            .input('area', sql.VarChar(10), area)
+            .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+            .input('n', sql.NVarChar(150), texto(nombre ?? usuario?.name, 150) || null)
+            .input('obs', sql.NVarChar(1000), texto(observacion, 1000) || null)
+            .query(`INSERT INTO ${TABLA_EVT} (id_puesta_marcha, accion, area, id_usuario, nombre_usuario, observacion)
+                    VALUES (@id, @acc, @area, @u, @n, @obs)`);
+    } catch (e) {
+        logger.warn(`Puesta en marcha ${idPuesta}: no se pudo registrar el paso ${accion}: ${e.message}`);
+    }
+};
+
+const eventosDe = async (pool, id) => {
+    if (!(await hayTablaEventos(pool))) return [];
+    return (await pool.request().input('id', sql.Int, Number(id)).query(`
+        SELECT id_evento, accion, area, id_usuario, nombre_usuario, observacion, fecha
+        FROM ${TABLA_EVT} WHERE id_puesta_marcha = @id ORDER BY fecha, id_evento`)).recordset;
+};
+
+/** Avisa a todas las personas que pueden firmar por esa área (menos a quien hizo la acción). No bloquea la respuesta. */
+const avisarArea = (area, titulo, mensaje, idPuesta, excepto = null) => {
+    (async () => {
+        const pool = await getConnection();
+        const codigo = area === 'CALIDAD' ? PERMISOS_GC.FIRMA_CALIDAD : PERMISOS_GC.FIRMA_TECNICA;
+        // Quienes tienen el permiso por su rol (Configurar rol / permisos), habilitados.
+        const r = await pool.request().input('c', sql.VarChar(100), codigo).query(`
+            SELECT DISTINCT u.id_usuario
+            FROM mae_usuario u
+            JOIN rel_usuario_rol ur ON ur.id_usuario = u.id_usuario
+            JOIN rel_rol_permiso rp ON rp.id_rol = ur.id_rol
+            JOIN mae_permiso pe ON pe.id_permiso = rp.id_permiso
+            WHERE pe.codigo = @c AND u.habilitado = 'S'`);
+        for (const u of r.recordset) {
+            if (excepto && Number(u.id_usuario) === Number(excepto)) continue;
+            await notificar(Number(u.id_usuario), titulo, mensaje, idPuesta);
+        }
+    })().catch((e) => logger.warn(`Puesta en marcha ${idPuesta}: no se pudo avisar a ${NOMBRE_AREA[area]}: ${e.message}`));
+};
+
+const CAMPOS_EDITABLES = {
+    fecha: 'fecha', estado_recepcion: 'estado de recepción', funcionamiento: 'funcionamiento', patron_referencia: 'patrón de referencia',
+    observacion: 'observación', items: 'ítems del formulario', otros: 'otros',
+};
+const nombreEquipo = (p) => p.codigo_equipo || p.nombre_equipo || 'un equipo';
+const esCreador = (p, usuario) => !!usuario?.id && Number(p.id_usuario_crea) === Number(usuario.id);
+
 const filaPublica = (p) => ({
     id_puesta_marcha: p.id_puesta_marcha,
     id_equipo: Number(p.id_equipo),
@@ -296,10 +365,24 @@ const puestaMarchaService = {
             if (toma.rowsAffected[0]) { await this._escribirHistorial(pool, p, usuario); p = await cargar(pool, id); }
         }
         const areas = await areasDe(pool, usuario);
+        const informatica = await esInformatica(pool, usuario?.id);
+        const editor = await puedeEditar(pool, usuario);
+        const aprueba = otraArea(p.area_realiza);
+        const creador = esCreador(p, usuario);
+        const eventos = await eventosDe(pool, id);
+        const pendiente = p.estado === 'PENDIENTE_FIRMA';
         return {
             ...filaPublica(p), adjuntos: await adjuntosDe(pool, id), aviso_futuro: AVISO_FUTURO,
+            id_usuario_crea: p.id_usuario_crea ? Number(p.id_usuario_crea) : null,
+            // Aprobación por áreas: quién aprueba, el registro de pasos y lo que puede hacer quien mira.
+            area_aprueba: aprueba,
+            eventos,
+            ultimo_rechazo: p.estado === 'RECHAZADA' ? [...eventos].reverse().find((e) => e.accion === 'RECHAZO') || null : null,
+            puede_rechazar: pendiente && !!areas[aprueba] && !p[`firma_${aprueba === 'TECNICA' ? 'tecnica' : 'calidad'}`] && (!creador || informatica),
+            puede_reenviar: p.estado === 'RECHAZADA' && (creador || informatica),
+            puede_anular: (pendiente || p.estado === 'RECHAZADA') && (creador || informatica || editor),
             // Partes por las que puede firmar quien mira, y si puede editar (según sus permisos).
-            mis_areas: areas, puede_editar: (await puedeEditar(pool, usuario)) && p.estado !== 'ANULADA',
+            mis_areas: areas, puede_editar: editor && p.estado !== 'ANULADA',
             // Si la parte que falta ya se envió a firmar a alguien, por rol ('TECNICA'/'CALIDAD').
             asignaciones: await asignacionesDe(pool, id),
         };
@@ -331,12 +414,22 @@ const puestaMarchaService = {
     async crear(body = {}, usuario) {
         const pool = await getConnection();
         await exigirTablas(pool);
+        const areasCreador = await areasDe(pool, usuario);
         const idEquipo = Number(body.id_equipo);
         if (!Number.isInteger(idEquipo) || idEquipo <= 0) throw error('Indique el equipo (su código).');
         if (!esFecha(body.fecha)) throw error('Indique la fecha en que se realizó la puesta en marcha.');
         if (body.fecha > hoyYmd()) throw error('La fecha de la puesta en marcha no puede ser futura.');
         if (!TIPOS.includes(body.tipo)) throw error('Indique el tipo de puesta en marcha.');
-        if (!AREAS.includes(body.area_realiza)) throw error('Indique quién realiza la puesta en marcha: Área Técnica o Gestión de Calidad.');
+        // El área sale del permiso de quien crea; solo quien tiene los dos (Informática) la elige.
+        const misAreas = AREAS.filter((a) => areasCreador[a]);
+        if (!misAreas.length) {
+            throw error('Para crear una puesta en marcha necesita el permiso de firma de Área Técnica o de Gestión de Calidad.', 403);
+        }
+        let areaRealiza = misAreas[0];
+        if (misAreas.length > 1) {
+            if (!AREAS.includes(body.area_realiza)) throw error('Indique por qué área crea la puesta en marcha: Área Técnica o Gestión de Calidad.');
+            areaRealiza = body.area_realiza;
+        }
         if (!['CUMPLE', 'NO_CUMPLE'].includes(body.estado_recepcion)) throw error('Indique si la recepción Cumple o No cumple.');
         const observacion = texto(body.observacion, 1500);
         if (!observacion) throw error('La observación de la puesta en marcha es obligatoria.');
@@ -378,7 +471,7 @@ const puestaMarchaService = {
             .input('sede', sql.VarChar(10), texto(eq.sede, 10) || null)
             .input('tipo', sql.VarChar(20), body.tipo)
             .input('fecha', sql.Date, body.fecha)
-            .input('area', sql.VarChar(10), body.area_realiza)
+            .input('area', sql.VarChar(10), areaRealiza)
             .input('rec', sql.VarChar(10), body.estado_recepcion)
             .input('fun', sql.VarChar(12), funcionamiento)
             .input('pat', sql.NVarChar(300), patron || null)
@@ -408,6 +501,10 @@ const puestaMarchaService = {
         }
         logger.info(`Puesta en marcha ${id} registrada para el equipo ${eq.codigo} por ${usuario.id}`);
         auditar(usuario, 'CREACION', { id_puesta_marcha: id, codigo_equipo: eq.codigo }, `Puesta en marcha registrada (${NOMBRE_TIPO[body.tipo]}, ${dmy(body.fecha)})`);
+        await registrarEvento(pool, id, 'CREADA', { area: areaRealiza, usuario });
+        avisarArea(otraArea(areaRealiza), 'Puesta en marcha por aprobar',
+            `${texto(usuario.name, 150) || 'Alguien'} (${NOMBRE_AREA[areaRealiza]}) registró la puesta en marcha de ${eq.codigo || eq.nombre}. Le corresponde aprobarla o rechazarla a ${NOMBRE_AREA[otraArea(areaRealiza)]}.`,
+            id, usuario.id);
         return this.obtener(id, usuario);
     },
 
@@ -422,7 +519,11 @@ const puestaMarchaService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         const p = await cargar(pool, id);
-        if (p.estado !== 'PENDIENTE_FIRMA') throw error(p.estado === 'APROBADA' ? 'La puesta en marcha ya está aprobada.' : 'La puesta en marcha está anulada.', 409);
+        if (p.estado !== 'PENDIENTE_FIRMA') {
+            throw error(p.estado === 'APROBADA' ? 'La puesta en marcha ya está aprobada.'
+                : p.estado === 'RECHAZADA' ? 'La puesta en marcha fue rechazada: quien la creó debe corregirla y reenviarla.'
+                    : 'La puesta en marcha está anulada.', 409);
+        }
         const rol = body.rol;
         if (!AREAS.includes(rol)) throw error('Indique si firma por el Área Técnica o por Gestión de Calidad.');
         const columna = rol === 'TECNICA' ? 'tecnica' : 'calidad';
@@ -454,7 +555,8 @@ const puestaMarchaService = {
                     ? 'No tiene el permiso para firmar por Gestión de Calidad.'
                     : 'No tiene el permiso para firmar por el Área Técnica (también puede firmar un muestreador con competencias).', 403);
             }
-            if (p[`id_usuario_${otra}`] && Number(p[`id_usuario_${otra}`]) === Number(usuario.id)) {
+            // Firma otra persona por la otra parte; Informática es el caso excepcional (soporte y pruebas).
+            if (p[`id_usuario_${otra}`] && Number(p[`id_usuario_${otra}`]) === Number(usuario.id) && !(await esInformatica(pool, usuario.id))) {
                 throw error('La puesta en marcha la verifica una persona y la valida otra: ya firmó por la otra parte.', 409);
             }
             if (body.usar_registrada) {
@@ -476,6 +578,7 @@ const puestaMarchaService = {
         if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras firmaba; ábrala de nuevo.', 409);
 
         auditar(usuario, 'FIRMA', p, `Firma de ${NOMBRE_AREA[rol]}: ${nombre}`);
+        await registrarEvento(pool, id, 'FIRMA', { area: rol, usuario: idFirmante ? usuario : null, nombre });
         // Si esta firma venía de un envío ("Enviar a firmar"), queda resuelto y se avisa a quien la envió.
         if (await hayTablaAsignacion(pool)) {
             const asig = (await pool.request().input('id', sql.Int, Number(id)).input('rol', sql.VarChar(10), rol)
@@ -488,7 +591,13 @@ const puestaMarchaService = {
             }
         }
         const actual = await cargar(pool, id);
-        if (actual.firma_tecnica && actual.firma_calidad) await this._aprobar(pool, actual, usuario);
+        if (actual.firma_tecnica && actual.firma_calidad && (await this._aprobar(pool, actual, usuario))) {
+            await registrarEvento(pool, id, 'APROBACION', { area: rol, usuario: idFirmante ? usuario : null, nombre });
+            if (actual.id_usuario_crea && Number(actual.id_usuario_crea) !== Number(usuario.id)) {
+                await notificar(Number(actual.id_usuario_crea), 'Puesta en marcha aprobada',
+                    `La puesta en marcha de ${nombreEquipo(actual)} fue aprobada por ${NOMBRE_AREA[rol]} (${nombre || 'sin nombre'}) y quedó en el historial del equipo.`, Number(id));
+            }
+        }
         return this.obtener(id, usuario);
     },
 
@@ -610,7 +719,7 @@ const puestaMarchaService = {
         const marca = await pool.request().input('id', sql.Int, p.id_puesta_marcha).query(
             `UPDATE ${TABLA} SET estado = 'APROBADA', en_historial = 1, fecha_modificacion = GETDATE()
              WHERE id_puesta_marcha = @id AND estado = 'PENDIENTE_FIRMA' AND en_historial = 0`);
-        if (!marca.rowsAffected[0]) return;
+        if (!marca.rowsAffected[0]) return false;
         await this._escribirHistorial(pool, p, usuario);
         try {
             await this._aplicarVigencia(pool, p, usuario);
@@ -637,6 +746,7 @@ const puestaMarchaService = {
         } catch (e) {
             logger.error(`Puesta en marcha ${p.id_puesta_marcha} aprobada, pero no se pudo guardar en el Archivo de Fichas:`, e);
         }
+        return true;
     },
 
     async anular(id, motivo, usuario) {
@@ -645,12 +755,83 @@ const puestaMarchaService = {
         const p = await cargar(pool, id);
         if (p.estado === 'APROBADA') throw error('Una puesta en marcha aprobada ya está en el historial del equipo y no se puede anular.', 409);
         if (p.estado === 'ANULADA') throw error('Ya está anulada.', 409);
+        // La retira quien la creó (o Gestión de Calidad, que lleva el control documental, e Informática).
+        if (!esCreador(p, usuario) && !(await esInformatica(pool, usuario?.id)) && !(await puedeEditar(pool, usuario))) {
+            throw error('Solo quien creó la puesta en marcha puede anularla.', 403);
+        }
         const m = texto(motivo, 300);
-        if (!m) throw error('Indique el motivo de la anulación.');
-        await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)
-            .query(`UPDATE ${TABLA} SET estado = 'ANULADA', motivo_anulacion = @m, fecha_modificacion = GETDATE() WHERE id_puesta_marcha = @id`);
+        if (!m) throw error('Indique la observación de la anulación: es obligatoria y queda en el registro.');
+        const upd = await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)
+            .query(`UPDATE ${TABLA} SET estado = 'ANULADA', motivo_anulacion = @m, fecha_modificacion = GETDATE()
+                    WHERE id_puesta_marcha = @id AND estado IN ('PENDIENTE_FIRMA', 'RECHAZADA')`);
+        if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras la anulaba; ábrala de nuevo.', 409);
         logger.info(`Puesta en marcha ${id} anulada por ${usuario?.id}`);
         auditar(usuario, 'ANULACION', p, `Anulada: ${m}`);
+        await registrarEvento(pool, id, 'ANULACION', { usuario, observacion: m });
+        avisarArea(otraArea(p.area_realiza), 'Puesta en marcha anulada',
+            `${texto(usuario?.name, 150) || 'Alguien'} anuló la puesta en marcha de ${nombreEquipo(p)}: ${m}`, Number(id), usuario?.id);
+        return this.obtener(id, usuario);
+    },
+
+    /**
+     * Rechazo del área que debe aprobar, con observación obligatoria. No toca el historial del equipo: vuelve a quien la
+     * creó, que corrige la misma y la reenvía. Queda en el registro de la puesta en marcha.
+     */
+    async rechazar(id, observacion, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const p = await cargar(pool, id);
+        if (p.estado !== 'PENDIENTE_FIRMA') throw error('Solo se puede rechazar una puesta en marcha pendiente de aprobación.', 409);
+        const aprueba = otraArea(p.area_realiza);
+        const areas = await areasDe(pool, usuario);
+        if (!areas[aprueba]) throw error(`La rechaza el área que debe aprobarla: ${NOMBRE_AREA[aprueba]}.`, 403);
+        if (p[`firma_${aprueba === 'TECNICA' ? 'tecnica' : 'calidad'}`]) throw error(`${NOMBRE_AREA[aprueba]} ya la firmó: no se puede rechazar.`, 409);
+        if (esCreador(p, usuario) && !(await esInformatica(pool, usuario.id))) throw error('No puede rechazar una puesta en marcha que usted creó.', 403);
+        const obs = texto(observacion, 1000);
+        if (!obs) throw error('Escriba la observación del rechazo: es obligatoria.');
+        const upd = await pool.request().input('id', sql.Int, Number(id))
+            .query(`UPDATE ${TABLA} SET estado = 'RECHAZADA', fecha_modificacion = GETDATE() WHERE id_puesta_marcha = @id AND estado = 'PENDIENTE_FIRMA'`);
+        if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras la rechazaba; ábrala de nuevo.', 409);
+        auditar(usuario, 'RECHAZO', p, `Rechazada por ${NOMBRE_AREA[aprueba]}: ${obs}`);
+        await registrarEvento(pool, id, 'RECHAZO', { area: aprueba, usuario, observacion: obs });
+        if (p.id_usuario_crea) {
+            await notificar(Number(p.id_usuario_crea), 'Puesta en marcha rechazada',
+                `${texto(usuario.name, 150) || 'Alguien'} (${NOMBRE_AREA[aprueba]}) rechazó la puesta en marcha de ${nombreEquipo(p)}: ${obs}. Corríjala y reenvíela.`, Number(id));
+        }
+        return this.obtener(id, usuario);
+    },
+
+    /**
+     * Quien la creó corrige la puesta en marcha rechazada (los mismos campos que la edición) y la reenvía: vuelve a
+     * Pendiente y el área que aprueba recibe otra vez el aviso. Es la misma puesta en marcha, no una nueva.
+     * body: los campos que cambian (opcional) y `comentario` (opcional: qué se corrigió).
+     */
+    async reenviar(id, body = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const p = await cargar(pool, id);
+        if (p.estado !== 'RECHAZADA') throw error('Solo se reenvía una puesta en marcha rechazada.', 409);
+        if (!esCreador(p, usuario) && !(await esInformatica(pool, usuario?.id))) throw error('La corrige y reenvía quien la creó.', 403);
+        const { antes, despues } = await this._cambios(pool, p, body);
+        const comentario = texto(body.comentario, 1000);
+        if (Object.keys(despues).length) {
+            await this._aplicarCambios(pool, id, despues);
+            auditar(usuario, 'EDICION', p, `Corregida tras el rechazo (${Object.keys(despues).join(', ')})`, antes, despues);
+        }
+        if (Object.keys(despues).length || comentario) {
+            const campos = Object.keys(despues).map((k) => CAMPOS_EDITABLES[k] || k).join(', ');
+            await registrarEvento(pool, id, 'CORRECCION', {
+                area: p.area_realiza, usuario,
+                observacion: [campos ? `Corrigió: ${campos}.` : '', comentario].filter(Boolean).join(' '),
+            });
+        }
+        const upd = await pool.request().input('id', sql.Int, Number(id))
+            .query(`UPDATE ${TABLA} SET estado = 'PENDIENTE_FIRMA', fecha_modificacion = GETDATE() WHERE id_puesta_marcha = @id AND estado = 'RECHAZADA'`);
+        if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras la reenviaba; ábrala de nuevo.', 409);
+        await registrarEvento(pool, id, 'REENVIO', { area: p.area_realiza, usuario });
+        avisarArea(otraArea(p.area_realiza), 'Puesta en marcha corregida, por aprobar',
+            `${texto(usuario.name, 150) || 'Alguien'} corrigió y reenvió la puesta en marcha de ${nombreEquipo(p)}. Le corresponde aprobarla o rechazarla a ${NOMBRE_AREA[otraArea(p.area_realiza)]}.`,
+            Number(id), usuario.id);
         return this.obtener(id, usuario);
     },
 
@@ -719,7 +900,15 @@ const puestaMarchaService = {
         await exigirCalidad(pool, usuario, 'editar una puesta en marcha');
         const motivo = texto(body.motivo, 300);
         if (!motivo) throw error('Indique el motivo del cambio: queda en el registro interno.');
+        const { antes, despues } = await this._cambios(pool, p, body);
+        if (!Object.keys(despues).length) return this.obtener(id, usuario);
+        await this._aplicarCambios(pool, id, despues);
+        auditar(usuario, 'EDICION', p, `Editada (${Object.keys(despues).join(', ')}). Motivo: ${motivo}`, antes, { ...despues, motivo });
+        return this.obtener(id, usuario);
+    },
 
+    /** Lo que cambia respecto de lo guardado (valida cada campo): { antes, despues }. */
+    async _cambios(pool, p, body = {}) {
         const nuevo = {};
         if (body.fecha !== undefined) {
             if (!esFecha(body.fecha) || body.fecha > hoyYmd()) throw error('La fecha no es válida.');
@@ -748,8 +937,10 @@ const puestaMarchaService = {
             const previo = p[k] === undefined ? null : p[k];
             if (String(previo ?? '') !== String(v ?? '')) { antes[k] = previo; despues[k] = v; }
         }
-        if (!Object.keys(despues).length) return this.obtener(id, usuario);
+        return { antes, despues };
+    },
 
+    async _aplicarCambios(pool, id, despues) {
         const req = pool.request().input('id', sql.Int, Number(id));
         const sets = [];
         const TIPOS_SQL = {
@@ -758,8 +949,6 @@ const puestaMarchaService = {
         };
         for (const [k, v] of Object.entries(despues)) { req.input(k, TIPOS_SQL[k], v); sets.push(`${k} = @${k}`); }
         await req.query(`UPDATE ${TABLA} SET ${sets.join(', ')}, fecha_modificacion = GETDATE() WHERE id_puesta_marcha = @id`);
-        auditar(usuario, 'EDICION', p, `Editada (${Object.keys(despues).join(', ')}). Motivo: ${motivo}`, antes, { ...despues, motivo });
-        return this.obtener(id, usuario);
     },
 
     /** Registro interno de uso de una puesta en marcha (quién hizo qué y cuándo): solo para Gestión de Calidad. */

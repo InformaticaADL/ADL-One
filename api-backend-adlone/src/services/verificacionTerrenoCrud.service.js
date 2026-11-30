@@ -15,6 +15,8 @@ export const TIPOS = {
     equipos: {
         tabla: 'mae_ma_verif_equipos', pk: 'id_verificacion', formato: 'verif_equipos', codigo: 'OI-FoGe-26',
         pdf: pdfVerifEquipos, fecha: 'fecha_verificacion',
+        // Las completa el muestreador: desde G.C. MAM sólo se revisan las ya firmadas, no se crean ni se editan.
+        soloConsulta: true,
         columnas: [...COMUNES, 'fecha_verificacion', 'hora_verificacion', 'responsable_muestreo', 'lugar_muestreo',
             'id_equipo_ph', 'codigo_equipo_ph', 'error_t0', 'error_t15', 'error_t30',
             'id_equipo_oxigeno', 'codigo_equipo_oxigeno', 'id_equipo_cloro', 'codigo_equipo_cloro'],
@@ -32,6 +34,8 @@ export const TIPOS = {
     mau: {
         tabla: 'mae_ma_verif_mau', pk: 'id_verificacion', formato: 'verif_mau', codigo: 'OI-FoMa-03',
         pdf: pdfVerifMau, fecha: 'fecha_verificacion',
+        // Las completa el muestreador: desde G.C. MAM sólo se revisan las ya firmadas, no se crean ni se editan.
+        soloConsulta: true,
         columnas: [...COMUNES, 'fecha_verificacion', 'hora_verificacion', 'responsable_muestreo', 'lugar_muestreo',
             'id_equipo', 'codigo_equipo', 'id_sonda_caudal', 'codigo_sonda_caudal', 'error_t0', 'error_t15', 'error_t30',
             'nivel_real', 'nivel_equipo', 'acepta_nivel', 'volumen_obtenido', 'volumen_real', 'acepta_volumen',
@@ -49,8 +53,7 @@ export const TIPOS = {
     materiales: {
         tabla: 'mae_ma_lista_materiales', pk: 'id_lista', formato: 'lista_materiales', codigo: 'OI-FoMa-19',
         pdf: pdfListaMateriales, fecha: 'fecha',
-        // Pendiente: el chequeo se hace antes de salir a terreno, cuando el muestreo todavía no tiene folio
-        // OI-FoMa-01, así que no se crea desde aquí. Lo ya registrado se puede consultar e imprimir.
+        // Las completa el muestreador: desde G.C. MAM sólo se revisan las ya firmadas, no se crean ni se editan.
         soloConsulta: true,
         columnas: [...COMUNES, 'fecha', 'muestreador', 'lote_lavado', 'caracteristica', 'caracteristica_otro'],
         json: ['items'],
@@ -65,7 +68,7 @@ const tipoDe = (nombre) => TIPOS[nombre] || (() => { throw error('Formulario des
 
 /** Los tipos en solo consulta se leen y se imprimen, pero no se crean ni se modifican. */
 const exigirEditable = (t) => {
-    if (t.soloConsulta) throw error(`${t.codigo} está en solo consulta: todavía no se completa desde aquí.`, 409);
+    if (t.soloConsulta) throw error(`${t.codigo} es sólo de consulta en Gestión de Calidad Medio Ambiente: lo completa el muestreador.`, 409);
 };
 
 const existeTabla = async (pool, tabla) =>
@@ -94,6 +97,31 @@ const tipoSql = (columna, valor) => {
     if (/^(fecha|hora)/.test(columna)) return [columna.startsWith('fecha') ? sql.Date : sql.VarChar(5), valor || null];
     return [sql.NVarChar(sql.MAX), valor === undefined ? null : valor];
 };
+
+/** UPDATE de las columnas indicadas (y JSON) de un formulario. */
+const escribir = async (pool, t, id, datos, columnas) => {
+    const sets = [];
+    const req = pool.request().input('id', sql.Int, Number(id));
+    for (const c of columnas) {
+        if (!(c in datos)) continue;
+        if (t.json.includes(c)) {
+            req.input(`j_${c}`, sql.NVarChar(sql.MAX), datos[c] ? JSON.stringify(datos[c]) : null);
+            sets.push(`${c} = @j_${c}`);
+        } else {
+            const [tipo, val] = tipoSql(c, datos[c]);
+            req.input(`c_${c}`, tipo, val);
+            sets.push(`${c} = @c_${c}`);
+        }
+    }
+    if (sets.length) await req.query(`UPDATE ${t.tabla} SET ${sets.join(', ')} WHERE ${t.pk} = @id`);
+};
+
+/**
+ * Columnas que salen del muestreo (encabezado, equipo, errores, horas). No las escribe nadie a mano: en un
+ * borrador se vuelven a tomar del folio cada vez que se abre, así un formulario creado con datos viejos
+ * o equivocados se corrige solo, y lo que llegue del navegador para ellas se ignora al guardar.
+ */
+const derivadas = (t) => Object.keys(t.desdeFolio({ sugerencias: {}, equipos: [] })).filter((c) => t.columnas.includes(c));
 
 const servicio = {
     /** Lo que trae el muestreo para precargar el formulario (sin crearlo todavía). */
@@ -130,6 +158,15 @@ const servicio = {
         const fila = r.recordset[0];
         if (!fila) throw error('No se encontró el formulario.', 404);
         if (fila[t.fecha] instanceof Date) fila[t.fecha] = fila[t.fecha].toISOString().slice(0, 10);
+        if (fila.estado === 'BORRADOR' && fila.folio_foma && !t.soloConsulta) {
+            try {
+                const { campos } = await this.previo(nombre, fila.folio_foma);
+                const cols = derivadas(t);
+                const frescos = Object.fromEntries(cols.map((c) => [c, campos[c] ?? null]));
+                await escribir(pool, t, id, frescos, cols);
+                Object.assign(fila, frescos);
+            } catch { /* si el muestreo no se puede leer, se muestra lo guardado */ }
+        }
         return parsear(t, fila);
     },
 
@@ -175,21 +212,9 @@ const servicio = {
         const actual = await this.obtener(nombre, id);
         if (actual.estado !== 'BORRADOR') throw error('El formulario ya está firmado o anulado: no se puede editar.', 409);
 
-        const sets = [];
-        const req = pool.request().input('id', sql.Int, Number(id));
-        for (const c of t.columnas) {
-            if (!(c in datos)) continue;
-            const [tipo, val] = tipoSql(c, datos[c]);
-            req.input(`c_${c}`, tipo, val);
-            sets.push(`${c} = @c_${c}`);
-        }
-        for (const c of t.json) {
-            if (!(c in datos)) continue;
-            req.input(`j_${c}`, sql.NVarChar(sql.MAX), datos[c] ? JSON.stringify(datos[c]) : null);
-            sets.push(`${c} = @j_${c}`);
-        }
-        if (!sets.length) return { ok: true };
-        await req.query(`UPDATE ${t.tabla} SET ${sets.join(', ')} WHERE ${t.pk} = @id`);
+        const fijas = derivadas(t);
+        const manuales = [...t.columnas.filter((c) => !fijas.includes(c)), ...t.json];
+        await escribir(pool, t, id, datos, manuales);
         return { ok: true };
     },
 
@@ -209,6 +234,7 @@ const servicio = {
 
     async anular(nombre, id, motivo) {
         const t = tipoDe(nombre);
+        exigirEditable(t);
         if (!String(motivo || '').trim()) throw error('Indique el motivo de la anulación.');
         const pool = await getConnection();
         await exigirTabla(pool, t);
@@ -233,4 +259,5 @@ const servicio = {
     },
 };
 
+export { derivadas };
 export default servicio;

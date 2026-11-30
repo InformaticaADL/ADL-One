@@ -466,7 +466,7 @@ const getContextHelp = (
     if (activeSubmodule === 'gc-dashboard-equipos') {
         return {
             title: 'Dashboard',
-            queEs: 'Panel de indicadores de G.C. MAM: equipos, verificaciones de temperatura y caudal, y puestas en marcha.',
+            queEs: 'Panel de indicadores de Gestión de Calidad Medio Ambiente: equipos, verificaciones de temperatura y caudal, y puestas en marcha.',
             queHace: 'Muestra en un solo panel cuántos equipos hay, cuáles están vencidos o por vencer, cómo se reparten por tipo y sede, y la calidad de sus verificaciones (errores y factor de corrección). Los datos vienen calculados desde el servidor.',
             comoFunciona: [
                 'Al entrar se ve la pestaña GENERAL (resumen de todo). Las pestañas EQUIPOS y TEMPERATURAS tienen el detalle. En EQUIPOS:',

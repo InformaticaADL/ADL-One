@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatearFechaHoraCorta } from '@/lib/fechas';
-import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconClock, IconEdit, IconSend, IconDeviceMobile } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconClock, IconEdit, IconSend, IconDeviceMobile, IconArrowBackUp, IconX, IconHistory } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ import { CampoFirma } from '../components/CampoFirma';
 import { FirmaCelularDialog } from '../components/FirmaCelularDialog';
 import { equipoService } from '../services/equipo.service';
 import { ITEMS_RECEPCION, type ItemRecepcion } from '../services/fichasEquipo.service';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import {
     puestaMarchaService as api,
     TIPOS_PUESTA_MARCHA,
@@ -32,6 +33,7 @@ import {
     type RegistroInternoPuesta,
     type EdicionPuestaMarcha,
     type PatronReferencia,
+    type EventoPuestaMarcha,
 } from '../services/puestaMarcha.service';
 
 interface Props {
@@ -47,7 +49,8 @@ const BUFFERS = ['Buffer 4.0', 'Buffer 7.0', 'Buffer 10.0'];
 const EstadoBadge: React.FC<{ estado: PuestaMarcha['estado'] }> = ({ estado }) => (
     estado === 'APROBADA' ? <Badge variant="success" className="gap-1"><IconCircleCheck size={12} /> Aprobada</Badge>
         : estado === 'ANULADA' ? <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Anulada</Badge>
-            : <Badge variant="warning" className="gap-1"><IconClock size={12} /> Pendiente de firma</Badge>
+            : estado === 'RECHAZADA' ? <Badge variant="outline" className="gap-1 border-destructive/50 text-destructive"><IconArrowBackUp size={12} /> Rechazada</Badge>
+                : <Badge variant="warning" className="gap-1"><IconClock size={12} /> Pendiente de aprobación</Badge>
 );
 
 
@@ -61,10 +64,19 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
     const [busqueda, setBusqueda] = useState('');
     const [estado, setEstado] = useState('');
     // Nueva puesta en marcha; desde una ficha de entrega firmada llega con el equipo y el tipo «por recepción» ya elegidos.
-    const [nueva, setNueva] = useState<{ idEquipo?: number; tipo?: TipoPuestaMarcha } | null>(null);
+    const [nueva, setNueva] = useState<{ idEquipo?: number; tipo?: TipoPuestaMarcha; fecha?: string; observacion?: string } | null>(null);
     const [abierta, setAbierta] = useState<number | null>(null);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
-    const { puestaMarchaPendienteId, setPuestaMarchaPendienteId, setActiveSubmodule, pmRecepcionEquipoId, setPmRecepcionEquipoId } = useNavStore();
+    const { activeModule, puestaMarchaPendienteId, setPuestaMarchaPendienteId, setActiveSubmodule, pmRecepcionEquipoId, setPmRecepcionEquipoId, pmTraspaso, setPmTraspaso } = useNavStore();
+
+    // Llegó desde un traspaso enviado a firma con «realizar la puesta en marcha»: se abre con lo del traspaso.
+    useEffect(() => {
+        if (pmTraspaso) {
+            setNueva({ idEquipo: pmTraspaso.idEquipo, tipo: 'ASIGNACION', fecha: pmTraspaso.fecha, observacion: pmTraspaso.observacion });
+            setPmTraspaso(null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pmTraspaso]);
 
     // Llegó desde el aviso de una ficha de entrega firmada: se abre la Puesta en Marcha por recepción de ese equipo.
     useEffect(() => {
@@ -112,8 +124,8 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 title="Puesta en Marcha"
                 subtitle="Recepción, puesta en marcha y verificación de equipos (OI-FoGe-42)."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Puesta en Marcha' }]}
-                rightSection={<Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button>}
+                breadcrumbItems={[activeModule === 'medio_ambiente' ? { label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') } : { label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Puesta en Marcha' }]}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
             />
 
 
@@ -124,7 +136,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                     <Input className="pl-8" placeholder="Buscar por código, nombre u observación…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                 </div>
                 <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
-                    {[['', 'Todas'], ['PENDIENTE_FIRMA', 'Pendientes de firma'], ['APROBADA', 'Aprobadas'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
+                    {[['', 'Todas'], ['PENDIENTE_FIRMA', 'Pendientes'], ['RECHAZADA', 'Rechazadas'], ['APROBADA', 'Aprobadas'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
                         <button
                             key={v || 'todas'}
                             type="button"
@@ -205,7 +217,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 </Table>
             </div>
 
-            {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
+            {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} fechaInicial={nueva.fecha} observacionInicial={nueva.observacion} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
             {abierta !== null && <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); cargar(); }} onCambio={cargar} verPdf={verPdf} />}
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
         </div>
@@ -253,13 +265,13 @@ const FilaFormulario: React.FC<{ label: string; children: React.ReactNode }> = (
     </div>
 );
 
-export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: number) => void; idEquipoInicial?: number; tipoInicial?: TipoPuestaMarcha }> = ({ onClose, onCreada, idEquipoInicial, tipoInicial }) => {
+export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: number) => void; idEquipoInicial?: number; tipoInicial?: TipoPuestaMarcha; fechaInicial?: string; observacionInicial?: string }> = ({ onClose, onCreada, idEquipoInicial, tipoInicial, fechaInicial, observacionInicial }) => {
     const { showToast } = useToast();
     const { hasPermission } = useAuth();
     const [equipos, setEquipos] = useState<OpcionEquipo[]>([]);
     const [idEquipo, setIdEquipo] = useState('');
     const [datos, setDatos] = useState<DatosEquipoPuesta | null>(null);
-    const [fecha, setFecha] = useState(hoyYmd());
+    const [fecha, setFecha] = useState(fechaInicial || hoyYmd());
     const [tipo, setTipo] = useState<TipoPuestaMarcha>(tipoInicial ?? 'EQUIPO_NUEVO');
     // Quién la realiza: se detecta por el perfil de quien la está registrando (permisos
     // «Puesta en Marcha: firmar por…», ver permisosCalidad.js). Si el perfil firma solo por
@@ -279,7 +291,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
     const [funcionamientoSel, setFuncionamientoSel] = useState<'' | 'OPERATIVO' | 'NO_OPERATIVO'>('');
     const [patron, setPatron] = useState('');
     const [patrones, setPatrones] = useState<PatronReferencia[]>([]);
-    const [observacion, setObservacion] = useState(tipoInicial === 'ASIGNACION' ? 'Puesta en marcha preventiva por recepción del equipo asignado al muestreador, que lo recibe conforme.' : '');
+    const [observacion, setObservacion] = useState(observacionInicial ?? (tipoInicial === 'ASIGNACION' ? 'Puesta en marcha preventiva por recepción del equipo asignado al muestreador, que lo recibe conforme.' : ''));
     const [vinculo, setVinculo] = useState<'' | 'TEMPERATURA' | 'CAUDAL'>('');
     const [verifId, setVerifId] = useState('');
     const [caudalCodigo, setCaudalCodigo] = useState('');
@@ -375,7 +387,10 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
         }
     };
 
+    // Crea quien firma por un área (Área Técnica o Gestión de Calidad); la otra área la aprueba.
+    const sinArea = !puedeCalidad && !puedeTecnica;
     const faltan = [
+        sinArea && 'el permiso de firma de Área Técnica o de Gestión de Calidad',
         !idEquipo && 'el equipo',
         !fecha && 'la fecha',
         !recepcion && 'el estado de recepción',
@@ -432,7 +447,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
                                 </div>
                             </div>
                             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                                La realiza <span className="text-[11px]">(la otra parte la valida)</span>
+                                La realiza <span className="text-[11px]">({areaFija ? 'según su perfil; ' : ''}la aprueba {area === 'TECNICA' ? 'Gestión de Calidad' : 'Área Técnica'})</span>
                                 <div className="flex gap-1">
                                     <button
                                         type="button"
@@ -650,6 +665,10 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
     const [editando, setEditando] = useState(false);
+    // Rechazo (área que aprueba, observación obligatoria) y corrección + reenvío (quien la creó).
+    const [rechazando, setRechazando] = useState(false);
+    const [obsRechazo, setObsRechazo] = useState('');
+    const [corrigiendo, setCorrigiendo] = useState(false);
     const [registro, setRegistro] = useState<RegistroInternoPuesta[] | null>(null);
     // Enviar a firmar: a quién, de la parte que no puede firmar quien mira.
     const [enviandoRol, setEnviandoRol] = useState<AreaPuestaMarcha | null>(null);
@@ -753,9 +772,35 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                     <DialogDescription>{p.nombre_equipo} · {NOMBRE_TIPO[p.tipo]} · {dmy(p.fecha)}</DialogDescription>
                 </DialogHeader>
 
-                {editando ? (
-                    <EditarPuestaForm p={p} ocupado={ocupado} onCancelar={() => setEditando(false)}
-                        onGuardar={async (cambios) => { if (await ejecutar(() => api.editar(p.id_puesta_marcha, cambios), 'Puesta en marcha actualizada')) setEditando(false); }} />
+                {/* Rechazada: vuelve a quien la creó con la observación del rechazo */}
+                {p.estado === 'RECHAZADA' && !corrigiendo && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                        <p className="flex items-center gap-1.5 font-semibold text-destructive"><IconArrowBackUp size={16} /> Rechazada{p.ultimo_rechazo?.area ? ` por ${NOMBRE_AREA[p.ultimo_rechazo.area]}` : ''}</p>
+                        {p.ultimo_rechazo && (
+                            <p className="whitespace-pre-wrap">
+                                <span className="text-muted-foreground">{p.ultimo_rechazo.nombre_usuario || '—'} · {formatearFechaHoraCorta(p.ultimo_rechazo.fecha)}:</span> {p.ultimo_rechazo.observacion}
+                            </p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                            {p.puede_reenviar
+                                ? 'Corrija lo que corresponda y reenvíela: es la misma puesta en marcha y el rechazo queda en su registro.'
+                                : `La corrige y reenvía quien la creó${p.nombre_crea ? ` (${p.nombre_crea})` : ''}.`}
+                        </p>
+                        {p.puede_reenviar && (
+                            <Button size="sm" className="w-fit gap-1" disabled={ocupado} onClick={() => setCorrigiendo(true)}><IconEdit size={14} /> Corregir y reenviar</Button>
+                        )}
+                    </div>
+                )}
+
+                {editando || corrigiendo ? (
+                    <EditarPuestaForm p={p} ocupado={ocupado} modo={corrigiendo ? 'reenvio' : 'edicion'}
+                        onCancelar={() => { setEditando(false); setCorrigiendo(false); }}
+                        onGuardar={async (cambios) => {
+                            if (corrigiendo) {
+                                const { motivo, ...resto } = cambios;
+                                if (await ejecutar(() => api.reenviar(p.id_puesta_marcha, { ...resto, comentario: motivo || undefined }), 'Puesta en marcha corregida y reenviada')) setCorrigiendo(false);
+                            } else if (await ejecutar(() => api.editar(p.id_puesta_marcha, cambios), 'Puesta en marcha actualizada')) setEditando(false);
+                        }} />
                 ) : (
                     <div className="grid gap-x-4 gap-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:grid-cols-2">
                         <p><span className="text-muted-foreground">La realiza:</span> {NOMBRE_AREA[p.area_realiza]} <span className="text-muted-foreground">· la valida {NOMBRE_AREA[valida]}</span></p>
@@ -838,7 +883,30 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                 No tiene el permiso para firmar las partes pendientes. Por Gestión de Calidad firma quien tenga «Puesta en Marcha: firmar por Gestión de Calidad»; por el Área Técnica, quien tenga «Puesta en Marcha: firmar por el Área Técnica» o un muestreador con competencias.
                             </p>
                         )}
-                        <p className="text-[11px] text-muted-foreground">Quien realiza y quien valida son personas distintas: no se puede firmar por las dos partes.</p>
+                        <p className="text-[11px] text-muted-foreground">Quien realiza y quien aprueba son personas distintas: no se puede firmar por las dos partes (salvo Informática).</p>
+
+                        {/* Rechazo: el área que debe aprobar, con observación obligatoria */}
+                        {p.puede_rechazar && (
+                            rechazando ? (
+                                <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-2">
+                                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                                        Observación del rechazo * <span className="text-[11px]">Vuelve a quien la creó para corregirla; no entra al historial del equipo.</span>
+                                        <Textarea rows={3} maxLength={1000} value={obsRechazo} placeholder="Qué hay que corregir" onChange={(e) => setObsRechazo(e.target.value)} />
+                                    </label>
+                                    <div className="flex flex-wrap justify-end gap-2">
+                                        <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => { setRechazando(false); setObsRechazo(''); }}>Cancelar</Button>
+                                        <Button size="sm" variant="destructive" disabled={!obsRechazo.trim() || ocupado}
+                                            onClick={async () => { if (await ejecutar(() => api.rechazar(p.id_puesta_marcha, obsRechazo.trim()), 'Puesta en marcha rechazada')) { setRechazando(false); setObsRechazo(''); } }}>
+                                            <IconX size={14} /> Rechazar
+                                        </Button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <Button size="sm" variant="outline" className="w-fit gap-1 border-destructive/40 text-destructive hover:bg-destructive/10" disabled={ocupado} onClick={() => setRechazando(true)}>
+                                    <IconX size={14} /> Rechazar ({NOMBRE_AREA[p.area_aprueba || valida]})
+                                </Button>
+                            )
+                        )}
 
                         {/* Enviar a firmar la parte que falta y que quien mira no puede firmar */}
                         {rolesParaEnviar.map((rol) => (
@@ -905,6 +973,9 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                     )}
                 </div>
 
+                {/* Registro de pasos: creación, firmas, rechazos, correcciones, reenvíos, anulación y aprobación */}
+                {!!p.eventos?.length && <RegistroPasos eventos={p.eventos} />}
+
                 {/* Registro interno: cambios y acciones, solo para Gestión de Calidad (no va al historial ni a auditores) */}
                 {p.puede_editar && (
                     <div className="rounded-lg border border-dashed border-border p-3">
@@ -931,16 +1002,16 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                 <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">
                     <div className="flex flex-wrap gap-2">
                         <Button variant="outline" onClick={() => verPdf(p)}><IconFileTypePdf size={15} /> Ver PDF</Button>
-                        {p.puede_editar && !editando && (
+                        {p.puede_editar && !editando && !corrigiendo && (
                             <Button variant="outline" onClick={() => setEditando(true)}><IconEdit size={15} /> Editar</Button>
                         )}
-                        {pendiente && !anulando && (
+                        {p.puede_anular && !anulando && (
                             <Button variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => setAnulando(true)}><IconBan size={15} /> Anular</Button>
                         )}
                     </div>
                     {anulando && (
                         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1">
-                            <Input className="min-w-0 flex-1" placeholder="Motivo de la anulación" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} />
+                            <Input className="min-w-0 flex-1" placeholder="Observación de la anulación (obligatoria)" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} />
                             <Button variant="destructive" disabled={!motivo.trim() || ocupado} onClick={() => ejecutar(() => api.anular(p.id_puesta_marcha, motivo.trim()), 'Puesta en marcha anulada')}>Confirmar</Button>
                             <Button variant="ghost" onClick={() => setAnulando(false)}>Cancelar</Button>
                         </div>
@@ -951,6 +1022,27 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     );
 };
 
+const ACCION_PASO: Record<EventoPuestaMarcha['accion'], string> = {
+    CREADA: 'Creada', FIRMA: 'Firma', RECHAZO: 'Rechazada', CORRECCION: 'Corregida', REENVIO: 'Reenviada', ANULACION: 'Anulada', APROBACION: 'Aprobada',
+};
+
+/** Registro de la puesta en marcha: cada paso con quién, cuándo y su observación (lo rechazado no va al historial del equipo). */
+const RegistroPasos: React.FC<{ eventos: EventoPuestaMarcha[] }> = ({ eventos }) => (
+    <div className="rounded-lg border border-border p-3">
+        <p className="flex items-center gap-1 text-sm font-semibold"><IconHistory size={15} /> Registro</p>
+        <ul className="mt-2 space-y-1.5 text-xs">
+            {eventos.map((e) => (
+                <li key={e.id_evento} className={cn('border-l-2 pl-2', e.accion === 'RECHAZO' || e.accion === 'ANULACION' ? 'border-destructive/60' : e.accion === 'APROBACION' ? 'border-success/60' : 'border-border')}>
+                    <span className="font-medium">{ACCION_PASO[e.accion] || e.accion}</span>
+                    {e.area && <span className="text-muted-foreground"> · {NOMBRE_AREA[e.area]}</span>}
+                    <span className="text-muted-foreground"> · {e.nombre_usuario || '—'} · {formatearFechaHoraCorta(e.fecha)}</span>
+                    {e.observacion && <span className="block whitespace-pre-wrap">{e.observacion}</span>}
+                </li>
+            ))}
+        </ul>
+    </div>
+);
+
 // Edición por Gestión de Calidad (también ya aprobada). Lo que cambie queda en el registro interno con el motivo; el
 // historial del equipo no se reescribe (para complementarlo, se adjunta un documento con su observación).
 const EditarPuestaForm: React.FC<{
@@ -958,7 +1050,10 @@ const EditarPuestaForm: React.FC<{
     ocupado: boolean;
     onCancelar: () => void;
     onGuardar: (cambios: EdicionPuestaMarcha) => void;
-}> = ({ p, ocupado, onCancelar, onGuardar }) => {
+    /** «reenvio»: quien la creó corrige la rechazada y la reenvía (el comentario es opcional). */
+    modo?: 'edicion' | 'reenvio';
+}> = ({ p, ocupado, onCancelar, onGuardar, modo = 'edicion' }) => {
+    const reenvio = modo === 'reenvio';
     const [fecha, setFecha] = useState(p.fecha);
     const [recepcion, setRecepcion] = useState(p.estado_recepcion);
     const [funcionamiento, setFuncionamiento] = useState(p.funcionamiento);
@@ -989,7 +1084,7 @@ const EditarPuestaForm: React.FC<{
     return (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3 self-start rounded-lg border border-primary/40 p-3 text-sm">
-            <p className="font-semibold">Editar puesta en marcha</p>
+            <p className="font-semibold">{reenvio ? 'Corregir y reenviar' : 'Editar puesta en marcha'}</p>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:max-w-[200px]">
                 Fecha
                 <Input type="date" value={fecha} max={hoyYmd()} onChange={(e) => setFecha(e.target.value)} />
@@ -1013,14 +1108,16 @@ const EditarPuestaForm: React.FC<{
                 <Textarea rows={3} maxLength={1500} value={observacion} onChange={(e) => setObservacion(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                Motivo del cambio * <span className="text-[11px]">Queda en el registro interno (lo ve quien tiene el permiso de editar); no se escribe en el historial del equipo.</span>
-                <Input value={motivo} maxLength={300} placeholder="Ej. corrección de fecha, acción fuera de plazo" onChange={(e) => setMotivo(e.target.value)} />
+                {reenvio
+                    ? <>Qué corrigió (opcional) <span className="text-[11px]">Queda en el registro de la puesta en marcha junto al rechazo.</span></>
+                    : <>Motivo del cambio * <span className="text-[11px]">Queda en el registro interno (lo ve quien tiene el permiso de editar); no se escribe en el historial del equipo.</span></>}
+                <Input value={motivo} maxLength={reenvio ? 1000 : 300} placeholder={reenvio ? 'Ej. se corrigió el patrón de referencia' : 'Ej. corrección de fecha, acción fuera de plazo'} onChange={(e) => setMotivo(e.target.value)} />
             </label>
             <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" onClick={onCancelar} disabled={ocupado}>Cancelar</Button>
-                <Button disabled={ocupado || !motivo.trim() || !observacion.trim()} onClick={() => onGuardar({
+                <Button disabled={ocupado || (!reenvio && !motivo.trim()) || !observacion.trim()} onClick={() => onGuardar({
                     fecha, estado_recepcion: recepcion, funcionamiento, patron_referencia: patron.trim(), observacion: observacion.trim(), motivo: motivo.trim(),
-                })}>Guardar cambios</Button>
+                })}>{reenvio ? <><IconSend size={14} /> Reenviar</> : 'Guardar cambios'}</Button>
             </div>
         </div>
         <div className="relative hidden min-h-[70vh] flex-col overflow-hidden rounded-lg border border-border bg-muted/30 lg:flex">

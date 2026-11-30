@@ -1,6 +1,6 @@
 import apiClient from '../../../config/axios.config';
 
-// Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" (G. Calidad).
+// Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" (Gestión de Calidad).
 
 export type EstadoVerificacion = 'BORRADOR' | 'PENDIENTE_FIRMA' | 'FIRMADA' | 'ANULADA';
 

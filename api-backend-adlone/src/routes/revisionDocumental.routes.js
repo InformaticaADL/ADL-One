@@ -23,6 +23,16 @@ const manejar = (fn, mensaje) => async (req, res) => {
 const permiso = verifyPermission(['GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
 
 router.get('/', manejar(async (req, res) => successResponse(res, await revisionDocumentalService.listar()), 'No se pudieron leer las fechas de revisión'));
+// Formato en blanco de una ficha, para revisarlo: es la plantilla vacía con el encabezado vigente, sin datos,
+// así que basta tener sesión (igual que ver las fechas). Lo usan los botones «Ver formato de ficha».
+router.get('/formato/:codigo', manejar(async (req, res) => {
+    const buffer = await revisionDocumentalService.vistaPrevia(req.params.codigo, {});
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(buffer);
+}, 'No se pudo generar el formato'));
+
 // Vista previa del formulario con el encabezado que se está editando (no guarda nada).
 router.post('/documentos/:codigo/vista-previa', permiso, manejar(async (req, res) => {
     const buffer = await revisionDocumentalService.vistaPrevia(req.params.codigo, req.body || {});

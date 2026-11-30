@@ -30,6 +30,7 @@ import { GcVerificacionTemperaturaPage } from '../features/admin/pages/GcVerific
 import { GcArchivoFichasPage } from '../features/admin/pages/GcArchivoFichasPage';
 import { GcNuevoEquipoPage } from '../features/admin/pages/GcNuevoEquipoPage';
 import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
+import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
 import { GcVerificacionCaudalPage } from '../features/admin/pages/GcVerificacionCaudalPage';
 import { GcRevisionDocumentalPage } from '../features/admin/pages/GcRevisionDocumentalPage';
 import { GcVerifEquiposPage } from '../features/admin/pages/GcVerifEquiposPage';
@@ -133,7 +134,7 @@ const DashboardPage = () => {
             </ProtectedContent>
         );
         if (activeSubmodule === 'ma-calendario-replica') return <CalendarioReplicaPage onBack={() => setActiveSubmodule('medio_ambiente')} />;
-        // Estos submódulos son todos de Medio Ambiente dentro de G. Calidad: "volver" lleva al hub
+        // Estos submódulos son todos de Medio Ambiente dentro de Gestión de Calidad: "volver" lleva al hub
         // de tarjetas de esa subcategoría (gc-hub-mam), no a una pantalla en blanco.
         if (activeSubmodule === 'admin-equipos-gestion') return <EquiposPage onBack={() => setActiveSubmodule('gc-hub-mam')} />;
         if (activeSubmodule === 'gc-dashboard-equipos') return <GcEquiposDashboardPage onBack={() => setActiveSubmodule('gc-hub-mam')} />;
@@ -154,16 +155,21 @@ const DashboardPage = () => {
             </ProtectedContent>
         );
         if (activeSubmodule === 'gc-verificacion-caudal') return (
-            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO']}>
-                <GcVerificacionCaudalPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
+            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD']}>
+                <GcVerificacionCaudalPage onBack={() => setActiveSubmodule(activeModule === 'medio_ambiente' ? '' : 'gc-hub-mam')} />
+            </ProtectedContent>
+        );
+        if (activeSubmodule === 'gc-traspasos') return (
+            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_EQUIPOS']}>
+                <GcTraspasosPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
             </ProtectedContent>
         );
         if (activeSubmodule === 'gc-puesta-marcha') return (
-            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO']}>
-                <GcPuestaMarchaPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
+            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD']}>
+                <GcPuestaMarchaPage onBack={() => setActiveSubmodule(activeModule === 'medio_ambiente' ? '' : 'gc-hub-mam')} />
             </ProtectedContent>
         );
-        // G.C. MAM → verificaciones de terreno: se llenan desde el folio de la planilla OI-FoMa-01.
+        // Gestión de Calidad Medio Ambiente → verificaciones de terreno: se llenan desde el folio de la planilla OI-FoMa-01.
         if (activeSubmodule === 'gc-verif-equipos-campo') return (
             <ProtectedContent permission={['MA_VERIF_TERRENO', 'GC_ACCESO', 'MA_A_GEST_EQUIPO']}>
                 <GcVerifEquiposPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
@@ -181,10 +187,10 @@ const DashboardPage = () => {
         );
         if (activeSubmodule === 'gc-revision-documental') return (
             <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_EQUIPOS', 'GC_ACCESO']}>
-                <GcRevisionDocumentalPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
+                <GcRevisionDocumentalPage onBack={() => setActiveSubmodule('gc-hub-cal')} />
             </ProtectedContent>
         );
-        // Destino de cada subcategoría del menú de G. Calidad: una pantalla propia con los
+        // Destino de cada subcategoría del menú de Gestión de Calidad: una pantalla propia con los
         // submódulos como tarjetas, igual que los demás hubs de Admin. Información.
         if (activeSubmodule === 'gc-hub-mam') return <AdminGcHub seccion="mam" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
         if (activeSubmodule === 'gc-hub-cal') return <AdminGcHub seccion="cal" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;

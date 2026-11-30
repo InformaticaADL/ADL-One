@@ -73,6 +73,10 @@ export const fichasEquipoController = {
         successResponse(res, await fichasEquipoService.agregarObservacionHistorial(req.params.id, req.body || {}, req.user), 'Observación agregada');
     }, 'Error al agregar la observación'),
 
+    historialObservacionEditar: manejar(async (req, res) => {
+        successResponse(res, await fichasEquipoService.editarObservacionHistorial(req.params.id, req.body || {}, req.user), 'Observación corregida');
+    }, 'Error al corregir la observación'),
+
     historialPdf: manejar(async (req, res) => {
         enviarPdf(res, await fichasEquipoService.historialPdf(req.params.id, req.query.anio));
     }, 'Error al generar el historial del equipo'),

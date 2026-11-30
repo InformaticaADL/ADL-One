@@ -30,7 +30,7 @@ import { exportarCasosExcel } from '../components/quejas-apelaciones/exportarExc
 import { exportarFichaPdf } from '../components/quejas-apelaciones/fichaPdf';
 
 // =============================================================================
-// G. Calidad → Calidad → Quejas  /  Apelaciones (NCh-ISO/IEC 17025 cl. 7.9).
+// Gestión de Calidad → Calidad → Quejas  /  Apelaciones (NCh-ISO/IEC 17025 cl. 7.9).
 // Una misma pantalla para cada sección, filtrada por tipo. Los casos viven en la
 // base de ADLWeb: llegan por el formulario público (adldiagnostic.cl) o se
 // registran aquí, y también se administran desde el panel de ADLWeb.

@@ -245,9 +245,9 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         );
     };
 
-    // Subcategorías fijas dentro de un módulo (hoy: G. Calidad → Medio Ambiente / Calidad / Laboratorio).
+    // Subcategorías fijas dentro de un módulo (hoy: Gestión de Calidad → Medio Ambiente / Calidad / Laboratorio).
     // Un enlace sin subgrupo propio, o de un módulo que no está acá, sigue mostrándose en la lista plana de siempre.
-    // Laboratorio (G.C. LAB) no se muestra por ahora: todavía no tiene submódulos. Su pantalla sigue en 'gc-hub-lab'.
+    // Laboratorio (Gestión de Calidad Laboratorio) no se muestra por ahora: todavía no tiene submódulos. Su pantalla sigue en 'gc-hub-lab'.
     // Calidad (quejas y apelaciones) no tiene filas en mae_menu_link: se muestra solo al área de Gestión de
     // Calidad (e Informática), la misma regla con que el backend protege sus datos.
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
@@ -259,7 +259,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         gestion_calidad: { 'Medio Ambiente': 'gc-hub-mam', Calidad: 'gc-hub-cal', Laboratorio: 'gc-hub-lab' },
     };
     // Nombre que se muestra en el menú; el subgrupo guardado en mae_menu_link sigue siendo "Medio Ambiente" / "Laboratorio".
-    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'G.C. MAM', Calidad: 'Calidad', Laboratorio: 'G.C. LAB' };
+    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'Gestión de Calidad Medio Ambiente', Calidad: 'Calidad', Laboratorio: 'Gestión de Calidad Laboratorio' };
 
     const renderLinkItem = (moduleId: string, link: DynamicModuleLink, isOpen: boolean) => {
         const active = activeSubmodule === link.id && activeModule === moduleId;

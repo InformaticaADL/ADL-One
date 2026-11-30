@@ -2,6 +2,7 @@ import React from 'react';
 import { Input } from '@/components/ui/input';
 import { MarcoVerificacionTerreno } from '../components/MarcoVerificacionTerreno';
 import { SelectorMarca } from '../components/SelectorMarca';
+import { EquipoDelMuestreo } from '../components/EquipoDelMuestreo';
 import type { Marca, Formulario } from '../services/verificacionTerreno.service';
 
 // OI-FoGe-26 · Verificación intermedia de los equipos de pH/T°, oxígeno y cloro que se usaron en el muestreo.
@@ -21,8 +22,10 @@ export const GcVerifEquiposPage: React.FC<{ onBack: () => void }> = ({ onBack })
         titulo="Verificación pH, Oxígeno y Cloro"
         subtitulo="Formulario OI-FoGe-26: verificación intermedia de los equipos usados en el muestreo."
         onBack={onBack}
+        soloVista
+        avisoSoloVista="Estas fichas las completa el muestreador. Aquí sólo se revisan las que ya terminó y firmó; Gestión de Calidad no las crea ni las modifica."
     >
-        {({ datos, items, editable, set }) => {
+        {({ datos, items, muestreo, editable, set }) => {
             const fila = (campo: 'ajuste_ph' | 'verificacion_ph', i: number) => (datos[campo]?.[i] || {}) as Record<string, string>;
             const setFila = (campo: 'ajuste_ph' | 'verificacion_ph', i: number, clave: string, valor: string) => {
                 const actual = [0, 1, 2].map((n) => ({ ...(datos[campo]?.[n] || {}) }));
@@ -57,22 +60,13 @@ export const GcVerifEquiposPage: React.FC<{ onBack: () => void }> = ({ onBack })
             return (
                 <>
                     {/* pH / temperatura */}
-                    <div>
-                        <label className="text-xs font-medium">Equipo medidor de pH/T°</label>
-                        <Input value={datos.codigo_equipo_ph || ''} onChange={(e) => set({ codigo_equipo_ph: e.target.value })}
-                            disabled={!editable} className="mt-1 h-8 text-xs" />
-                        <p className="mt-2 text-xs font-medium">Error T° <span className="text-muted-foreground">(viene del muestreo)</span></p>
-                        <div className="mt-1 grid grid-cols-3 gap-2">
-                            {([['error_t0', '0,0'], ['error_t15', '15,0'], ['error_t30', '30,0']] as const).map(([campo, etiqueta]) => (
-                                <div key={campo}>
-                                    <span className="text-[10px] text-muted-foreground">Error {etiqueta}</span>
-                                    <Input value={datos[campo] ?? ''} type="number" step="0.1" disabled={!editable}
-                                        onChange={(e) => set({ [campo]: e.target.value === '' ? null : Number(e.target.value) })}
-                                        className="h-8 text-xs" />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                    <EquipoDelMuestreo
+                        titulo="1.- Equipo medidor de pH/T°"
+                        codigo={datos.codigo_equipo_ph}
+                        errores={[datos.error_t0, datos.error_t15, datos.error_t30]}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra un medidor de pH en uso."
+                    />
                     <SelectorMarca titulo="Parámetros pH/T°" items={items.equipos.ph}
                         valores={(datos.items_ph || {}) as Record<string, Marca>} editable={editable}
                         onChange={(v) => set({ items_ph: v })} />
@@ -80,11 +74,12 @@ export const GcVerifEquiposPage: React.FC<{ onBack: () => void }> = ({ onBack })
                     {tablaBuffer('verificacion_ph', 'Control medición · Verificación')}
 
                     {/* Oxígeno */}
-                    <div>
-                        <label className="text-xs font-medium">Equipo medidor de oxígeno</label>
-                        <Input value={datos.codigo_equipo_oxigeno || ''} onChange={(e) => set({ codigo_equipo_oxigeno: e.target.value })}
-                            disabled={!editable} className="mt-1 h-8 text-xs" />
-                    </div>
+                    <EquipoDelMuestreo
+                        titulo="3.- Equipo medidor de oxígeno"
+                        codigo={datos.codigo_equipo_oxigeno}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra un medidor de oxígeno en uso."
+                    />
                     <SelectorMarca titulo="Parámetros oxígeno" items={items.equipos.oxigeno}
                         valores={(datos.items_oxigeno || {}) as Record<string, Marca>} editable={editable}
                         onChange={(v) => set({ items_oxigeno: v })} />
@@ -112,11 +107,12 @@ export const GcVerifEquiposPage: React.FC<{ onBack: () => void }> = ({ onBack })
                     </div>
 
                     {/* Cloro */}
-                    <div>
-                        <label className="text-xs font-medium">Equipo medidor de cloro</label>
-                        <Input value={datos.codigo_equipo_cloro || ''} onChange={(e) => set({ codigo_equipo_cloro: e.target.value })}
-                            disabled={!editable} className="mt-1 h-8 text-xs" />
-                    </div>
+                    <EquipoDelMuestreo
+                        titulo="4.- Equipo medidor de cloro"
+                        codigo={datos.codigo_equipo_cloro}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra un medidor de cloro en uso."
+                    />
                     <SelectorMarca titulo="Parámetros cloro" items={items.equipos.cloro}
                         valores={(datos.items_cloro || {}) as Record<string, Marca>} editable={editable}
                         onChange={(v) => set({ items_cloro: v })} />

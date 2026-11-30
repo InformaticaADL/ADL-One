@@ -728,13 +728,16 @@ class UnsService {
         // B. Resolución Dinámica URS (Phase 22/40)
         // Si es una solicitud y no hay reglas específicas, notificamos a los Gestores por defecto
         if (context.id_tipo) {
+            // «Destino de derivación» solo dice a quién SE PUEDE derivar el tipo: esas áreas no reciben la solicitud nueva ni
+            // sus avisos hasta que se la derivan (antes Gestión de Calidad recibía, p. ej., cada «Consulta sobre Equipo»).
+            const conDestinos = codigoEvento.includes('DERIVACION');
             const permsRes = await pool.request()
                 .input('idTipo', sql.Numeric(10, 0), context.id_tipo)
                 .query(`
                     SELECT DISTINCT p.id_usuario, ur.id_usuario as id_usuario_rol
                     FROM rel_solicitud_tipo_permiso p
                     LEFT JOIN rel_usuario_rol ur ON p.id_rol = ur.id_rol
-                    WHERE p.id_tipo = @idTipo AND (p.tipo_acceso = 'GESTION' OR p.tipo_acceso = 'DESTINO_DERIVACION')
+                    WHERE p.id_tipo = @idTipo AND (p.tipo_acceso = 'GESTION'${conDestinos ? " OR p.tipo_acceso = 'DESTINO_DERIVACION'" : ''})
                 `);
             
             // Fix 8b: Respect NotificationHub configuration for email

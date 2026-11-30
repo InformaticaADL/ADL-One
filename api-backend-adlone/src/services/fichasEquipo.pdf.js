@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { PNG } from 'pngjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -43,6 +44,8 @@ export const FORMATOS = {
     // llevan el encabezado «FORMULARIO OPERACIONAL» del área de Medio Ambiente, no el general de gestión.
     verif_equipos: { codigo: 'OI-FoGe-26', nombre: 'Lista de Verificación intermedia de equipo pH, Temperatura oxígeno y cloro', version: 'Versión 07', vigencia: '13/08/2021', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
     verif_mau: { codigo: 'OI-FoMa-03', nombre: 'Lista de Verificación Muestreador Automático', version: 'Versión 06', vigencia: '18/07/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente' },
+    // Programa de mantención (programaMantencion.pdf.js): área Medio Ambiente, como el Word.
+    programa_mantencion: { codigo: 'OI-FoGe-23', nombre: 'Programa Mantención y Calibración Externa de Equipos', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: false, area: 'Medio Ambiente' },
     lista_materiales: { codigo: 'OI-FoMa-19', nombre: 'Lista de Verificación Materiales y equipos de muestreo', version: 'Versión 00', vigencia: '18/07/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente' },
 };
 
@@ -222,11 +225,50 @@ const filaCajas = (doc, x, y, columnas, { min = 30, size } = {}) => {
     return y + alto;
 };
 
-/** Dibuja una firma (Buffer) ajustada a la caja; si es inválida, no dibuja nada. */
+/**
+ * Recorta el margen vacío de una firma PNG (transparente o blanco) para que, al encajarla en la caja, el trazo ocupe
+ * el espacio y no quede diminuto: las firmas hechas en pantalla o en el celular traen mucho lienzo vacío alrededor.
+ * Deja un margen pequeño proporcional al trazo. Si no es PNG o no se puede leer, devuelve la imagen tal cual.
+ */
+const recortarFirma = (buffer) => {
+    try {
+        if (!buffer || buffer.length < 8 || buffer.readUInt32BE(0) !== 0x89504e47) return buffer;
+        const png = PNG.sync.read(buffer);
+        const { width: W, height: H, data } = png;
+        // Tinta: pixel visible y no casi blanco. Se cuenta por columna y por fila para ignorar puntitos sueltos en los
+        // bordes (un toque accidental): se descarta hasta el 0,4 % de la tinta de cada lado.
+        const cols = new Uint32Array(W);
+        const filas = new Uint32Array(H);
+        let total = 0;
+        for (let yy = 0; yy < H; yy++) {
+            for (let xx = 0; xx < W; xx++) {
+                const i = (yy * W + xx) * 4;
+                if (data[i + 3] > 24 && (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235)) { cols[xx]++; filas[yy]++; total++; }
+            }
+        }
+        if (!total) return buffer; // sin trazo
+        const corte = total * 0.004;
+        const desde = (arr) => { let c = 0; for (let i = 0; i < arr.length; i++) { c += arr[i]; if (c > corte) return i; } return 0; };
+        const hasta = (arr) => { let c = 0; for (let i = arr.length - 1; i >= 0; i--) { c += arr[i]; if (c > corte) return i; } return arr.length - 1; };
+        let x0 = desde(cols), x1 = hasta(cols), y0 = desde(filas), y1 = hasta(filas);
+        const margen = Math.max(2, Math.round(Math.max(x1 - x0, y1 - y0) * 0.04));
+        x0 = Math.max(0, x0 - margen); y0 = Math.max(0, y0 - margen);
+        x1 = Math.min(W - 1, x1 + margen); y1 = Math.min(H - 1, y1 + margen);
+        const w = x1 - x0 + 1, h = y1 - y0 + 1;
+        if (w >= W * 0.95 && h >= H * 0.95) return buffer; // ya viene ajustada
+        const out = new PNG({ width: w, height: h });
+        PNG.bitblt(png, out, x0, y0, w, h, 0, 0);
+        return PNG.sync.write(out);
+    } catch {
+        return buffer;
+    }
+};
+
+/** Dibuja una firma (Buffer) ajustada a la caja (sin su margen vacío); si es inválida, no dibuja nada. */
 const dibujarFirma = (doc, firma, x, y, w, h) => {
     if (!firma || w <= 0 || h <= 0) return;
     try {
-        doc.image(firma, x, y, { fit: [w, h], align: 'center', valign: 'center' });
+        doc.image(recortarFirma(firma), x, y, { fit: [w, h], align: 'center', valign: 'center' });
     } catch (e) {
         logger.warn('Firma inválida en el formulario: ' + e.message);
     }
@@ -466,9 +508,9 @@ export const pdfEntrega = (d) => {
         { w: c1, pares: [['RESPONSABLE DEL EQUIPO:', ''], [may(d.responsable_equipo, ' '), '']] },
         { w: c2, pares: [['FIRMA:', '']] },
         { w: c3, pares: [['FECHA RECEPCIÓN:', ''], [fechaCorta(d.fecha_recepcion) || ' ', '']] },
-    ], { min: 50, size: 9 });
-    // Firma de quien recibe, dentro de la casilla FIRMA.
-    dibujarFirma(doc, imagenFirma(d.firma_equipo), X + c1 + 4, yResponsable + 16, c2 - 8, y - yResponsable - 19);
+    ], { min: d.firma_equipo ? 66 : 50, size: 9 });
+    // Firma de quien recibe: ocupa la casilla FIRMA bajo su rótulo (con firma, la fila es más alta para que se lea).
+    dibujarFirma(doc, imagenFirma(d.firma_equipo), X + c1 + 6, yResponsable + 14, c2 - 12, y - yResponsable - 17);
 
     // Observaciones.
     y += 12;

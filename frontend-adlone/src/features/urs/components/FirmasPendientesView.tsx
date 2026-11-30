@@ -18,7 +18,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 // que ella envió (Enviadas). Al elegir una se ve la ficha sin opción de guardarla ni imprimirla y se firma dibujando,
 // con la firma registrada o con el celular (QR). Cuando firman todos, la ficha queda guardada en el archivo del equipo.
 
-const TEXTO_ROL = { ENTREGA: 'Responsable de entrega', RESPONSABLE_AREA: 'Responsable de área', RECIBE: 'Recibe el equipo' } as const;
+const TEXTO_ROL = { RECIBE: 'Recibe el equipo', ENTREGA: 'Responsable de entrega', RESPONSABLE_AREA: 'Responsable de área' } as const;
 // Hora guardada por la base (hora local de Chile): se muestra tal cual, sin convertir de zona.
 const fechaHora = (v?: string | null) => formatearFechaHoraCorta(v);
 const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;

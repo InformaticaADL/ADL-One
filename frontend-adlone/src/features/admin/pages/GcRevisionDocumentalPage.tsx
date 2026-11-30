@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { IconCalendarCheck, IconPlus, IconTrash, IconDeviceFloppy, IconInfoCircle, IconEdit, IconFileText } from '@tabler/icons-react';
+import { IconCalendarCheck, IconPlus, IconTrash, IconDeviceFloppy, IconInfoCircle, IconEdit, IconFileText, IconCalendarStats } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
+import { ProgramaMantencionDialog } from '../components/ProgramaMantencionDialog';
 import { revisionDocumentalService as api, type RevisionDocumental, type RevisionesDocumentales, type DocumentoControlado } from '../services/revisionDocumental.service';
 
 interface Props {
@@ -28,6 +29,8 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
     const { hasPermission } = useAuth();
     const { showToast } = useToast();
     const [filas, setFilas] = useState<RevisionDocumental[]>([]);
+    // Programa de mantención (OI-FoGe-23) abierto para ese año.
+    const [programa, setPrograma] = useState<number | null>(null);
     const [editable, setEditable] = useState(false);
     const [cargando, setCargando] = useState(true);
     const [anio, setAnio] = useState(String(new Date().getFullYear() + 1));
@@ -66,6 +69,8 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
             aplicar(await api.guardar(Number(anio), { fecha_inicio: fecha, motivo: motivo.trim() || undefined }));
             setFecha(''); setMotivo('');
             showToast({ type: 'success', message: `Revisión ${anio} guardada` });
+            // La revisión anual actualiza el programa de mantención (OI-FoGe-23) de ese año: se abre para generarlo.
+            setPrograma(Number(anio));
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar la fecha de revisión' });
         } finally {
@@ -94,7 +99,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                 title="Revisión documental"
                 subtitle="Versión, fecha de vigencia y fecha de revisión del encabezado de cada documento."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'G.C. MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Revisión documental' }]}
+                breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Revisión documental' }]}
             />
 
             {/* Documentos: el encabezado que sale hoy en cada PDF */}
@@ -114,9 +119,14 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                                 <p className="font-semibold">{d.codigo}</p>
                                 <p className="text-xs text-muted-foreground">{d.nombre}</p>
                             </div>
-                            {puede && docsEditables && (
-                                <Button size="sm" variant="outline" className="shrink-0" onClick={() => setEditando(d)}><IconEdit size={14} /> Editar</Button>
-                            )}
+                            <div className="flex shrink-0 gap-1">
+                                {d.codigo === 'OI-FoGe-23' && (
+                                    <Button size="sm" variant="outline" onClick={() => setPrograma(new Date().getFullYear())}><IconCalendarStats size={14} /> Programa</Button>
+                                )}
+                                {puede && docsEditables && (
+                                    <Button size="sm" variant="outline" onClick={() => setEditando(d)}><IconEdit size={14} /> Editar</Button>
+                                )}
+                            </div>
                         </div>
                         <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                             <div><dt className="text-muted-foreground">Versión</dt><dd className="font-medium">{d.encabezado.version}</dd></div>
@@ -156,9 +166,14 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                                     {d.fecha_revision && dmy(d.fecha_revision) === d.encabezado.revision && <Badge variant="outline" className="ml-2">propia</Badge>}
                                 </TableCell>
                                 <TableCell>
-                                    {puede && docsEditables && (
-                                        <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar encabezado" onClick={() => setEditando(d)}><IconEdit size={15} /></Button>
-                                    )}
+                                    <div className="flex justify-end gap-1">
+                                        {d.codigo === 'OI-FoGe-23' && (
+                                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Generar el programa (OI-FoGe-23)" onClick={() => setPrograma(new Date().getFullYear())}><IconCalendarStats size={15} /></Button>
+                                        )}
+                                        {puede && docsEditables && (
+                                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar encabezado" onClick={() => setEditando(d)}><IconEdit size={15} /></Button>
+                                        )}
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -259,6 +274,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
             )}
 
             {editando && <EditarDocumentoDialog doc={editando} onClose={() => setEditando(null)} onGuardado={aplicar} />}
+            {programa !== null && <ProgramaMantencionDialog open anioInicial={programa} onClose={() => setPrograma(null)} />}
 
             <Dialog open={aEliminar !== null} onOpenChange={(o) => { if (!o && !eliminando) setAEliminar(null); }}>
                 <DialogContent className="shadcn-scope sm:max-w-md">

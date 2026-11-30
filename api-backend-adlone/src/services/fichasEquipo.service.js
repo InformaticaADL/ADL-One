@@ -1,6 +1,6 @@
 ﻿import sql from 'mssql';
 import { getConnection } from '../config/database.js';
-import { lineasObservacionConFecha as lineasConFecha, fechaNumATexto } from '../utils/observacionEquipo.js';
+import { lineasObservacionConFecha as lineasConFecha, fechaNumATexto, fechaLineaObservacion } from '../utils/observacionEquipo.js';
 import revisionDocumentalService, { anioDeHistorial } from './revisionDocumental.service.js';
 import { pdfFichaTecnica, pdfHistorial, pdfEntrega, pdfRecepcion, ITEMS_RECEPCION } from './fichasEquipo.pdf.js';
 import firmaDigitalService from './firmaDigital.service.js';
@@ -133,6 +133,50 @@ const agregarObservacionHistorial = async (id, body = {}, usuario = null) => {
     const actual = String(eq.observacion || '').trim();
     const observacion = actual && actual !== 'No Aplica' ? `${actual}\n${linea}` : linea;
     await equipoService.updateEquipo(eq.id_equipo, { observacion }, usuario?.id || null);
+    return historialAnios(eq.id_equipo);
+};
+
+/**
+ * Corrige una observación ya escrita desde el Historial por año: reemplaza esa
+ * línea (tal como está escrita, con su fecha) por la nueva, en el equipo que la
+ * tiene (o en su asociado, porque comparten historial). No agrega líneas: solo
+ * cambia esa. Se guarda con la actualización normal del equipo, que deja la
+ * versión anterior en su historial.
+ */
+const editarObservacionHistorial = async (id, body = {}, usuario = null) => {
+    const pool = await getConnection();
+    const eq = await cargarEquipo(pool, id);
+    const original = String(body.original || '').trim();
+    if (!original) throw error('Falta la observación que se quiere corregir');
+    const nueva = String(body.texto || '').replace(/\s+/g, ' ').trim();
+    if (nueva.length < 2) throw error('Escriba la observación');
+    if (nueva.length > 500) throw error('La observación no puede tener más de 500 caracteres');
+    if (!fechaLineaObservacion(nueva)) {
+        throw error('La observación debe conservar su fecha (ej.: 27.01.25 …); sin fecha no entra en ningún año del historial');
+    }
+    if (nueva === original) return historialAnios(eq.id_equipo);
+
+    // El equipo y sus asociados: la línea puede estar en cualquiera (o en ambos, repetida).
+    const codigo = String(eq.codigo ?? '').trim();
+    const r = await pool.request()
+        .input('id', sql.Int, eq.id_equipo)
+        .input('cod', sql.VarChar(200), codigo)
+        .input('aso', sql.VarChar(200), sinAsociado(eq.equipo_asociado) ? '' : String(eq.equipo_asociado).trim())
+        .query(`SELECT id_equipo, observacion FROM mae_equipo
+                WHERE id_equipo <> @id
+                  AND ((@cod <> '' AND LTRIM(RTRIM(equipo_asociado)) = @cod) OR (@aso <> '' AND LTRIM(RTRIM(codigo)) = @aso))`);
+    const clave = sinTildes(original);
+    let cambiados = 0;
+    for (const e of [{ id_equipo: eq.id_equipo, observacion: eq.observacion }, ...r.recordset]) {
+        const lineas = String(e.observacion || '').split(/\r?\n/);
+        // Solo la primera coincidencia: si la misma línea estuviera dos veces, se corrige una.
+        const i = lineas.findIndex((l) => sinTildes(l.trim()) === clave);
+        if (i < 0) continue;
+        lineas[i] = nueva;
+        await equipoService.updateEquipo(e.id_equipo, { observacion: lineas.join('\n') }, usuario?.id || null);
+        cambiados++;
+    }
+    if (!cambiados) throw error('No se encontró esa observación en el equipo: puede que alguien la haya cambiado. Recargue el historial.', 409);
     return historialAnios(eq.id_equipo);
 };
 
@@ -684,4 +728,4 @@ const registrarRecepcion = async (idEquipo, datos = {}, usuario = null) => {
     }
 };
 
-export default { responsablesEntrega, historialAnios, historialPdf, agregarObservacionHistorial, fichaTecnicaDatos, fichaTecnicaPdf, entregaPdf, recepcionDatos, recepcionPdf, equipoBasico, firmasDocumento, registrarRecepcion };
+export default { responsablesEntrega, historialAnios, historialPdf, agregarObservacionHistorial, editarObservacionHistorial, fichaTecnicaDatos, fichaTecnicaPdf, entregaPdf, recepcionDatos, recepcionPdf, equipoBasico, firmasDocumento, registrarRecepcion };

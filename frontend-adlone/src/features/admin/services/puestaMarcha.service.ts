@@ -7,7 +7,7 @@ const BASE = '/api/puestas-marcha';
 
 export type TipoPuestaMarcha = 'EQUIPO_NUEVO' | 'RETORNO_SERVICIO' | 'CAMBIO_SEDE' | 'REACTIVACION' | 'ASIGNACION';
 export type AreaPuestaMarcha = 'TECNICA' | 'CALIDAD';
-export type EstadoPuestaMarcha = 'PENDIENTE_FIRMA' | 'APROBADA' | 'ANULADA';
+export type EstadoPuestaMarcha = 'PENDIENTE_FIRMA' | 'APROBADA' | 'RECHAZADA' | 'ANULADA';
 
 export const TIPOS_PUESTA_MARCHA: { value: TipoPuestaMarcha; label: string }[] = [
     { value: 'EQUIPO_NUEVO', label: 'Recepción como equipo nuevo' },
@@ -54,7 +54,28 @@ export interface PuestaMarcha {
 }
 
 export interface AdjuntoPuestaMarcha { id_adjunto: number; documento: string; archivo_nombre: string; nombre_usuario: string | null; fecha: string; observacion?: string | null }
+/** Un paso del registro de la puesta en marcha (creada, firma, rechazo, corrección, reenvío, anulación, aprobación). */
+export interface EventoPuestaMarcha {
+    id_evento: number;
+    accion: 'CREADA' | 'FIRMA' | 'RECHAZO' | 'CORRECCION' | 'REENVIO' | 'ANULACION' | 'APROBACION';
+    area: AreaPuestaMarcha | null;
+    id_usuario: number | null;
+    nombre_usuario: string | null;
+    observacion: string | null;
+    fecha: string;
+}
+
 export interface PuestaMarchaDetalle extends PuestaMarcha {
+    id_usuario_crea?: number | null;
+    /** Área que debe aprobarla (la otra de la que la creó). */
+    area_aprueba?: AreaPuestaMarcha;
+    /** Registro de pasos (vacío si falta la migración add_puesta_marcha_evento.sql). */
+    eventos?: EventoPuestaMarcha[];
+    /** Rechazada: el último rechazo (quién y la observación). */
+    ultimo_rechazo?: EventoPuestaMarcha | null;
+    puede_rechazar?: boolean;
+    puede_reenviar?: boolean;
+    puede_anular?: boolean;
     adjuntos: AdjuntoPuestaMarcha[];
     aviso_futuro: string;
     /** Por qué áreas puede firmar quien mira. */
@@ -105,7 +126,8 @@ export interface NuevaPuestaMarcha {
     id_equipo: number;
     fecha: string;
     tipo: TipoPuestaMarcha;
-    area_realiza: AreaPuestaMarcha;
+    /** Solo cuenta si quien crea tiene los dos permisos (Informática); si no, sale de su permiso. */
+    area_realiza?: AreaPuestaMarcha;
     estado_recepcion: 'CUMPLE' | 'NO_CUMPLE';
     /** Lo elige quien registra; si no viene, sale del estado de recepción. */
     funcionamiento?: 'OPERATIVO' | 'NO_OPERATIVO';
@@ -141,6 +163,10 @@ export const puestaMarchaService = {
         (await apiClient.post(`${BASE}/${id}/enviar-a-firmar`, cuerpo)).data.data as PuestaMarchaDetalle,
     /** Puestas en marcha que me enviaron a firmar y siguen pendientes. */
     firmasPendientes: async () => (await apiClient.get(`${BASE}/firmas-pendientes`)).data.data as FirmaPendientePuesta[],
+    rechazar: async (id: number, observacion: string) => (await apiClient.post(`${BASE}/${id}/rechazar`, { observacion })).data.data as PuestaMarchaDetalle,
+    /** Quien la creó corrige la rechazada (los campos que cambian) y la reenvía. */
+    reenviar: async (id: number, cuerpo: Omit<EdicionPuestaMarcha, 'motivo'> & { comentario?: string }) =>
+        (await apiClient.post(`${BASE}/${id}/reenviar`, cuerpo)).data.data as PuestaMarchaDetalle,
     anular: async (id: number, motivo: string) => (await apiClient.post(`${BASE}/${id}/anular`, { motivo })).data.data as PuestaMarchaDetalle,
     adjuntar: async (id: number, documento: string, archivo: File, observacion?: string) => {
         const f = new FormData();

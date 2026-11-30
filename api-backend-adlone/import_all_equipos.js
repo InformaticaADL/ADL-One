@@ -16,6 +16,7 @@ import './src/config/env.js';
 import { getConnection } from './src/config/database.js';
 import sql from 'mssql';
 import ExcelJS from 'exceljs';
+import { visibilidadParaGuardar } from './src/utils/visibilidadMuestreador.js';
 
 const APLICAR = process.argv.includes('--aplicar');
 const RUTA_EXCEL = process.argv.slice(2).find((a) => !a.startsWith('--'));
@@ -200,9 +201,21 @@ async function run() {
                 request.input('equipo_asociado', sql.VarChar(200), parseString(getCellValue(row.getCell(18))));
                 request.input('observacion', sql.VarChar(1000), parseString(getCellValue(row.getCell(19))));
 
-                // Visible para muestreadores: solo cambia si la celda dice Sí o No (en cualquier escritura); vacía u otra cosa = se conserva
+                // Visible para muestreadores: si la celda dice Sí o No (en cualquier escritura), manda el Excel. Vacía u otra
+                // cosa: se conserva la del equipo; y si el equipo aún no la tiene, sale de su tipo en el catálogo
+                // (ver src/utils/visibilidadMuestreador.js).
                 const rawVisible = String(getCellValue(row.getCell(20)) ?? '').trim().toUpperCase();
-                request.input('visible_muestreador', sql.VarChar(10), ['S', 'SI', 'SÍ'].includes(rawVisible) ? 'S' : ['N', 'NO'].includes(rawVisible) ? 'N' : null);
+                const delExcel = ['S', 'SI', 'SÍ'].includes(rawVisible) ? 'S' : ['N', 'NO'].includes(rawVisible) ? 'N' : null;
+                const visible = delExcel
+                    ?? ((match?.visible_muestreador === 'S' || match?.visible_muestreador === 'N')
+                        ? match.visible_muestreador
+                        : await visibilidadParaGuardar(transaction, {
+                            codigo: parseString(getCellValue(row.getCell(7))),
+                            sigla: parseString(getCellValue(row.getCell(4))),
+                            tipo: match ? match.tipo_equipo : eq_type,
+                            nombre: match ? match.nombre : eq_name,
+                        }));
+                request.input('visible_muestreador', sql.VarChar(10), visible);
 
                 request.input('que_mide', sql.VarChar(250), parseString(match ? match.que_mide : getCellValue(row.getCell(21))));
                 request.input('unidad_medida_textual', sql.VarChar(250), parseString(match ? match.unidad_medida_textual : getCellValue(row.getCell(22))));

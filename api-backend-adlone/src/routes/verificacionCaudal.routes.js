@@ -9,7 +9,8 @@ import logger from '../utils/logger.js';
 // gestiona equipos o tiene Gestión de Calidad; el V°B° pide además el rol de Calidad o de Medio Ambiente (lo valida el servicio).
 const router = express.Router();
 router.use(authenticate);
-const permiso = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO']);
+// Área Técnica (permiso de firma técnica) la registra y la envía al V°B° de Gestión de Calidad.
+const permiso = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD']);
 
 const manejar = (fn, mensaje) => async (req, res) => {
     try {
@@ -43,6 +44,7 @@ router.get('/:id/pdf', permiso, manejar(async (req, res) => {
     const { buffer, nombre } = await verificacionCaudalService.pdf(req.params.id);
     return enviarPdf(res, buffer, nombre);
 }, 'No se pudo generar el PDF'));
+router.post('/:id/enviar-vobo', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.enviarAVobo(req.params.id, req.user), 'Enviada al V°B° de Gestión de Calidad'), 'No se pudo enviar al V°B°'));
 router.post('/:id/firmar', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.firmar(req.params.id, req.body, req.user), 'V°B° registrado'), 'No se pudo registrar el V°B°'));
 router.post('/:id/anular', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.anular(req.params.id, req.body?.motivo, req.user), 'Verificación anulada'), 'No se pudo anular la verificación'));
 

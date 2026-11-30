@@ -15,6 +15,7 @@ import { useNavStore } from '../../../store/navStore';
 import { useToast } from '../../../contexts/ToastContext';
 import { VistaPreviaPdf } from '../components/VistaPreviaPdf';
 import { CampoFirma } from '../components/CampoFirma';
+import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import {
     calidadService, mensajeError, type AgendaItem, type Asistente, type Auditoria, type AuditoriaRow, type Hallazgo, type Hoja,
 } from '../services/calidad.service';
@@ -22,7 +23,7 @@ import {
 type AgendaFila = AgendaItem & { id?: string };
 type HojaFila = Hoja & { id?: string };
 
-// G. Calidad → Calidad → Auditorías Internas: Plan (OI-FoGe-08), Reunión Inicial y Final (OI-FoGe-10) y Hallazgos
+// Gestión de Calidad → Calidad → Auditorías Internas: Plan (OI-FoGe-08), Reunión Inicial y Final (OI-FoGe-10) y Hallazgos
 // (OI-FoGe-09), una auditoría a la vez. Se abre desde el Programa Anual (al crear una auditoría de un mes marcado)
 // o se crea suelta aquí. Cada pestaña tiene su propia vista previa en vivo del PDF.
 
@@ -72,6 +73,7 @@ export const GcAuditoriasPage: React.FC<{ onBack: () => void }> = ({ onBack }) =
                 title="Auditorías Internas"
                 subtitle="Plan (OI-FoGe-08), Reunión Inicial y Final (OI-FoGe-10) y Hallazgos (OI-FoGe-09)."
                 onBack={onBack}
+                rightSection={<BotonFormatoFicha codigos={['OI-FoGe-08', 'OI-FoGe-10', 'OI-FoGe-09', 'OI-FoGe-11']} />}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Auditorías Internas' }]}
             />
             <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_1fr]">
