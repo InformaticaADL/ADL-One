@@ -1,6 +1,6 @@
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
-import { areasPorRoles } from '../utils/areasRoles.js';
+import { veSistemaCalidad } from '../utils/areasRoles.js';
 import { errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
@@ -20,7 +20,8 @@ export const requireCalidad = async (req, res, next) => {
         const r = await pool.request()
             .input('u', sql.Numeric(10, 0), Number(req.user.id))
             .query('SELECT r.nombre_rol FROM rel_usuario_rol ur JOIN mae_rol r ON r.id_rol = ur.id_rol WHERE ur.id_usuario = @u');
-        if (!areasPorRoles(r.recordset.map((x) => x.nombre_rol)).CALIDAD) {
+        // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») no entra: ver utils/areasRoles.js.
+        if (!veSistemaCalidad(r.recordset.map((x) => x.nombre_rol))) {
             return errorResponse(res, 'Quejas y apelaciones es exclusivo del área de Gestión de Calidad.', 403);
         }
         return next();

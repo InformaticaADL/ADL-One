@@ -9,3 +9,13 @@ export const esAreaCalidad = (roles: string[] | undefined | null): boolean => {
     const r = (Array.isArray(roles) ? roles : []).map(sinTildes);
     return r.some((x) => x.includes('informatica') || x.includes('gestion de calidad'));
 };
+
+/**
+ * ¿Ve la subsección Calidad de la unidad Gestión de Calidad (quejas y apelaciones, auditorías, acciones, documentos)?
+ * Informática y Gestión de Calidad, salvo Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM»), que ve
+ * Gestión de Calidad Medio Ambiente y Muestreadores. Misma regla que veSistemaCalidad en el backend.
+ */
+export const esAreaSistemaCalidad = (roles: string[] | undefined | null): boolean => {
+    const r = (Array.isArray(roles) ? roles : []).map(sinTildes);
+    return r.some((x) => x.includes('informatica') || (x.includes('gestion de calidad') && !x.split(/[^a-z]+/).includes('mam') && !x.includes('medio ambiente')));
+};

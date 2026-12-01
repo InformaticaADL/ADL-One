@@ -15,3 +15,15 @@ export const areasPorRoles = (nombresRoles = []) => {
         TECNICA: informatica || r.some((x) => x.includes('tecnica mam') || x.includes('coordinacion mam') || x.includes('gerencia tecnica')),
     };
 };
+
+/**
+ * ¿Ve el sistema de gestión de calidad (unidad Gestión de Calidad → Calidad: quejas y apelaciones, auditorías,
+ * acciones correctivas, documentos)? Informática, y quien tiene un rol de Gestión de Calidad que no sea de Medio
+ * Ambiente. El rol «Área Gestión de Calidad MAM» cuenta como Calidad para firmar y aprobar lo de Medio Ambiente
+ * (areasPorRoles), pero no entra a la subsección Calidad.
+ */
+export const veSistemaCalidad = (nombresRoles = []) => {
+    const r = (Array.isArray(nombresRoles) ? nombresRoles : []).map(sinTildes);
+    return r.some((x) => x.includes('informatica')
+        || (x.includes('gestion de calidad') && !x.split(/[^a-z]+/).includes('mam') && !x.includes('medio ambiente')));
+};

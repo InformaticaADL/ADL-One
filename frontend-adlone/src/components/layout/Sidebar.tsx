@@ -12,7 +12,7 @@ import axios from 'axios';
 import { getIconComponent } from '../../config/iconRegistry';
 import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
-import { esAreaCalidad } from '../../features/admin/utils/areasRoles';
+import { esAreaSistemaCalidad } from '../../features/admin/utils/areasRoles';
 import { CommandMenu } from './CommandMenu';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -251,7 +251,8 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     // Calidad (quejas y apelaciones) no tiene filas en mae_menu_link: se muestra solo al área de Gestión de
     // Calidad (e Informática), la misma regla con que el backend protege sus datos.
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
-        gestion_calidad: ['Medio Ambiente', ...(esAreaCalidad(user?.roles) ? ['Calidad'] : [])],
+        // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») ve solo Medio Ambiente y Muestreadores.
+        gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : [])],
     };
     // Cada subcategoría no lista sus enlaces en el árbol del sidebar: lleva a su propia pantalla con
     // tarjetas (una por submódulo), igual que los demás hubs de Admin. Información.

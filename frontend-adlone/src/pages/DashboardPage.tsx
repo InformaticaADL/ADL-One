@@ -33,6 +33,7 @@ import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
 import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
 import { GcVerificacionCaudalPage } from '../features/admin/pages/GcVerificacionCaudalPage';
 import { GcRevisionDocumentalPage } from '../features/admin/pages/GcRevisionDocumentalPage';
+import { GcDocumentosProtegidosPage } from '../features/admin/pages/GcDocumentosProtegidosPage';
 import { GcVerifEquiposPage } from '../features/admin/pages/GcVerifEquiposPage';
 import { GcVerifMauPage } from '../features/admin/pages/GcVerifMauPage';
 import { GcListaMaterialesPage } from '../features/admin/pages/GcListaMaterialesPage';
@@ -196,6 +197,8 @@ const DashboardPage = () => {
         if (activeSubmodule === 'gc-hub-cal') return <AdminGcHub seccion="cal" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
         // Calidad → Quejas y apelaciones (datos en la base de ADLWeb). El acceso lo valida el backend por rol
         // (Gestión de Calidad e Informática); la página muestra el aviso si el servidor lo rechaza.
+        // Calidad → Documentos protegidos: solo se ven. El acceso (área de Gestión de Calidad e Informática) lo valida el backend.
+        if (activeSubmodule === 'gc-documentos-protegidos') return <GcDocumentosProtegidosPage onBack={() => setActiveSubmodule('gc-hub-cal')} />;
         if (activeSubmodule === 'gc-dashboard') return <GcDashboardPage onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('gc-hub-cal')} />;
         if (activeSubmodule === 'gc-quejas' || activeSubmodule === 'gc-quejas-apelaciones') return <GcQuejasApelacionesPage key="queja" tipo="queja" onBack={() => setActiveSubmodule('gc-hub-cal')} />;
         if (activeSubmodule === 'gc-apelaciones') return <GcQuejasApelacionesPage key="apelacion" tipo="apelacion" onBack={() => setActiveSubmodule('gc-hub-cal')} />;

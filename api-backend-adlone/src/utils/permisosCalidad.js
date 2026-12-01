@@ -1,6 +1,6 @@
 import sql from 'mssql';
 import { permisoRegistrado } from '../middlewares/permisoConRespaldo.js';
-import { areasPorRoles } from './areasRoles.js';
+import { areasPorRoles, veSistemaCalidad } from './areasRoles.js';
 
 // Acciones de Gestión de Calidad que se asignan por permiso (Configurar rol / permisos), no por el nombre del rol.
 // Los crea la migración add_permisos_gestion_calidad.sql y se los da a los roles que hoy hacen cada acción.
@@ -24,8 +24,9 @@ const RESPALDO = {
     [PERMISOS_GC.VOBO_CAUDAL]: (a) => a.CALIDAD,
     [PERMISOS_GC.CREAR_TIPO]: (a) => a.CALIDAD,
     [PERMISOS_GC.SEGUIMIENTO_FIRMAS]: (a) => a.CALIDAD,
-    [PERMISOS_GC.AUDITORIAS]: (a) => a.CALIDAD,
-    [PERMISOS_GC.AUDITORIAS_EDITAR]: (a) => a.CALIDAD,
+    // Auditorías y acciones son del sistema de calidad: no las ve Calidad de Medio Ambiente.
+    [PERMISOS_GC.AUDITORIAS]: (a) => a.SISTEMA,
+    [PERMISOS_GC.AUDITORIAS_EDITAR]: (a) => a.SISTEMA,
 };
 
 /**
@@ -58,7 +59,7 @@ export const permisosGc = async (poolOTx, idUsuario, codigos) => {
     for (const c of codigos) {
         if (propios.has(c)) { out[c] = true; continue; }
         if (await permisoRegistrado(c)) continue;
-        areas ??= areasPorRoles(await rolesDe(poolOTx, idUsuario));
+        if (!areas) { const roles = await rolesDe(poolOTx, idUsuario); areas = { ...areasPorRoles(roles), SISTEMA: veSistemaCalidad(roles) }; }
         out[c] = !!RESPALDO[c]?.(areas);
     }
     return out;
@@ -70,6 +71,12 @@ export const puedeGc = async (poolOTx, idUsuario, codigo) => (await permisosGc(p
 export const esCalidadOInformatica = async (poolOTx, idUsuario) => {
     if (!idUsuario) return false;
     return areasPorRoles(await rolesDe(poolOTx, idUsuario)).CALIDAD;
+};
+
+/** ¿Ve la subsección Calidad (quejas, auditorías, documentos)? No la ve Calidad de Medio Ambiente (utils/areasRoles.js). */
+export const esSistemaCalidad = async (poolOTx, idUsuario) => {
+    if (!idUsuario) return false;
+    return veSistemaCalidad(await rolesDe(poolOTx, idUsuario));
 };
 
 /** ¿Es de Informática? Caso excepcional (soporte y pruebas): puede firmar las dos partes de una puesta en marcha. */

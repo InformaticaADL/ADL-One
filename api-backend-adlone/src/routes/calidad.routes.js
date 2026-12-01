@@ -6,6 +6,9 @@ import calidadArchivoService from '../services/calidadArchivo.service.js';
 import calidadProgramaService from '../services/calidadPrograma.service.js';
 import calidadAuditoriaService from '../services/calidadAuditoria.service.js';
 import calidadAccionCorrectivaService from '../services/calidadAccionCorrectiva.service.js';
+import documentosProtegidosService from '../services/documentosProtegidos.service.js';
+import { getConnection } from '../config/database.js';
+import { esSistemaCalidad } from '../utils/permisosCalidad.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
@@ -144,5 +147,32 @@ router.post('/acciones/:id/vista-previa', editar, manejar(async (req, res) => {
     res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'inline'); res.setHeader('Cache-Control', 'no-store');
     return res.send(buffer);
 }, 'No se pudo generar la vista previa de la acción correctiva'));
+
+// ── Documentos protegidos: solo se ven (sin descargar, guardar ni imprimir) ──
+// Los ve el área de Gestión de Calidad (e Informática), como la subsección Calidad. El PDF no sale del servidor: el visor
+// recibe una imagen por página y la pinta con una marca de agua (services/documentosProtegidos.service.js).
+const soloCalidad = async (req, res, next) => {
+    try {
+        if (await esSistemaCalidad(await getConnection(), req.user?.id)) return next();
+        return errorResponse(res, 'Estos documentos son del área de Gestión de Calidad.', 403);
+    } catch (e) {
+        logger.error('Documentos protegidos: no se pudo validar el área:', e);
+        return errorResponse(res, 'No se pudo validar el acceso', 500);
+    }
+};
+router.get('/documentos-protegidos', soloCalidad, manejar(async (req, res) =>
+    successResponse(res, documentosProtegidosService.listar()), 'No se pudieron leer los documentos'));
+router.get('/documentos-protegidos/:id', soloCalidad, manejar(async (req, res) =>
+    successResponse(res, documentosProtegidosService.abrir(req.params.id, req.user)), 'No se pudo abrir el documento'));
+router.get('/documentos-protegidos/:id/paginas/:n', soloCalidad, manejar(async (req, res) => {
+    const archivo = documentosProtegidosService.pagina(req.params.id, req.params.n);
+    // Sin nombre de archivo ni caché: la imagen no queda guardada en el navegador ni se ofrece como descarga.
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    return res.sendFile(archivo);
+}, 'No se pudo leer la página'));
 
 export default router;

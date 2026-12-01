@@ -1,10 +1,10 @@
 import React from 'react';
-import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange } from '@tabler/icons-react';
+import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange, IconShieldLock } from '@tabler/icons-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { HubGrid, type HubOption } from '../components/HubGrid';
-import { esAreaCalidad } from '../utils/areasRoles';
+import { esAreaSistemaCalidad } from '../utils/areasRoles';
 
 interface Props {
     onNavigate: (view: string) => void;
@@ -70,6 +70,13 @@ const OPCIONES_CALIDAD: HubOption[] = [
         label: 'Revisión documental',
         icon: <IconCalendarCheck size={20} stroke={1.75} />,
         description: 'Versión, vigencia y fecha de revisión anual de los formularios (equipos, calidad y terreno), con su formato.',
+        grupo: 'Documentación',
+    },
+    {
+        id: 'gc-documentos-protegidos',
+        label: 'Documentos',
+        icon: <IconShieldLock size={20} stroke={1.75} />,
+        description: 'Documentos de consulta del área. Solo se pueden ver: no se descargan, guardan ni imprimen.',
         grupo: 'Documentación',
     },
 ];
@@ -200,7 +207,7 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
                     breadcrumbItems={[{ label: 'Calidad' }]}
                 />
                 <HubGrid
-                    options={esAreaCalidad(user?.roles) ? OPCIONES_CALIDAD : []}
+                    options={esAreaSistemaCalidad(user?.roles) ? OPCIONES_CALIDAD : []}
                     onNavigate={onNavigate}
                     emptyText="Esta sección es exclusiva del área de Gestión de Calidad."
                 />
