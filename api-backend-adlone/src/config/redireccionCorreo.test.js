@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { redirigirCorreo, soloDominiosPermitidos, destinoRedireccion, REDIRECCION_POR_DEFECTO } from './redireccionCorreo.js';
+import { redirigirCorreo, soloDominiosPermitidos, destinoRedireccion, motivoSinTareas, REDIRECCION_POR_DEFECTO } from './redireccionCorreo.js';
 
 const original = { to: 'cliente@empresa.cl, otro@empresa.cl', cc: 'jefe@adl.cl', bcc: 'oculto@adl.cl', subject: 'Ficha 123', html: '<p>Hola</p>' };
 
@@ -19,6 +19,13 @@ test('solo EMAIL_PRODUCCION=1 apaga la redirección', () => {
     assert.equal(destinoRedireccion({ EMAIL_PRODUCCION: '1' }), '');
     assert.equal(destinoRedireccion({ EMAIL_PRODUCCION: '1', EMAIL_REDIRECT_TO: 'x@adl.cl' }), '');
     assert.equal(destinoRedireccion({ EMAIL_PRODUCCION: '0' }), REDIRECCION_POR_DEFECTO);
+});
+
+test('las tareas automáticas solo corren en producción, para que un equipo local no tome los avisos del servidor', () => {
+    assert.equal(motivoSinTareas({ EMAIL_PRODUCCION: '1' }), null);
+    assert.match(motivoSinTareas({}), /EMAIL_PRODUCCION/);
+    assert.match(motivoSinTareas({ EMAIL_PRODUCCION: '0' }), /EMAIL_PRODUCCION/);
+    assert.match(motivoSinTareas({ EMAIL_PRODUCCION: '1', DISABLE_SCHEDULER: '1' }), /DISABLE_SCHEDULER/);
 });
 
 test('con redirección, solo llega a la dirección de pruebas y no queda ni Cc ni Cco reales', () => {

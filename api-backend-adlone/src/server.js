@@ -203,12 +203,14 @@ io.on('connection', (socket) => {
 });
 
 import { initScheduler } from './utils/scheduler.js';
+import { motivoSinTareas } from './config/redireccionCorreo.js';
 
-// Initialize Scheduler. Con DISABLE_SCHEDULER=1 (instancia local de pruebas contra la base real) no se arrancan las tareas
-// automáticas: duplicarían los avisos, vencimientos y sondeos que ya hace la instancia de producción.
-if (process.env.DISABLE_SCHEDULER === '1') {
-    logger.warn('Scheduler DESACTIVADO (DISABLE_SCHEDULER=1): esta instancia no ejecuta tareas automáticas.');
+// Las tareas automáticas (avisos pendientes, vencimientos, sondeos) las ejecuta solo la instancia de producción (ver motivoSinTareas).
+const sinTareas = motivoSinTareas();
+if (sinTareas) {
+    logger.warn(`Scheduler DESACTIVADO (${sinTareas}): esta instancia no ejecuta tareas automáticas.`);
 } else {
+    logger.info('Scheduler ACTIVADO: esta instancia ejecuta las tareas automáticas.');
     initScheduler();
 }
 

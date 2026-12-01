@@ -50,6 +50,16 @@ export const REDIRECCION_POR_DEFECTO = 'vremolcoy@adldiagnostic.cl';
 /** Dirección(es) a las que va todo el correo ahora mismo; '' si se declaró producción (EMAIL_PRODUCCION=1). */
 export const destinoRedireccion = (env = process.env) => (env.EMAIL_PRODUCCION === '1' ? '' : (String(env.EMAIL_REDIRECT_TO || '').trim() || REDIRECCION_POR_DEFECTO));
 
+/**
+ * Por qué esta instancia NO debe ejecutar las tareas automáticas, o null si le corresponden. Todas las instancias comparten la base: la que
+ * toma primero un aviso pendiente lo envía con su propia configuración, así que una copia local lo mandaría en modo pruebas y el servidor ya no.
+ */
+export const motivoSinTareas = (env = process.env) => {
+    if (env.DISABLE_SCHEDULER === '1') return 'DISABLE_SCHEDULER=1';
+    if (env.EMAIL_PRODUCCION !== '1') return 'sin EMAIL_PRODUCCION=1 no es la instancia de producción';
+    return null;
+};
+
 /** Devuelve las opciones de envío ya redirigidas, o las mismas si ya se declaró producción. */
 export const redirigirCorreo = (opciones, redirigirA = destinoRedireccion()) => {
     const destino = comoLista(redirigirA);
