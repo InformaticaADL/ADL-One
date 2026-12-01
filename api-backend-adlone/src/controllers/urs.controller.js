@@ -41,6 +41,39 @@ async function canActOnRequest(idSolicitud, reqUser) {
     } catch { return false; }
 }
 
+// ¿Puede ver (abrir) la solicitud? Las mismas reglas de la bandeja más quien ya participó en ella. Un área que solo es
+// «destino posible de derivación» (ej. Gestión de Calidad en «Consulta sobre Equipo») no la ve hasta que se la derivan;
+// si después se deriva a otra área, quien ya participó la sigue viendo (en solo lectura).
+async function canViewRequest(idSolicitud, reqUser) {
+    if (await canActOnRequest(idSolicitud, reqUser)) return true;
+    try {
+        const pool = await getConnection();
+        const res = await pool.request()
+            .input('id', sql.Numeric(10, 0), idSolicitud)
+            .input('userId', sql.Numeric(10, 0), reqUser.id)
+            .query(`
+                -- Permiso VISTA del tipo (explícito o por rol)
+                SELECT 1 AS ok FROM mae_solicitud s
+                JOIN rel_solicitud_tipo_permiso p ON p.id_tipo = s.id_tipo AND p.tipo_acceso = 'VISTA'
+                LEFT JOIN rel_usuario_rol ur ON (p.id_rol = ur.id_rol AND ur.id_usuario = @userId)
+                WHERE s.id_solicitud = @id AND (p.id_usuario = @userId OR ur.id_rol IS NOT NULL)
+                UNION
+                -- Alguna vez se le derivó (a la persona o a su rol), o la derivó
+                SELECT 1 FROM mae_solicitud_derivacion d
+                LEFT JOIN rel_usuario_rol ur_d ON (d.id_rol_destino = ur_d.id_rol AND ur_d.id_usuario = @userId)
+                WHERE d.id_solicitud = @id AND (d.usuario_destino = @userId OR d.usuario_origen = @userId OR ur_d.id_rol IS NOT NULL)
+                UNION
+                -- Escribió en su chat o cambió su estado
+                SELECT 1 FROM mae_solicitud_comentario c WHERE c.id_solicitud = @id AND c.id_usuario = @userId
+                UNION
+                SELECT 1 FROM mae_solicitud_historial h WHERE h.id_solicitud = @id AND h.id_usuario = @userId
+            `);
+        return res.recordset.length > 0;
+    } catch { return false; }
+}
+
+const NO_PARTICIPA = 'Esta solicitud no está asignada a su área. La podrá ver cuando se la deriven.';
+
 class UrsController {
     async getTypes(req, res) {
         try {
@@ -128,6 +161,7 @@ class UrsController {
     async getRequestById(req, res) {
         try {
             const { id } = req.params;
+            if (!(await canViewRequest(id, req.user))) return res.status(403).json({ error: NO_PARTICIPA, message: NO_PARTICIPA });
             const solicitud = await ursService.getRequestById(id, req.user.id);
             if (!solicitud) return res.status(404).json({ error: 'Solicitud no encontrada' });
             res.json(solicitud);
@@ -297,6 +331,9 @@ class UrsController {
 
             if (!adjunto) {
                 return res.status(404).json({ error: 'Archivo no encontrado' });
+            }
+            if (adjunto.id_solicitud && req.user && !(await canViewRequest(adjunto.id_solicitud, req.user))) {
+                return res.status(403).json({ error: NO_PARTICIPA });
             }
 
             const baseDir = path.resolve(process.env.UPLOAD_PATH || 'uploads');

@@ -46,17 +46,22 @@ async function origenesDelEvento(pool, codigoEvento, idTipo) {
     return { rolesDelEvento, directos };
 }
 
-/** Quién tiene acceso a la solicitud: quien la creó, quien puede verla o gestionarla (por rol o nombrado) y a quien se la derivaron. null si el evento no es de una solicitud. */
+/**
+ * Quién tiene acceso a la solicitud (la misma regla que abrirla, urs.controller canViewRequest): quien la creó, quien
+ * puede verla, gestionarla o derivarla (por rol o nombrado), a quien se la derivaron y quien ya participó (comentó o
+ * cambió su estado). Un «destino posible de derivación» (ej. Gestión de Calidad en «Consulta sobre Equipo») no tiene
+ * acceso hasta que se la derivan. null si el evento no es de una solicitud.
+ */
 async function accesoAlTipo(pool, idTipo, context) {
     if (!idTipo) return null;
     const acceso = new Set();
     const personas = (await pool.request().input('t', sql.Numeric(10, 0), idTipo).query(`
         SELECT DISTINCT x.id_usuario FROM (
             SELECT ur.id_usuario FROM rel_solicitud_tipo_permiso p JOIN rel_usuario_rol ur ON ur.id_rol = p.id_rol
-              WHERE p.id_tipo = @t AND p.tipo_acceso IN ('VISTA', 'GESTION', 'DERIVACION', 'DESTINO_DERIVACION')
+              WHERE p.id_tipo = @t AND p.tipo_acceso IN ('VISTA', 'GESTION', 'DERIVACION')
             UNION
             SELECT p.id_usuario FROM rel_solicitud_tipo_permiso p
-              WHERE p.id_tipo = @t AND p.id_usuario IS NOT NULL AND p.tipo_acceso IN ('VISTA', 'GESTION', 'DERIVACION', 'DESTINO_DERIVACION')
+              WHERE p.id_tipo = @t AND p.id_usuario IS NOT NULL AND p.tipo_acceso IN ('VISTA', 'GESTION', 'DERIVACION')
         ) x`)).recordset;
     personas.forEach((r) => acceso.add(num(r.id_usuario)));
     [context.id_solicitante, context.id_usuario_propietario].map(num).filter(Boolean).forEach((u) => acceso.add(u));
@@ -65,7 +70,13 @@ async function accesoAlTipo(pool, idTipo, context) {
         const der = (await pool.request().input('s', sql.Numeric(10, 0), idSolicitud).query(`
             SELECT d.usuario_destino AS id_usuario FROM mae_solicitud_derivacion d WHERE d.id_solicitud = @s AND d.usuario_destino IS NOT NULL
             UNION
-            SELECT ur.id_usuario FROM mae_solicitud_derivacion d JOIN rel_usuario_rol ur ON ur.id_rol = d.id_rol_destino WHERE d.id_solicitud = @s`)).recordset;
+            SELECT ur.id_usuario FROM mae_solicitud_derivacion d JOIN rel_usuario_rol ur ON ur.id_rol = d.id_rol_destino WHERE d.id_solicitud = @s
+            UNION
+            SELECT d.usuario_origen FROM mae_solicitud_derivacion d WHERE d.id_solicitud = @s AND d.usuario_origen IS NOT NULL
+            UNION
+            SELECT c.id_usuario FROM mae_solicitud_comentario c WHERE c.id_solicitud = @s AND c.id_usuario > 0
+            UNION
+            SELECT h.id_usuario FROM mae_solicitud_historial h WHERE h.id_solicitud = @s AND h.id_usuario > 0`)).recordset;
         der.forEach((r) => acceso.add(num(r.id_usuario)));
     }
     return acceso;

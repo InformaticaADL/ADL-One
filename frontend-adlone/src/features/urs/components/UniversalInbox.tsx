@@ -110,9 +110,14 @@ const UniversalInbox: React.FC = () => {
             markAsReadByRef(id);
             const data = await ursService.getRequestDetail(id);
             setSelectedRequest(data);
-        } catch {
-            showToast({ type: 'error', message: 'Error al cargar el detalle de la solicitud' });
+        } catch (e) {
+            // 403: la solicitud no es de su área (p. ej. aún no se la derivan): se avisa y no se abre.
+            const r = (e as { response?: { status?: number; data?: { error?: string; message?: string } } })?.response;
+            showToast(r?.status === 403
+                ? { type: 'warning', message: r.data?.message || r.data?.error || 'Esta solicitud no está asignada a su área.' }
+                : { type: 'error', message: 'Error al cargar el detalle de la solicitud' });
             setSelectedRequest(null);
+            if (r?.status === 403) setSelectedRequestId(null);
         } finally { if (!silent) setLoadingDetail(false); }
     };
 
