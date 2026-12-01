@@ -66,6 +66,12 @@ export const permisosGc = async (poolOTx, idUsuario, codigos) => {
 
 export const puedeGc = async (poolOTx, idUsuario, codigo) => (await permisosGc(poolOTx, idUsuario, [codigo]))[codigo];
 
+/** ¿Es de Gestión de Calidad o de Informática? (por el nombre del rol, igual que areasPorRoles: Informática cuenta como Calidad). */
+export const esCalidadOInformatica = async (poolOTx, idUsuario) => {
+    if (!idUsuario) return false;
+    return areasPorRoles(await rolesDe(poolOTx, idUsuario)).CALIDAD;
+};
+
 /** ¿Es de Informática? Caso excepcional (soporte y pruebas): puede firmar las dos partes de una puesta en marcha. */
 export const esInformatica = async (poolOTx, idUsuario) => {
     if (!idUsuario) return false;

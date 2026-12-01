@@ -77,6 +77,14 @@ export const fichasEquipoController = {
         successResponse(res, await fichasEquipoService.editarObservacionHistorial(req.params.id, req.body || {}, req.user), 'Observación corregida');
     }, 'Error al corregir la observación'),
 
+    historialEliminadas: manejar(async (req, res) => {
+        successResponse(res, await fichasEquipoService.historialEliminadas(req.params.id, req.user), 'Observaciones eliminadas');
+    }, 'Error al leer las observaciones eliminadas'),
+
+    historialObservacionEliminar: manejar(async (req, res) => {
+        successResponse(res, await fichasEquipoService.eliminarObservacionHistorial(req.params.id, req.body || {}, req.user), 'Observación eliminada');
+    }, 'Error al eliminar la observación'),
+
     historialPdf: manejar(async (req, res) => {
         enviarPdf(res, await fichasEquipoService.historialPdf(req.params.id, req.query.anio));
     }, 'Error al generar el historial del equipo'),

@@ -11,10 +11,14 @@ export interface HistorialAnios {
     codigo: string;
     nombre: string;
     anios: { anio: number; cantidad: number }[];
-    lineas: { anio: number; fecha: string; texto: string }[];
+    /** `texto`: la línea tal como está escrita; `fecha_iso` y `cuerpo` (sin la fecha inicial) sirven para corregirla. */
+    lineas: { anio: number; fecha: string; fecha_iso: string; cuerpo: string; texto: string }[];
     /** Líneas de la observación sin fecha: no entran en ningún año. */
     sin_fecha: number;
 }
+
+/** Observación eliminada del historial (registro interno de Informática y Gestión de Calidad). */
+export interface ObservacionEliminada { anio: number | null; fecha: string; texto: string; motivo: string; usuario: string | null; eliminada: string }
 
 /** Fila de calibración / mantención de la ficha técnica, escrita a mano. */
 export interface RegistroFichaTecnica {
@@ -194,6 +198,12 @@ export const fichasEquipoService = {
     /** Corrige una observación ya escrita (`original`, tal como está) sin agregar otra línea. */
     historialObservacionEditar: async (idEquipo: number, original: string, texto: string) =>
         (await apiClient.put(`${BASE}/${idEquipo}/fichas/historial/observacion`, { original, texto })).data.data as HistorialAnios,
+    /** Elimina una observación escrita por equivocación (`original`, tal como está); el motivo es obligatorio. */
+    historialObservacionEliminar: async (idEquipo: number, original: string, motivo: string) =>
+        (await apiClient.post(`${BASE}/${idEquipo}/fichas/historial/observacion/eliminar`, { original, motivo })).data.data as HistorialAnios,
+    /** Registro interno de observaciones eliminadas (solo Informática y Gestión de Calidad; el servidor lo exige). */
+    historialEliminadas: async (idEquipo: number) =>
+        (await apiClient.get(`${BASE}/${idEquipo}/fichas/historial/eliminadas`)).data.data as { id_equipo: number; codigo: string; nombre: string; eliminadas: ObservacionEliminada[] },
     historialPdf: async (idEquipo: number, anio: number) =>
         comoPdf(await apiClient.get(`${BASE}/${idEquipo}/fichas/historial/pdf`, { params: { anio }, responseType: 'blob' }), `OI-FoGe-24 ${anio}.pdf`),
 

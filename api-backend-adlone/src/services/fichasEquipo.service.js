@@ -5,6 +5,8 @@ import revisionDocumentalService, { anioDeHistorial } from './revisionDocumental
 import { pdfFichaTecnica, pdfHistorial, pdfEntrega, pdfRecepcion, ITEMS_RECEPCION } from './fichasEquipo.pdf.js';
 import firmaDigitalService from './firmaDigital.service.js';
 import equipoService from './equipo.service.js';
+import auditService from './audit.service.js';
+import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
 import { hoyChile } from '../utils/fechaChile.js';
 
 // Datos de los formularios de equipo (OI-FoGe-22 / 24 / 36) y su PDF.
@@ -83,7 +85,8 @@ const historialAnios = async (id) => {
     // La OBSERVACIÓN va tal como está escrita (con sus fechas); la fecha de la
     // línea solo decide el año y la columna FECHA.
     const observacion = await observacionConAsociados(pool, eq);
-    const lineas = lineasObservacionConFecha(observacion, undefined, await revisionDocumentalService.lista());
+    const revisiones = await revisionDocumentalService.lista();
+    const lineas = lineasObservacionConFecha(observacion, undefined, revisiones);
     const conteo = new Map();
     for (const l of lineas) conteo.set(l.anio, (conteo.get(l.anio) || 0) + 1);
     const totalLineas = String(observacion || '').split(/\r?\n/).filter((l) => l.trim()).length;
@@ -92,9 +95,69 @@ const historialAnios = async (id) => {
         codigo: eq.codigo,
         nombre: eq.nombre,
         anios: [...conteo.entries()].sort((a, b) => b[0] - a[0]).map(([anio, cantidad]) => ({ anio, cantidad })),
-        lineas: lineas.map((l) => ({ anio: l.anio, fecha: fechaNumATexto(l.fecha), texto: l.original })),
+        // `texto`: la línea tal como está escrita; `fecha_iso` y `cuerpo` (sin la fecha inicial) sirven para corregirla.
+        lineas: lineas.map((l) => ({ anio: l.anio, fecha: fechaNumATexto(l.fecha), fecha_iso: numAYmd(l.fecha), cuerpo: l.texto, texto: l.original })),
         sin_fecha: totalLineas - lineas.length,
     };
+};
+
+/**
+ * Observaciones de historial eliminadas de un equipo: registro interno, solo para Informática y Gestión de Calidad.
+ * Es un dato aparte: no entra en el Historial por año, en el PDF OI-FoGe-24 ni en ninguna otra ficha.
+ */
+const historialEliminadas = async (id, usuario = null) => {
+    const pool = await getConnection();
+    if (!(await esCalidadOInformatica(pool, usuario?.id))) {
+        throw error('Las observaciones eliminadas solo las ven Informática y Gestión de Calidad.', 403);
+    }
+    const eq = await cargarEquipo(pool, id);
+    return {
+        id_equipo: eq.id_equipo,
+        codigo: eq.codigo,
+        nombre: eq.nombre,
+        eliminadas: await observacionesEliminadas(pool, eq, await revisionDocumentalService.lista()),
+    };
+};
+
+/**
+ * Registro de las observaciones eliminadas del historial (de este equipo y de sus asociados, que comparten historial):
+ * la línea tal como estaba, el motivo, quién y cuándo. Sale del registro de auditoría (App_Audit_Log).
+ */
+const observacionesEliminadas = async (pool, eq, revisiones) => {
+    try {
+        const ids = (await pool.request()
+            .input('id', sql.Int, eq.id_equipo)
+            .input('cod', sql.VarChar(200), String(eq.codigo ?? '').trim())
+            .input('aso', sql.VarChar(200), sinAsociado(eq.equipo_asociado) ? '' : String(eq.equipo_asociado).trim())
+            .query(`SELECT id_equipo FROM mae_equipo
+                    WHERE id_equipo = @id
+                       OR (@cod <> '' AND LTRIM(RTRIM(equipo_asociado)) = @cod) OR (@aso <> '' AND LTRIM(RTRIM(codigo)) = @aso)`)).recordset
+            .map((r) => String(Number(r.id_equipo)));
+        const req = pool.request();
+        const ph = ids.map((v, i) => { req.input(`e${i}`, sql.NVarChar(100), v); return `@e${i}`; });
+        const filas = (await req.query(`
+            SELECT a.fecha_registro, a.datos_anteriores, a.datos_nuevos, COALESCE(u.usuario, u.nombre_usuario) AS usuario
+            FROM App_Audit_Log a LEFT JOIN mae_usuario u ON u.id_usuario = a.usuario_id
+            WHERE a.entidad_nombre = 'mae_equipo' AND a.entidad_id IN (${ph.join(',')})
+              AND a.modulo_nombre = 'Historial por año (OI-FoGe-24)' AND a.evento_tipo = 'ELIMINACION'
+            ORDER BY a.fecha_registro DESC`)).recordset;
+        const leer = (j) => { try { return JSON.parse(j || '{}'); } catch { return {}; } };
+        return filas.map((f) => {
+            const linea = String(leer(f.datos_anteriores).observacion_eliminada || '');
+            const conFecha = lineasObservacionConFecha(linea, undefined, revisiones)[0];
+            return {
+                anio: conFecha?.anio ?? null,
+                fecha: conFecha ? fechaNumATexto(conFecha.fecha) : '',
+                texto: linea,
+                motivo: String(leer(f.datos_nuevos).motivo || ''),
+                usuario: f.usuario || null,
+                eliminada: f.fecha_registro,
+            };
+        });
+    } catch (e) {
+        console.error(`No se pudo leer el registro de observaciones eliminadas del equipo ${eq.id_equipo}:`, e.message);
+        return [];
+    }
 };
 
 const historialPdf = async (id, anio) => {
@@ -177,6 +240,54 @@ const editarObservacionHistorial = async (id, body = {}, usuario = null) => {
         cambiados++;
     }
     if (!cambiados) throw error('No se encontró esa observación en el equipo: puede que alguien la haya cambiado. Recargue el historial.', 409);
+    return historialAnios(eq.id_equipo);
+};
+
+/**
+ * Elimina una observación escrita por equivocación desde el Historial por año, con su motivo obligatorio. Se quita
+ * solo esa línea del equipo que la tiene (o de su asociado, porque comparten historial). La versión anterior queda en
+ * el historial de cambios del equipo, y la línea borrada con el motivo, quién y cuándo, en el registro de auditoría.
+ */
+const eliminarObservacionHistorial = async (id, body = {}, usuario = null) => {
+    const pool = await getConnection();
+    const eq = await cargarEquipo(pool, id);
+    const original = String(body.original || '').trim();
+    if (!original) throw error('Falta la observación que se quiere eliminar');
+    const motivo = String(body.motivo || '').replace(/\s+/g, ' ').trim();
+    if (motivo.length < 5) throw error('Escriba el motivo de la eliminación: es obligatorio.');
+    if (motivo.length > 300) throw error('El motivo no puede tener más de 300 caracteres');
+
+    const r = await pool.request()
+        .input('id', sql.Int, eq.id_equipo)
+        .input('cod', sql.VarChar(200), String(eq.codigo ?? '').trim())
+        .input('aso', sql.VarChar(200), sinAsociado(eq.equipo_asociado) ? '' : String(eq.equipo_asociado).trim())
+        .query(`SELECT id_equipo, codigo, observacion FROM mae_equipo
+                WHERE id_equipo <> @id
+                  AND ((@cod <> '' AND LTRIM(RTRIM(equipo_asociado)) = @cod) OR (@aso <> '' AND LTRIM(RTRIM(codigo)) = @aso))`);
+    const clave = sinTildes(original);
+    let eliminadas = 0;
+    for (const e of [{ id_equipo: eq.id_equipo, codigo: eq.codigo, observacion: eq.observacion }, ...r.recordset]) {
+        const lineas = String(e.observacion || '').split(/\r?\n/);
+        const i = lineas.findIndex((l) => sinTildes(l.trim()) === clave);
+        if (i < 0) continue;
+        lineas.splice(i, 1);
+        const observacion = lineas.join('\n').trim();
+        await equipoService.updateEquipo(e.id_equipo, { observacion: observacion || 'No Aplica' }, usuario?.id || null);
+        auditService.log({
+            usuario_id: usuario?.id ? Number(usuario.id) : null,
+            area_key: 'calidad',
+            modulo_nombre: 'Historial por año (OI-FoGe-24)',
+            evento_tipo: 'ELIMINACION',
+            entidad_nombre: 'mae_equipo',
+            entidad_id: Number(e.id_equipo),
+            descripcion_humana: `${e.codigo || ''}: observación eliminada del historial. Motivo: ${motivo}`.slice(0, 500),
+            datos_anteriores: { observacion_eliminada: original },
+            datos_nuevos: { motivo },
+            severidad: 2,
+        });
+        eliminadas++;
+    }
+    if (!eliminadas) throw error('No se encontró esa observación en el equipo: puede que alguien la haya cambiado. Recargue el historial.', 409);
     return historialAnios(eq.id_equipo);
 };
 
@@ -728,4 +839,4 @@ const registrarRecepcion = async (idEquipo, datos = {}, usuario = null) => {
     }
 };
 
-export default { responsablesEntrega, historialAnios, historialPdf, agregarObservacionHistorial, editarObservacionHistorial, fichaTecnicaDatos, fichaTecnicaPdf, entregaPdf, recepcionDatos, recepcionPdf, equipoBasico, firmasDocumento, registrarRecepcion };
+export default { responsablesEntrega, historialAnios, historialPdf, agregarObservacionHistorial, editarObservacionHistorial, eliminarObservacionHistorial, historialEliminadas, fichaTecnicaDatos, fichaTecnicaPdf, entregaPdf, recepcionDatos, recepcionPdf, equipoBasico, firmasDocumento, registrarRecepcion };

@@ -206,6 +206,9 @@ router.get('/equipos/:id/fichas/historial', ...permisoFichas, fichasEquipo.histo
 router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichas, fichasEquipo.historialPdf);
 router.post('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacion);
 router.put('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacionEditar);
+router.post('/equipos/:id/fichas/historial/observacion/eliminar', ...permisoFichas, fichasEquipo.historialObservacionEliminar);
+// Registro interno de observaciones eliminadas: el servicio exige Informática o Gestión de Calidad.
+router.get('/equipos/:id/fichas/historial/eliminadas', verifyToken, fichasEquipo.historialEliminadas);
 router.get('/equipos/:id/fichas/tecnica', ...permisoFichas, fichasEquipo.tecnicaDatos);
 router.get('/equipos/:id/fichas/recepcion', ...permisoFichas, fichasEquipo.recepcionDatos);
 router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichas, fichasEquipo.tecnicaPdf);

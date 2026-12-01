@@ -3,6 +3,8 @@ import { formatearFechaHoraCorta } from '@/lib/fechas';
 import { IconDownload, IconEye, IconInfoCircle, IconCalendarEvent, IconChecks, IconPlus, IconTrash, IconDeviceFloppy, IconCircleCheck, IconFileText, IconBan, IconAlertTriangle, IconDeviceMobile, IconSend, IconPackage, IconPencil, IconCheck, IconX } from '@tabler/icons-react';
 import { VistaPreviaPdf } from './VistaPreviaPdf';
 import { PuestasMarchaEquipo } from './PuestasMarchaEquipo';
+import { ObservacionesEliminadasDialog } from './ObservacionesEliminadasDialog';
+import { esAreaCalidad } from '../utils/areasRoles';
 import { CampoFirma, type CampoFirmaHandle } from './CampoFirma';
 import { FirmaCelularDialog, type SlotFirma } from './FirmaCelularDialog';
 import { fichaFirmaService } from '../services/fichaFirma.service';
@@ -303,8 +305,14 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
     const [nuevaObs, setNuevaObs] = useState<{ fecha: string; texto: string }>({ fecha: '', texto: '' });
     const [agregandoObs, setAgregandoObs] = useState(false);
     // Corrección de una observación ya escrita: la línea original (tal como está) y su nuevo texto.
-    const [editObs, setEditObs] = useState<{ original: string; texto: string } | null>(null);
+    const [editObs, setEditObs] = useState<{ original: string; fecha: string; cuerpo: string; anio: number } | null>(null);
+    // Registro interno de observaciones eliminadas (Informática y Gestión de Calidad).
+    const [verEliminadas, setVerEliminadas] = useState(false);
+    const veEliminadas = esAreaCalidad(user?.roles);
     const [guardandoEdit, setGuardandoEdit] = useState(false);
+    // Eliminación de una observación escrita por equivocación: la línea y el motivo (obligatorio).
+    const [borrarObs, setBorrarObs] = useState<{ original: string; motivo: string } | null>(null);
+    const [borrandoObs, setBorrandoObs] = useState(false);
     // Años agregados con «+ Año» que todavía no tienen observaciones (ej. 2026).
     const [aniosExtra, setAniosExtra] = useState<number[]>([]);
     const [nuevoAnio, setNuevoAnio] = useState<string | null>(null);
@@ -778,16 +786,42 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
         }
     };
     // Corrige solo esa línea de la observación del equipo (no crea una nueva).
+    const eliminarObs = async () => {
+        if (!idEquipo || !borrarObs || borrarObs.motivo.trim().length < 5) return;
+        setBorrandoObs(true);
+        try {
+            const h = await api.historialObservacionEliminar(idEquipo, borrarObs.original, borrarObs.motivo.trim());
+            setHistorial(h);
+            setBorrarObs(null);
+            showToast({ type: 'success', message: 'Observación eliminada del historial' });
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            showToast({ type: 'error', message: msg || 'No se pudo eliminar la observación' });
+        } finally {
+            setBorrandoObs(false);
+        }
+    };
     const guardarEdicionObs = async () => {
         if (!idEquipo || !editObs) return;
-        const texto = editObs.texto.replace(/\s+/g, ' ').trim();
+        const cuerpo = editObs.cuerpo.replace(/\s+/g, ' ').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(editObs.fecha) || cuerpo.length < 2) return;
+        // La línea se reescribe con la fecha al inicio ("dd.mm.aa texto"), como las que se escriben a mano.
+        const [a, m, d] = editObs.fecha.split('-');
+        const texto = `${d}.${m}.${a.slice(2)} ${cuerpo}`;
         if (texto === editObs.original.trim()) { setEditObs(null); return; }
         setGuardandoEdit(true);
         try {
             const h = await api.historialObservacionEditar(idEquipo, editObs.original, texto);
             setHistorial(h);
             setEditObs(null);
-            showToast({ type: 'success', message: 'Observación corregida' });
+            // Si la fecha nueva cae en otro año del historial, la línea se va a ese año: se muestra allí.
+            const nueva = h.lineas.find((l) => l.texto === texto);
+            if (nueva && nueva.anio !== editObs.anio) {
+                setAnio(nueva.anio);
+                showToast({ type: 'success', message: `Observación corregida: por su fecha pasó al historial ${nueva.anio}` });
+            } else {
+                showToast({ type: 'success', message: 'Observación corregida' });
+            }
         } catch (err) {
             const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
             showToast({ type: 'error', message: msg || 'No se pudo corregir la observación' });
@@ -1037,21 +1071,41 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                         <div className="max-h-[320px] divide-y divide-border overflow-y-auto">
                                             {lineasAnio.map((l, i) => {
                                                 const editando = editObs?.original === l.texto;
+                                                const borrando = borrarObs?.original === l.texto;
+                                                const ocupada = !!editObs || !!borrarObs;
                                                 return (
                                                     <div key={i} className="group grid grid-cols-[110px_1fr] text-sm">
                                                         <span className="px-3 py-2 tabular-nums text-muted-foreground">{l.fecha}</span>
                                                         {editando ? (
                                                             <div className="flex flex-col gap-1.5 px-3 py-2">
-                                                                <Textarea autoFocus rows={3} maxLength={500} value={editObs.texto}
-                                                                    onChange={(e) => setEditObs((p) => (p ? { ...p, texto: e.target.value } : p))}
+                                                                <Input type="date" className="w-[170px]" value={editObs.fecha}
+                                                                    onChange={(e) => setEditObs((p) => (p ? { ...p, fecha: e.target.value } : p))} />
+                                                                <Textarea autoFocus rows={3} maxLength={480} value={editObs.cuerpo}
+                                                                    onChange={(e) => setEditObs((p) => (p ? { ...p, cuerpo: e.target.value } : p))}
                                                                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardarEdicionObs(); } }} />
-                                                                <span className="text-[11px] text-muted-foreground">Mantenga la fecha al inicio: es la que decide el año. Se corrige esta línea, no se agrega otra.</span>
+                                                                <span className="text-[11px] text-muted-foreground">Se corrige esta línea, no se agrega otra. La fecha decide el año: si la cambia a otro año, la línea pasa a ese año del historial.</span>
                                                                 <div className="flex justify-end gap-1.5">
                                                                     <Button type="button" size="sm" variant="ghost" disabled={guardandoEdit} onClick={() => setEditObs(null)}>
                                                                         <IconX size={14} /> Cancelar
                                                                     </Button>
-                                                                    <Button type="button" size="sm" disabled={guardandoEdit || editObs.texto.trim().length < 2} onClick={guardarEdicionObs}>
+                                                                    <Button type="button" size="sm" disabled={guardandoEdit || editObs.cuerpo.trim().length < 2 || !editObs.fecha} onClick={guardarEdicionObs}>
                                                                         <IconCheck size={14} /> {guardandoEdit ? 'Guardando…' : 'Guardar'}
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        ) : borrando ? (
+                                                            <div className="flex flex-col gap-1.5 bg-destructive/5 px-3 py-2">
+                                                                <span className="text-muted-foreground line-through">{l.texto}</span>
+                                                                <Textarea autoFocus rows={2} maxLength={300} value={borrarObs.motivo}
+                                                                    placeholder="Motivo de la eliminación (obligatorio). Ej.: se registró en el equipo equivocado"
+                                                                    onChange={(e) => setBorrarObs((p) => (p ? { ...p, motivo: e.target.value } : p))} />
+                                                                <span className="text-[11px] text-muted-foreground">Se quita solo esta línea del historial del equipo. Queda registrado quién la eliminó, cuándo y el motivo.</span>
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <Button type="button" size="sm" variant="ghost" disabled={borrandoObs} onClick={() => setBorrarObs(null)}>
+                                                                        <IconX size={14} /> Cancelar
+                                                                    </Button>
+                                                                    <Button type="button" size="sm" variant="destructive" disabled={borrandoObs || borrarObs.motivo.trim().length < 5} onClick={eliminarObs}>
+                                                                        <IconTrash size={14} /> {borrandoObs ? 'Eliminando…' : 'Eliminar'}
                                                                     </Button>
                                                                 </div>
                                                             </div>
@@ -1059,12 +1113,20 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                             <div className="flex items-start gap-2 px-3 py-2">
                                                                 <span className="flex-1">{l.texto}</span>
                                                                 {idEquipo && (
-                                                                    <button type="button" title="Editar esta observación" aria-label="Editar esta observación"
-                                                                        disabled={!!editObs}
-                                                                        onClick={() => setEditObs({ original: l.texto, texto: l.texto })}
-                                                                        className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition hover:bg-muted hover:text-foreground hover:opacity-100 disabled:pointer-events-none disabled:opacity-20 group-hover:opacity-100">
-                                                                        <IconPencil size={14} />
-                                                                    </button>
+                                                                    <span className="flex shrink-0 gap-0.5">
+                                                                        <button type="button" title="Editar esta observación" aria-label="Editar esta observación"
+                                                                            disabled={ocupada}
+                                                                            onClick={() => setEditObs({ original: l.texto, fecha: l.fecha_iso, cuerpo: l.cuerpo, anio: l.anio })}
+                                                                            className="rounded p-1 text-muted-foreground opacity-60 transition hover:bg-muted hover:text-foreground hover:opacity-100 disabled:pointer-events-none disabled:opacity-20 group-hover:opacity-100">
+                                                                            <IconPencil size={14} />
+                                                                        </button>
+                                                                        <button type="button" title="Eliminar esta observación (equivocación)" aria-label="Eliminar esta observación"
+                                                                            disabled={ocupada}
+                                                                            onClick={() => setBorrarObs({ original: l.texto, motivo: '' })}
+                                                                            className="rounded p-1 text-muted-foreground opacity-60 transition hover:bg-destructive/10 hover:text-destructive hover:opacity-100 disabled:pointer-events-none disabled:opacity-20 group-hover:opacity-100">
+                                                                            <IconTrash size={14} />
+                                                                        </button>
+                                                                    </span>
                                                                 )}
                                                             </div>
                                                         )}
@@ -1073,6 +1135,13 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                             })}
                                         </div>
                                     </div>
+                                    {veEliminadas && idEquipo && (
+                                        <button type="button" onClick={() => setVerEliminadas(true)}
+                                            className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                                            <IconTrash size={13} /> Observaciones de historial eliminadas (registro interno)
+                                        </button>
+                                    )}
+                                    <ObservacionesEliminadasDialog idEquipo={verEliminadas && idEquipo ? idEquipo : null} codigo={codigoEquipo} onClose={() => setVerEliminadas(false)} />
                                     {historial.sin_fecha > 0 && (
                                         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                                             <IconInfoCircle size={14} className="mt-px shrink-0" />

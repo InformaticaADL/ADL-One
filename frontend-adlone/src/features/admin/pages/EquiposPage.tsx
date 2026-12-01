@@ -65,6 +65,8 @@ import { useNavStore } from '../../../store/navStore';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
+import { ObservacionesEliminadasDialog } from '../components/ObservacionesEliminadasDialog';
+import { esAreaCalidad } from '../utils/areasRoles';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
 
@@ -244,8 +246,11 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     } | null>(null);
 
     const { showToast } = useToast();
-    const { hasPermission } = useAuth();
+    const { hasPermission, user } = useAuth();
     const isMobile = useMediaQuery('(max-width: 768px)');
+    // Registro interno de observaciones de historial eliminadas: solo Informática y Gestión de Calidad.
+    const veEliminadas = esAreaCalidad(user?.roles);
+    const [eliminadasEquipo, setEliminadasEquipo] = useState<Equipo | null>(null);
 
     // Permissions — RB-08: AI_MA_ADMIN_ACCESO eliminado
     const isMAMan = hasPermission('AI_MA_SOLICITUDES') || hasPermission('MA_A_GEST_EQUIPO');
@@ -1390,6 +1395,12 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 onClick: () => setFichaEquipo({ tipo: 'historial', equipo }),
             },
             {
+                label: 'Observaciones de historial eliminadas',
+                icon: <IconTrash size={16} />,
+                onClick: () => setEliminadasEquipo(equipo),
+                hidden: !veEliminadas,
+            },
+            {
                 label: 'Ficha de entrega (OI-FoGe-36)',
                 icon: <IconFileCertificate size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'entrega', equipo }),
@@ -2132,6 +2143,11 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 equipo={fichaEquipo?.equipo}
                 desdeTraspaso={!!fichaEquipo?.traspaso}
                 onClose={() => setFichaEquipo(null)}
+            />
+            <ObservacionesEliminadasDialog
+                idEquipo={eliminadasEquipo?.id_equipo ?? null}
+                codigo={eliminadasEquipo?.codigo}
+                onClose={() => setEliminadasEquipo(null)}
             />
 
             {/* Review Solicitud Dialog */}
