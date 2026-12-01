@@ -6,6 +6,7 @@ import logger from '../utils/logger.js';
 import auditService from './audit.service.js';
 import { verifyPassword, hashPassword } from '../utils/password.js';
 import dotenv from 'dotenv';
+import { enlaceDeRecuperacion } from '../notifications/system-emails.js';
 
 // Ensure environment variables are loaded
 dotenv.config();
@@ -491,7 +492,7 @@ class AuthService {
                 `);
 
             const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-            const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+            const resetUrl = enlaceDeRecuperacion(frontendUrl, token);
 
             // Lazy import para no romper si email.service no está disponible
             const { default: emailService } = await import('./email.service.js');

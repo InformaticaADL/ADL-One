@@ -12,6 +12,12 @@ const escapar = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
  * Correo de recuperación de contraseña: botón con el enlace de un solo uso, el mismo enlace en texto (por si el botón no funciona) y el aviso
  * para quien no lo pidió. Devuelve { subject, text, html }.
  */
+/**
+ * Dirección del botón «Restablecer contraseña». Va sobre «/» porque la web publicada no sirve otras rutas (daba 404); la pantalla se
+ * reconoce por «#/reset-password» y lee el código desde la consulta.
+ */
+export const enlaceDeRecuperacion = (base, token) => `${String(base).replace(/\/+$/, '')}/?token=${encodeURIComponent(token)}#/reset-password`;
+
 export function renderRecuperacionClave({ nombreUsuario, resetUrl, expiresInMinutes }) {
     const nombre = String(nombreUsuario || '').trim();
     const subject = 'ADL ONE — Recuperación de contraseña';
