@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dayjs from 'dayjs';
 import { fichaService } from '../services/ficha.service';
+import { oiConSufijo } from '../services/informeLab.service';
 import { useToast } from '../../../contexts/ToastContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useNavStore } from '../../../store/navStore';
@@ -140,7 +141,8 @@ export const MuestreosEjecutadosListView: React.FC<Props> = ({ onBackToMenu }) =
                     };
                 }
                 if (key && m.caso_adlab) {
-                    initialCasos[key] = m.caso_adlab;
+                    // Con el sufijo de las veces que se modificó el informe de laboratorio
+                    initialCasos[key] = oiConSufijo(m.caso_adlab, m.oi_version);
                 }
             });
             setRealizadoStates(initialStates);

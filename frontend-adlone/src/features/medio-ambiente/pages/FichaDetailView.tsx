@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fichaService } from '../services/ficha.service';
+import { informeLabService, type InformeLaboratorio } from '../services/informeLab.service';
+import { InformeLaboratorioPanel } from '../components/InformeLaboratorioPanel';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
@@ -87,6 +89,24 @@ export const FichaDetailView = () => {
     const [resendSuccess, setResendSuccess] = useState(false);
 
     const [realizadoGem, setRealizadoGem] = useState<{realizado: boolean, userName: string, fecha: string} | null>(null);
+    // OI como se muestra en ADL ONE (con el sufijo de las modificaciones del informe de laboratorio)
+    const [oiInforme, setOiInforme] = useState<{ idAgenda: number; visible: string } | null>(null);
+    const alCambiarInforme = useCallback((i: InformeLaboratorio) => {
+        setOiInforme({ idAgenda: i.id_agendamam, visible: i.oi_visible });
+        // Si GEM cambió el OI desde el informe, el resto de la pantalla usa el nuevo
+        setData((prev: any) => (prev?.ficha && Number(prev.ficha.id_agendamam) === i.id_agendamam && i.oi && prev.ficha.caso_adlab !== i.oi
+            ? { ...prev, ficha: { ...prev.ficha, caso_adlab: i.oi } } : prev));
+    }, []);
+    const idAgendaInforme = Number(data?.ficha?.id_agendamam) || 0;
+    const oiGuardado = data?.ficha?.caso_adlab || '';
+    useEffect(() => {
+        if (!idAgendaInforme || !oiGuardado) return undefined;
+        let vigente = true;
+        informeLabService.obtener(idAgendaInforme)
+            .then((i) => { if (vigente) setOiInforme({ idAgenda: i.id_agendamam, visible: i.oi_visible }); })
+            .catch(() => { /* se muestra el OI sin sufijo */ });
+        return () => { vigente = false; };
+    }, [idAgendaInforme, oiGuardado]);
     const [confirmModalOpen, setConfirmModalOpen] = useState(false);
     const [realizadoLoading, setRealizadoLoading] = useState(false);
     const [oiNumero, setOiNumero] = useState('');
@@ -470,6 +490,9 @@ export const FichaDetailView = () => {
     const fmt = (v: any) => (v !== null && v !== undefined && v !== '' ? String(v) : '—');
 
     // Improved date formatter DD-MM-YYYY
+    // Totalizador: 0 es el relleno de la agenda (no se usó), no una lectura
+    const conLectura = (v: any) => Number(String(v ?? '').replace(',', '.')) > 0;
+
     const parseFechaStr = (str: string) => {
         if (!str || str === 'Invalid Date' || str === '—') return '—';
         try {
@@ -519,7 +542,7 @@ export const FichaDetailView = () => {
                     <div className="min-w-0">
                         <h2 className="m-0 truncate text-2xl font-semibold tracking-tight">{ficha?.nombre_empresa || '—'}</h2>
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                            <Badge variant="secondary" className="tabular-nums">{ficha?.caso_adlab || 'Sin caso'}</Badge>
+                            <Badge variant="secondary" className="tabular-nums">{(oiInforme && oiInforme.idAgenda === Number(ficha?.id_agendamam) && ficha?.caso_adlab && oiInforme.visible.startsWith(ficha.caso_adlab) ? oiInforme.visible : ficha?.caso_adlab) || 'Sin caso'}</Badge>
                             <Badge variant="success">EJECUTADO</Badge>
                             {isRechazada && <Badge variant="destructive">RECHAZADA</Badge>}
                             <span>{ficha?.nombre_centro || '—'}</span><span>·</span><span>{ficha?.nombre_objetivomuestreo_ma || '—'}</span>
@@ -732,9 +755,12 @@ export const FichaDetailView = () => {
 
             <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-5 max-lg:grid-cols-1">
             <Tabs defaultValue="resultados" className="w-full min-w-0">
-                <TabsList>
+                <TabsList className="h-auto flex-wrap justify-start">
                     <TabsTrigger value="resultados" className="gap-1.5">
                         <IconDatabase size={16} /> Resultados
+                    </TabsTrigger>
+                    <TabsTrigger value="informe" className="gap-1.5">
+                        <IconFlask size={16} /> Informe de laboratorio
                     </TabsTrigger>
                     <TabsTrigger value="fotos" className="gap-1.5">
                         <IconPhoto size={16} /> Fotos
@@ -746,6 +772,12 @@ export const FichaDetailView = () => {
                         <IconFileText size={16} /> Documentos
                     </TabsTrigger>
                 </TabsList>
+
+                <TabsContent value="informe" className="mt-4">
+                    {idAgendaInforme > 0 && (
+                        <InformeLaboratorioPanel key={`${idAgendaInforme}-${realizadoGem?.realizado ? 'gem' : ''}`} idAgendamam={idAgendaInforme} puedeEditar={isGemMamPm} onCambio={alCambiarInforme} />
+                    )}
+                </TabsContent>
 
                 <TabsContent value="resultados" className="mt-4 flex flex-col gap-4">
                             <div data-seccion="equipos">
@@ -840,8 +872,8 @@ export const FichaDetailView = () => {
                                                         <KV label="Temperatura" value={`${fmt(ficha?.ma_temperaturai)} °C`} color="var(--sc-warning)" />
                                                         <KV label="Temperatura corregida" value={`${fmt(ficha?.temperatura_corregidai)} °C`} color="var(--sc-warning)" />
                                                         <KV label="pH" value={fmt(ficha?.ma_phi)} color="var(--sc-warning)" />
-                                                        {ficha?.totalizador_inicio && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
-                                                        {ficha?.totalizador_final && <KV label="Totalizador Término" value={`${fmt(ficha?.totalizador_final)} m³`} />}
+                                                        {conLectura(ficha?.totalizador_inicio) && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
+                                                        {conLectura(ficha?.totalizador_final) && <KV label="Totalizador Término" value={`${fmt(ficha?.totalizador_final)} m³`} />}
                                                     </div>
                                                 </div>
                                             </div>
@@ -856,7 +888,7 @@ export const FichaDetailView = () => {
                                                             <KV label="Temp. Inicio" value={`${fmt(ficha?.ma_temperaturai)} °C`} color="var(--sc-warning)" />
                                                             <KV label="Temp. Inicio corregida" value={`${fmt(ficha?.temperatura_corregidai)} °C`} color="var(--sc-warning)" />
                                                             <KV label="pH Inicio" value={fmt(ficha?.ma_phi)} color="var(--sc-warning)" />
-                                                            {ficha?.totalizador_inicio && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
+                                                            {conLectura(ficha?.totalizador_inicio) && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -869,7 +901,7 @@ export const FichaDetailView = () => {
                                                             <KV label="Temp. Término" value={`${fmt(ficha?.ma_temperaturat)} °C`} color="var(--sc-primary)" />
                                                             <KV label="Temp. Término corregida" value={`${fmt(ficha?.temperatura_corregidat)} °C`} color="var(--sc-primary)" />
                                                             <KV label="pH Término" value={fmt(ficha?.ma_pht)} color="var(--sc-primary)" />
-                                                            {ficha?.totalizador_final && <KV label="Totalizador Final" value={`${fmt(ficha?.totalizador_final)} m³`} />}
+                                                            {conLectura(ficha?.totalizador_final) && <KV label="Totalizador Final" value={`${fmt(ficha?.totalizador_final)} m³`} />}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -889,7 +921,7 @@ export const FichaDetailView = () => {
                                                         <KV label="pH Compuesto" value={fmt(ficha?.ma_ph_compuesta)} color="var(--sc-primary)" />
                                                         <div className="flex justify-between">
                                                             <span className="text-[13px] font-semibold text-muted-foreground">VDD</span>
-                                                            <span className="text-[15px] font-semibold text-primary">{fmt(ficha?.vdd)} m³/h</span>
+                                                            <span className="text-[15px] font-semibold text-primary">{conLectura(ficha?.totalizador_inicio) || conLectura(ficha?.totalizador_final) ? `${fmt(ficha?.vdd)} m³/h` : 'No aplica'}</span>
                                                         </div>
                                                     </div>
                                                 </div>

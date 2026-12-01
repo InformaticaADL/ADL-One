@@ -9,6 +9,8 @@ import { getNotificationSocket } from '../../../store/notificationStore';
 import { useFichasFiltersStore } from '../store/fichasFiltersStore';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { FichaUniversalView } from '../components/FichaUniversalView';
+import { ExportarDialog } from './ExportarDialog';
+import { exportacionesService } from '../services/exportaciones.service';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +28,7 @@ import {
     IconSearch,
     IconX,
     IconDeviceFloppy,
+    IconDownload,
     IconAlertCircle
 } from '@tabler/icons-react';
 
@@ -73,6 +76,12 @@ interface FichaEvento {
     base_operaciones?: string;
     id_grupo?: number | null;
     punto_muestreo?: string;
+    telefono_contacto?: string | null;
+    ubicacion_centro?: string | null;
+    indicacion_muestreador?: string | null;
+    n_laboratorio?: number;
+    n_terreno?: number;
+    laboratorios?: string | null;
 }
 
 interface CalendarEvent extends FichaEvento {
@@ -80,6 +89,22 @@ interface CalendarEvent extends FichaEvento {
     event_dia: number;
     event_mes: number;
     event_ano: number;
+}
+
+const unicos = (textos: Array<string | null | undefined>) => Array.from(new Set(textos.map((t) => String(t || '').trim()).filter(Boolean)));
+
+const textoAnalisis = (ev: { n_laboratorio?: number; n_terreno?: number }) =>
+    [ev.n_laboratorio ? `${ev.n_laboratorio} de laboratorio` : '', ev.n_terreno ? `${ev.n_terreno} de terreno` : ''].filter(Boolean).join(', ') || '—';
+
+// Lo que Comercial, Técnica o Coordinación le escribieron al muestreador.
+function Indicaciones({ textos }: { textos: string[] }) {
+    if (textos.length === 0) return null;
+    return (
+        <div className="rounded-lg border border-warning/50 bg-warning/10 p-3">
+            <p className="m-0 mb-1 text-xs font-semibold text-foreground">Indicaciones para el muestreador</p>
+            {textos.map((t) => <p key={t} className="m-0 whitespace-pre-line break-words text-[13px]">{t}</p>)}
+        </div>
+    );
 }
 
 // Junta en un bloque los puntos de una misma visita (mismo grupo, mismo tipo de evento y mismo número de servicio "X-Y-...").
@@ -222,6 +247,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
 
     const [globalMuestreadores, setGlobalMuestreadores] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [showExportar, setShowExportar] = useState(false);
     // Los hooks van SIEMPRE antes de cualquier return: un useState después del return de «Ver Detalle Completo» rompía la pantalla (React #300).
     const [agrupando, setAgrupando] = useState(false);
     const lastFetchRef = useRef<string>('');
@@ -610,6 +636,34 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
         return groups;
     }, [selectedDayEvents, weekEvents, viewMode, selectedDay]);
 
+    // «Exportar»: lo que se está viendo (el día, la semana, el mes o el año), con los filtros puestos.
+    const fechaTexto = (d: Date) => `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+    const eventosVisibles = () => {
+        if (viewMode === 'day') return selectedDayEvents;
+        if (viewMode === 'week') return weekEvents;
+        return filteredEvents.filter((e) => e.event_ano === currentMonth.getFullYear() && (viewMode === 'year' || e.event_mes === currentMonth.getMonth() + 1));
+    };
+    const periodoVisible = () => {
+        if (viewMode === 'day') return `día ${fechaTexto(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), selectedDay || 1))}`;
+        if (viewMode === 'week') return `semana del ${fechaTexto(weekDays[0])} al ${fechaTexto(weekDays[6])}`;
+        if (viewMode === 'year') return `año ${currentMonth.getFullYear()}`;
+        return `${monthName} ${currentMonth.getFullYear()}`;
+    };
+    const filasParaExportar = () => [...eventosVisibles()]
+        .sort((a, b) => new Date(a.event_ano, a.event_mes - 1, a.event_dia).getTime() - new Date(b.event_ano, b.event_mes - 1, b.event_dia).getTime()
+            || (a.centro || '').localeCompare(b.centro || '') || (a.punto_muestreo || '').localeCompare(b.punto_muestreo || ''))
+        .map((e) => ({
+            fecha: fechaTexto(new Date(e.event_ano, e.event_mes - 1, e.event_dia)),
+            tipo: isPuntualEvent(e) ? 'Muestreo' : e.tipo_evento === 'RETIRO' ? 'Retiro' : 'Instalación',
+            centro: (e.centro || '').trim(),
+            empresa: (e.empresa_servicio || '').trim(),
+            punto: (e.punto_muestreo || '').trim(),
+            servicio: e.correlativo || '',
+            muestreador: (e.muestreador || '').trim() || 'Sin asignar',
+            estado: ESTADOS_FILTRO.find((x) => x.value === estadoClave(e))?.label || '',
+            programa: (e.objetivo || '').trim(),
+        }));
+
     if (!hasPermission('MA_CALENDARIO_ACCESO')) {
         return (
             <div className="shadcn-scope flex flex-col items-center gap-4 p-8 text-center">
@@ -836,6 +890,9 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                 <IconChevronRight size={16} />
                             </Button>
                         </div>
+                        <Button variant="outline" onClick={() => setShowExportar(true)} disabled={isLoading}>
+                            <IconDownload size={16} /> Exportar
+                        </Button>
                         <Button
                             variant={showFilters ? 'default' : 'outline'}
                             size="icon"
@@ -848,6 +905,19 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                         </Button>
                     </div>
                 }
+            />
+
+            <ExportarDialog
+                open={showExportar}
+                onClose={() => setShowExportar(false)}
+                titulo="Exportar calendario"
+                unidad={['muestreo', 'muestreos']}
+                alcances={[{ id: 'vista', etiqueta: `Lo que estoy viendo: ${periodoVisible()}${filtrosActivos > 0 ? ', con los filtros' : ''}`, cantidad: showExportar ? eventosVisibles().length : 0 }]}
+                contenido={{ pdf: 'Tabla para imprimir', excel: 'Una fila por muestreo' }}
+                nombreArchivo={`Calendario_${periodoVisible().replace(/\s+/g, '_')}`}
+                obtener={(_alcance, formato) => exportacionesService.calendario(
+                    `Calendario de muestreos, ${periodoVisible()}${filtrosActivos > 0 ? ' (con filtros)' : ''}`, filasParaExportar(), formato,
+                )}
             />
 
             {filtrosActivos > 0 && (
@@ -1278,7 +1348,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
             </div>
 
             <Dialog open={!!selectedEvent} onOpenChange={(open) => { if (!open) setSelectedEvent(null); }}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[720px]">
+                <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-[min(960px,calc(100vw-3rem))]">
                     <DialogHeader>
                         <div className="flex items-center justify-between pr-6">
                             <DialogTitle>{selectedEvent?.punto_muestreo ? `Punto «${selectedEvent.punto_muestreo}»` : 'Resumen de Muestreo'} · {selectedEvent?.correlativo}</DialogTitle>
@@ -1316,10 +1386,16 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
 
                             <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
                                 <StaticField label="Contacto Empresa" value={selectedEvent.contacto || ''} />
+                                <StaticField label="Teléfono Contacto" value={selectedEvent.telefono_contacto || '—'} />
                                 <StaticField label="E-mail Contacto" value={selectedEvent.correo_contacto || ''} />
+                                <StaticField label="Cliente" value={selectedEvent.cliente || '—'} />
+                                <StaticField label="Ubicación del centro" value={selectedEvent.ubicacion_centro || '—'} />
+                                <StaticField label="Análisis" value={textoAnalisis(selectedEvent)} />
+                                <StaticField label="Laboratorios" value={selectedEvent.laboratorios || '—'} />
                             </div>
 
                             <StaticField label="Glosa / Tabla" value={selectedEvent.glosa} />
+                            <Indicaciones textos={unicos([selectedEvent.indicacion_muestreador])} />
 
                             <SectionDivider>Gestión de Agenda</SectionDivider>
 
@@ -1445,7 +1521,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
 
             {/* ── Visita completa: lo común una sola vez y la lista de sus puntos ── */}
             <Dialog open={!!visita && !showQuitarVisita && !showCancelVisita} onOpenChange={(o) => { if (!o) setVisita(null); }}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[720px]">
+                <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto sm:max-w-[min(960px,calc(100vw-3rem))]">
                     {visita && (() => {
                         const base = visita[0];
                         const cancelados = visita.filter((x) => isCancelledEvent(x));
@@ -1511,17 +1587,23 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                         <StaticField label={isPuntualEvent(base) ? 'Fecha de muestreo' : 'Instalación'} value={fechaDe(base.fecha)} />
                                         {!isPuntualEvent(base) && <StaticField label="Retiro" value={fechaDe(base.fecha_retiro)} />}
                                         <StaticField label="Base de operaciones" value={base.base_operaciones} />
+                                        <StaticField label="Cliente" value={base.cliente || '—'} />
                                         <StaticField label="Contacto" value={base.contacto || ''} />
+                                        <StaticField label="Teléfono contacto" value={base.telefono_contacto || '—'} />
                                         <StaticField label="E-mail contacto" value={base.correo_contacto || ''} />
+                                        <StaticField label="Ubicación del centro" value={base.ubicacion_centro || '—'} />
+                                        <StaticField label="Laboratorios" value={unicos(visita.map((x) => x.laboratorios)).join(', ') || '—'} />
                                     </div>
                                     <StaticField label="Glosa / Tabla" value={base.glosa} />
+                                    <Indicaciones textos={unicos(visita.map((x) => x.indicacion_muestreador))} />
                                     <SectionDivider>Puntos de la visita</SectionDivider>
-                                    <div className="overflow-hidden rounded-lg border border-border">
+                                    <div className="overflow-x-auto rounded-lg border border-border">
                                         <table className="w-full border-collapse text-[13px]">
                                             <thead>
                                                 <tr className="bg-muted/40 text-left text-xs font-medium text-muted-foreground">
                                                     <th className="px-3 py-2">Punto de muestreo</th>
                                                     <th className="px-3 py-2">Servicio</th>
+                                                    <th className="px-3 py-2">Análisis</th>
                                                     <th className="px-3 py-2">Estado</th>
                                                     <th className="px-3 py-2 text-right">Acciones</th>
                                                 </tr>
@@ -1534,6 +1616,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                                         <tr key={`${ev.id}-${ev.tipo_evento}`} className="border-t border-border">
                                                             <td className={cn('px-3 py-1.5 font-medium', isCancelledEvent(ev) && 'line-through opacity-60')}>{ev.punto_muestreo || `Ficha ${ev.ficha_correlativo || ev.id}`}</td>
                                                             <td className="px-3 py-1.5 text-muted-foreground">{ev.correlativo}</td>
+                                                            <td className="px-3 py-1.5 text-muted-foreground">{textoAnalisis(ev)}</td>
                                                             <td className="px-3 py-1.5">
                                                                 <Badge variant={STATUS_VARIANT[color]}>{etiquetaEstado(ev)}</Badge>
                                                                 {isCancelledEvent(ev) && ev.motivo_cancelacion && <span className="mt-0.5 block text-[11px] text-destructive" title={ev.motivo_cancelacion}>{ev.motivo_cancelacion}</span>}
@@ -1558,9 +1641,9 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                         <p className="m-0 text-xs text-muted-foreground">Los puntos ya ejecutados no se pueden cancelar ni desagendar; las acciones de la visita afectan solo a los {activos.length} que faltan.</p>
                                     )}
                                 </div>
-                                <DialogFooter className="gap-2 sm:justify-between">
+                                <DialogFooter className="flex-wrap gap-2 sm:justify-between">
                                     <Button variant="outline" onClick={() => setVisita(null)}>Cerrar</Button>
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-wrap justify-end gap-2">
                                         {activos.length > 0 && (
                                             <ProtectedContent permission={['FI_GEST_ASIG', 'MA_CALENDARIO_CANCELAR']}>
                                                 <Button variant="outline" onClick={() => setShowQuitarVisita(true)} title="Vuelve a dejar los puntos que faltan pendientes de coordinar (sin cancelar)">Quitar asignación de la visita</Button>

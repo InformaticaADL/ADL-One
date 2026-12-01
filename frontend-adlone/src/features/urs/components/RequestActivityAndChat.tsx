@@ -23,8 +23,34 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
     const { token } = useAuth();
     const { showToast } = useToast();
 
+    // Chat en vivo: mientras la solicitud está abierta y la pestaña visible, se piden los mensajes cada pocos segundos (los muestreadores
+    // responden desde ADL SAMPLING). Solo se actualiza el chat; el resto del panel se recarga únicamente si cambió el estado.
+    const [enVivo, setEnVivo] = useState<{ id: number; conversacion: any[] } | null>(null);
+    const conversacion = enVivo?.id === request.id_solicitud ? enVivo!.conversacion : (request.conversacion || []);
+    const recargar = useRef(onReload);
+    recargar.current = onReload;
+    useEffect(() => {
+        setEnVivo(null);
+        let activo = true;
+        let consultando = false;
+        const consultar = async () => {
+            if (consultando || document.hidden) return;
+            consultando = true;
+            try {
+                const datos = await ursService.getRequestDetail(request.id_solicitud);
+                if (!activo) return;
+                setEnVivo({ id: request.id_solicitud, conversacion: datos.conversacion || [] });
+                if (datos.estado !== request.estado) recargar.current();
+            } catch { /* sin conexión: se reintenta en la próxima vuelta */ } finally { consultando = false; }
+        };
+        const reloj = window.setInterval(consultar, REVISAR_CADA_MS);
+        return () => { activo = false; window.clearInterval(reloj); };
+    }, [request.id_solicitud, request.estado, request.conversacion]);
+
     const scrollToBottom = () => { viewport.current?.scrollTo({ top: viewport.current.scrollHeight, behavior: 'smooth' }); };
-    useEffect(() => { scrollToBottom(); }, [request.conversacion]);
+    const chatMessages = useMemo(() => conversacion.filter((m: any) => !m.es_sistema), [conversacion]);
+    const ultimo = chatMessages.length ? chatMessages[chatMessages.length - 1].id_comentario : 0;
+    useEffect(() => { scrollToBottom(); }, [ultimo, request.id_solicitud]);
 
     const handleSendMessage = async () => {
         if (!comment.trim() && files.length === 0) return;
@@ -62,8 +88,6 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
         return d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
     };
 
-    const chatMessages = useMemo(() => (request.conversacion || []).filter((m: any) => !m.es_sistema), [request.conversacion]);
-
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background">
             <div className="flex shrink-0 items-center gap-2 border-b border-border p-3">
@@ -82,7 +106,7 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
                         const prevDate = i > 0 ? new Date(chatMessages[i - 1].fecha).toDateString() : null;
                         const showDateSep = msgDate !== prevDate;
                         return (
-                            <React.Fragment key={i}>
+                            <React.Fragment key={msg.id_comentario ?? i}>
                                 {showDateSep && (
                                     <div className="my-1 flex items-center gap-2">
                                         <div className="h-px flex-1 bg-border" />
@@ -92,8 +116,10 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
                                 )}
                                 <div className={cn('flex max-w-[85%] flex-col', isOwn ? 'self-end items-end' : 'self-start items-start')}>
                                     <div className="mb-0.5 flex items-center gap-1.5">
-                                        <span className="text-[11px] font-bold" style={{ color: isOwn ? 'var(--sc-primary)' : userColor }}>{msg.nombre_usuario}</span>
-                                        <span className="text-[11px] text-muted-foreground">{new Date(msg.fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                        <span className="text-[11px] font-bold" style={{ color: isOwn ? 'var(--sc-primary)' : userColor }}>
+                                            {msg.nombre_rol === 'Muestreador' ? `Muestreador ${msg.nombre_usuario}` : msg.nombre_usuario}
+                                        </span>
+                                        <span className="text-[11px] text-muted-foreground">{fechaYHora(msg.fecha)}</span>
                                     </div>
                                     <div className={cn(
                                         'whitespace-pre-wrap break-words rounded-xl border border-border px-3 py-2 text-sm leading-relaxed',
@@ -179,6 +205,15 @@ const RequestActivityAndChat: React.FC<RequestActivityAndChatProps> = ({ request
             )}
         </div>
     );
+};
+
+const REVISAR_CADA_MS = 4000;
+
+/** «30-11-2026 13:24», en la hora del equipo. */
+const fechaYHora = (valor: string) => {
+    const d = new Date(valor);
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return Number.isNaN(d.getTime()) ? '' : `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
 };
 
 const BUBBLE_COLORS = ['#1677ff', '#389e0d', '#d46b08', '#722ed1', '#c41d7f', '#2f54eb', '#08979c', '#7cb305', '#531dab'];

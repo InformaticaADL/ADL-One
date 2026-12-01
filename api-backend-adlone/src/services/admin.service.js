@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../utils/logger.js';
 import ursService from './urs.service.js';
+import { cambiosDeMuestreador } from '../utils/actualizacionMuestreador.js';
 
 // mae_muestreador_documento.id_competencia llega con una migración: hasta que
 // se ejecute, los documentos se siguen listando (como generales) en vez de
@@ -189,23 +190,14 @@ export const adminService = {
     },
 
     updateMuestreador: async (id, data) => {
-        // MS-05: si la clave llega vacía o undefined, conservar la actual (leer y reenviar).
-        let claveToSend = data.clave;
-        if (claveToSend === undefined || claveToSend === null || String(claveToSend).trim() === '') {
-            const pool = await getConnection();
-            const cur = await pool.request()
-                .input('id', sql.Numeric(10, 0), Number(id))
-                .query('SELECT clave_usuario FROM mae_muestreador WHERE id_muestreador = @id');
-            claveToSend = cur.recordset[0]?.clave_usuario || '';
+        // Actualización directa (no por MAM_Admin_Muestreador_Update): la clave solo se escribe si viene una nueva.
+        const cambios = cambiosDeMuestreador(data);
+        if (cambios.length) {
+            const poolCambios = await getConnection();
+            const peticion = poolCambios.request().input('id', sql.Numeric(10, 0), Number(id));
+            for (const c of cambios) peticion.input(c.parametro, sql.VarChar(c.largo ?? sql.MAX), c.valor);
+            await peticion.query(`UPDATE mae_muestreador SET ${cambios.map((c) => `${c.columna} = @${c.parametro}`).join(', ')} WHERE id_muestreador = @id`);
         }
-        // SP: MAM_Admin_Muestreador_Update @Id, @Nombre, @Correo, @Clave, @Firma
-        await callSP('MAM_Admin_Muestreador_Update', {
-            Id: id,
-            Nombre: data.nombre,
-            Correo: data.correo,
-            Clave: claveToSend,
-            Firma: data.firma
-        });
         const pool = await getConnection();
         const req = pool.request();
         req.input('id', sql.Numeric(10, 0), Number(id));
@@ -1127,7 +1119,7 @@ export const adminService = {
                 FROM App_Ma_FichaIngresoServicio_ENC f
                 LEFT JOIN mae_empresa e ON f.id_empresa = e.id_empresa
                 LEFT JOIN mae_centro c ON f.id_centro = c.id_centro
-                LEFT JOIN mae_empresa es ON f.id_empresaservicio = es.id_empresa
+                LEFT JOIN mae_empresaservicios es ON f.id_empresaservicio = es.id_empresaservicio
                 LEFT JOIN mae_objetivomuestreo_ma om ON f.id_objetivomuestreo_ma = om.id_objetivomuestreo_ma
                 LEFT JOIN mae_subarea sa ON f.id_subarea = sa.id_subarea
                 LEFT JOIN mae_usuario u ON f.id_usuario = u.id_usuario
@@ -1162,7 +1154,7 @@ export const adminService = {
                 request.input('empresaFacturar', sql.VarChar, params.empresaFacturar);
             }
             if (params.empresaServicio) {
-                filterQuery += ' AND es.nombre_empresa = @empresaServicio';
+                filterQuery += ' AND es.nombre_empresaservicios = @empresaServicio';
                 request.input('empresaServicio', sql.VarChar, params.empresaServicio);
             }
             if (params.centro) {

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { escucharErrores } from '../../../lib/mensajesError';
 import API_CONFIG from '../../../config/api.config';
 
 const axiosInstance = axios.create({
@@ -8,6 +9,8 @@ const axiosInstance = axios.create({
         'Content-Type': 'application/json'
     }
 });
+
+escucharErrores(axiosInstance);
 
 // Copy interceptors from apiClient to ensure auth token is sent
 axiosInstance.interceptors.request.use(

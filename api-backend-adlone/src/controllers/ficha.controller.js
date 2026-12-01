@@ -1,4 +1,5 @@
 import fichaService from '../services/ficha.service.js';
+import informeLaboratorioService from '../services/informeLaboratorio.service.js';
 import logger from '../utils/logger.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
@@ -791,7 +792,9 @@ class FichaIngresoController {
                 return errorResponse(res, 'El código de caso no puede superar los 10 caracteres', 400);
             }
 
+            const antes = await informeLaboratorioService.antesDeAsignar(idAgendamam);
             const result = await fichaService.updateCasoAdlab(idAgendamam, casoAdlab.trim(), { alcance, idsAgenda });
+            await informeLaboratorioService.registrarAsignacionOi(antes, req.user);
             return successResponse(res, result, 'Código de caso asignado exitosamente');
         } catch (err) {
             logger.error('Error in updateCasoAdlab controller:', err);

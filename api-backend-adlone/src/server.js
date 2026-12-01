@@ -47,6 +47,9 @@ import verificacionTemperaturaRoutes from './routes/verificacionTemperatura.rout
 import firmaRemotaRoutes from './routes/firmaRemota.routes.js';
 import fichaFirmaRoutes from './routes/fichaFirma.routes.js';
 import fichaFirmaInternaRoutes from './routes/fichaFirmaInterna.routes.js';
+import ursInternaRoutes from './routes/ursInterna.routes.js';
+import informeLaboratorioRoutes from './routes/informeLaboratorio.routes.js';
+import exportacionesRoutes from './routes/exportaciones.routes.js';
 import revisionDocumentalRoutes from './routes/revisionDocumental.routes.js';
 import puestaMarchaRoutes from './routes/puestaMarcha.routes.js';
 import verificacionCaudalRoutes from './routes/verificacionCaudal.routes.js';
@@ -256,8 +259,11 @@ app.use('/api/calidad/quejas-apelaciones', quejasApelacionesRoutes); // G. Calid
 app.use('/api/calidad', calidadRoutes); // G. Calidad → Calidad: archivo de quejas cerradas, listado OI-FoGe-06 y auditorías internas (base ADL-One)
 app.use('/api/programa-mantencion', programaMantencionRoutes); // OI-FoGe-23: programa de mantención y calibración externa (Plan y Revisión documental)
 app.use('/api/verificaciones-terreno', verificacionTerrenoRoutes); // G.C. MAM: OI-FoGe-26, OI-FoMa-03 y OI-FoMa-19, llenados desde el folio del muestreo
+app.use('/api/urs-interno', ursInternaRoutes); // chat de solicitudes desde ADL SAMPLING (clave interna)
 app.use('/api/firmas-fichas-interno', fichaFirmaInternaRoutes); // quien recibe un equipo, desde ADL SAMPLING (clave interna)
 app.use('/api/firmas-fichas', fichaFirmaRoutes); // fichas de equipo enviadas a firmar (Solicitudes > Firmas pendientes)
+app.use('/api/informe-laboratorio', informeLaboratorioRoutes); // N° de informe de laboratorio por parámetro (GEM)
+app.use('/api/exportaciones', exportacionesRoutes); // botón «Exportar»: fichas y calendario, en PDF o Excel
 app.use('/api/analysis', analysisRoutes);
 app.use('/api/analysis', kpiAnalystRoutes);
 app.use('/api/fichas', bulkFichaRoutes); // Must be BEFORE fichaRoutes (/:id would swallow /bulk-*)

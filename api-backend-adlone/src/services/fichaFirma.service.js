@@ -7,6 +7,7 @@ import firmaDigitalService from './firmaDigital.service.js';
 import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { esImagen, firmaDeMuestreador } from './firmaMuestreador.js';
 import { avisarEnLaApp, comoFirmante, hayTablaRecibe, insertarRecibe, leerRecibe, receptorDe, recibePorFichas, resolverRecibe } from './fichaFirmaRecibe.js';
+import { FIRMO_EN_PERSONA, advertenciasDeEquipo, estadoParaQuienRecibe, faltanPorFirmar, fechaDeArea, pasosDeEntrega, puedeVerQuienRecibe } from './fichaFirmaHistorial.js';
 
 // Fichas de equipo que se envían a firmar (migrations/add_firmas_pendientes_fichas.sql).
 //
@@ -93,13 +94,14 @@ const puedeVer = async (pool, f, idUsuario) => puedeVerPropia(f, idUsuario) || p
 const fichaDeQuienRecibe = async (pool, id, idMuestreador) => {
     await exigirTablas(pool);
     const recibe = await leerRecibe(pool, id);
-    if (!recibe || Number(recibe.id_muestreador) !== Number(idMuestreador) || recibe.estado === 'ANULADA') throw error('No tiene esta ficha por recibir.', 404);
+    if (!recibe || Number(recibe.id_muestreador) !== Number(idMuestreador) || !puedeVerQuienRecibe(recibe)) throw error('No tiene esta ficha por recibir.', 404);
     return { f: await cargarFicha(pool, id), recibe };
 };
 
 const pdfDe = (f) => {
     const imagen = (rol) => f.firmantes.find((x) => x.rol === rol && x.estado === 'FIRMADA')?.imagen || '';
-    return fichasEquipoService.entregaPdf({ ...f.datos, firma_entrega: imagen('ENTREGA'), firma_area: imagen('RESPONSABLE_AREA') }, null);
+    const area = f.firmantes.find((x) => x.rol === 'RESPONSABLE_AREA');
+    return fichasEquipoService.entregaPdf({ ...f.datos, ...fechaDeArea(f.datos, area), firma_entrega: imagen('ENTREGA'), firma_area: imagen('RESPONSABLE_AREA') }, null);
 };
 
 /**
@@ -420,7 +422,9 @@ const fichaFirmaService = {
             return propia && mios.some((m) => m.rol === rol) ? propia : '';
         };
         const equipo = f.datos.firma_equipo || (mios.some((m) => m.rol === 'ENTREGA') && esImagen(imagenEquipo) ? imagenEquipo : '');
-        return fichasEquipoService.entregaPdf({ ...f.datos, firma_equipo: equipo, firma_entrega: de('ENTREGA'), firma_area: de('RESPONSABLE_AREA') }, null);
+        const area = f.firmantes.find((x) => x.rol === 'RESPONSABLE_AREA');
+        const firmandoArea = propia && mios.some((m) => m.rol === 'RESPONSABLE_AREA') ? hoyYmd() : null;
+        return fichasEquipoService.entregaPdf({ ...f.datos, ...fechaDeArea(f.datos, area, firmandoArea), firma_equipo: equipo, firma_entrega: de('ENTREGA'), firma_area: de('RESPONSABLE_AREA') }, null);
     },
 
     /** Firma la ficha quien la tiene pendiente: con su firma registrada o con la imagen que llega (dibujada o del celular). */
@@ -457,7 +461,7 @@ const fichaFirmaService = {
             await pool.request().input('id', sql.Int, Number(id)).input('datos', sql.NVarChar(sql.MAX), JSON.stringify(conRecepcion))
                 .query('UPDATE mae_ficha_firma SET datos = @datos WHERE id_ficha_firma = @id');
             f.datos = conRecepcion;
-            if (enApp) await resolverRecibe(pool, id, 'ANULADA', { motivo: 'Firmó en persona' });
+            if (enApp) await resolverRecibe(pool, id, 'ANULADA', { motivo: FIRMO_EN_PERSONA });
             // Quien recibe acaba de firmar la recepción: se le habilita su Puesta en Marcha.
             await pedirPuestaEnMarcha(pool, Number(id), usuario);
         }
@@ -491,7 +495,7 @@ const fichaFirmaService = {
         if (recibe?.estado === 'PENDIENTE' || f.firmantes.some((x) => x.estado !== 'FIRMADA')) return;
         const de = (rol) => f.firmantes.find((x) => x.rol === rol);
         const creador = { id: Number(f.id_usuario_crea), name: f.nombre_crea };
-        const body = { ...f.datos, firma_entrega: de('ENTREGA')?.imagen || '', firma_area: de('RESPONSABLE_AREA')?.imagen || '' };
+        const body = { ...f.datos, ...fechaDeArea(f.datos, de('RESPONSABLE_AREA')), firma_entrega: de('ENTREGA')?.imagen || '', firma_area: de('RESPONSABLE_AREA')?.imagen || '' };
         const pdf = await fichasEquipoService.entregaPdf(body, creador);
         const firmas = [];
         if (recibe?.estado === 'ACEPTADA') {
@@ -588,7 +592,8 @@ const fichaFirmaService = {
             `${recibe.nombre} aceptó la entrega de ${f.codigo_equipo || f.nombre_equipo} desde ADL SAMPLING.`, Number(id));
         // Firmó la recepción: se le habilita su Puesta en Marcha, que rellena desde ADL SAMPLING.
         await pedirPuestaEnMarcha(pool, Number(id), { id: Number(f.id_usuario_crea), name: f.nombre_crea });
-        if (f.firmantes.some((x) => x.estado === 'PENDIENTE')) return { completa: false };
+        const faltan = faltanPorFirmar(f.firmantes);
+        if (faltan.length) return { completa: false, faltan };
         try {
             await this.completar(id);
             return { completa: true };
@@ -613,6 +618,51 @@ const fichaFirmaService = {
             await notificar(idUsuario, 'Entrega de equipo rechazada', `${f.codigo_equipo || f.nombre_equipo}. ${texto}`, Number(id));
         }
         await anularPuestaDeLaEntrega(Number(id), `Entrega rechazada. ${texto}`, { id: Number(f.id_usuario_crea), name: recibe.nombre });
+    },
+
+    /** Las fichas que este muestreador ya respondió (o que se cancelaron), con quién firmó, cuándo y quién falta. */
+    async historialMuestreador(idMuestreador) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        if (!(await hayTablaRecibe(pool))) return [];
+        const filas = (await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador)).query(`
+            SELECT TOP 100 f.id_ficha_firma, f.id_equipo, f.codigo_equipo, f.nombre_equipo, f.nombre_crea, f.estado AS estado_ficha, f.motivo_cancelacion,
+                   CONVERT(varchar(16), f.fecha_creacion, 120) AS fecha_creacion,
+                   r.nombre, r.estado, r.motivo, CONVERT(varchar(16), r.fecha_respuesta, 120) AS fecha_respuesta
+            FROM mae_ficha_firma_recibe r JOIN mae_ficha_firma f ON f.id_ficha_firma = r.id_ficha_firma
+            WHERE r.id_muestreador = @m AND NOT (r.estado = 'PENDIENTE' AND f.estado = 'PENDIENTE')
+            ORDER BY ISNULL(r.fecha_respuesta, f.fecha_creacion) DESC`)).recordset;
+        if (!filas.length) return [];
+        const ids = filas.map((x) => Number(x.id_ficha_firma)).join(',');
+        const firmantes = (await pool.request().query(`
+            SELECT id_ficha_firma, rol, nombre, estado, CONVERT(varchar(16), fecha_firma, 120) AS fecha_firma
+            FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
+        return filas.map((x) => {
+            const estado = estadoParaQuienRecibe(x.estado_ficha, x);
+            const suyos = firmantes.filter((p) => p.id_ficha_firma === x.id_ficha_firma);
+            return {
+                id_ficha_firma: x.id_ficha_firma,
+                id_equipo: x.id_equipo,
+                codigo_equipo: x.codigo_equipo,
+                nombre_equipo: x.nombre_equipo,
+                estado,
+                motivo: estado === 'RECHAZADO' ? x.motivo : estado === 'CANCELADO' ? x.motivo_cancelacion : null,
+                fecha: x.fecha_respuesta || x.fecha_creacion,
+                puede_ver: puedeVerQuienRecibe(x),
+                pasos: pasosDeEntrega(x, suyos, x),
+            };
+        }).filter((x) => x.estado);
+    },
+
+    /** Motivos para revisar el equipo antes de enviar su ficha de entrega a firmar (no impide enviarla). */
+    async advertencias(idEquipo, responsable) {
+        if (!Number(idEquipo)) return [];
+        const pool = await getConnection();
+        const e = (await pool.request().input('e', sql.Numeric(10, 0), Number(idEquipo)).query(`
+            SELECT e.Estado, e.habilitado, e.modalidad_control, CONVERT(varchar(10), e.Siguiente_verificacion, 23) AS siguiente_verificacion,
+                   m.nombre_muestreador AS nombre_asignado
+            FROM mae_equipo e LEFT JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador WHERE e.id_equipo = @e`)).recordset[0];
+        return advertenciasDeEquipo(e, responsable, hoyYmd());
     },
 
     /** ¿Esta persona tiene esta ficha pendiente de firma? (para generar su código QR) */

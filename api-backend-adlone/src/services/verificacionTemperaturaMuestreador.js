@@ -31,6 +31,21 @@ export const resumenParaLaApp = (v) => ({
     observacion: v.observacion || null,
 });
 
+export const historialDeVerificacion = (v) => ({
+    id_verificacion: v.id_verificacion,
+    id_equipo: v.id_equipo,
+    codigo_equipo: v.codigo_equipo,
+    nombre_equipo: v.nombre_equipo,
+    estado: 'COMPLETO',
+    motivo: null,
+    fecha: v.fecha_firma,
+    puede_ver: true,
+    pasos: [
+        ...(v.fecha_envio ? [{ texto: 'Enviado', nombre: v.enviada_por || null, estado: 'HECHO', fecha: v.fecha_envio }] : []),
+        { texto: 'Firma del muestreador', nombre: v.nombre, estado: 'HECHO', fecha: v.fecha_firma },
+    ],
+});
+
 const leerPropia = async (id, idMuestreador) => {
     const pool = await getConnection();
     const ficha = (await pool.request().input('id', sql.Int, Number(id)).query(`SELECT * FROM ${TABLA} WHERE id_verificacion = @id`)).recordset[0];
@@ -89,6 +104,24 @@ const verificacionTemperaturaMuestreadorService = {
             return lista;
         } catch (e) {
             logger.error(`No se pudieron leer las verificaciones de temperatura por firmar del muestreador ${idMuestreador}:`, e);
+            return [];
+        }
+    },
+
+    /** Las que este muestreador ya firmó, con la misma forma que el historial de fichas de entrega. */
+    async historial(idMuestreador) {
+        try {
+            const pool = await getConnection();
+            if (!(await pool.request().query(`SELECT OBJECT_ID('${TABLA}', 'U') AS id`)).recordset[0]?.id) return [];
+            const r = await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador)).query(`
+                SELECT TOP 100 v.id_verificacion, v.id_equipo, v.codigo_equipo, v.nombre_equipo, RTRIM(m.nombre_muestreador) AS nombre,
+                       CONVERT(varchar(16), v.fecha_envio_firma, 120) AS fecha_envio, CONVERT(varchar(16), v.fecha_firma, 120) AS fecha_firma,
+                       (SELECT TOP 1 ISNULL(NULLIF(LTRIM(RTRIM(u.usuario)), ''), u.nombre_usuario) FROM mae_usuario u WHERE u.id_usuario = v.id_usuario_envio_firma) AS enviada_por
+                FROM ${TABLA} v JOIN mae_muestreador m ON m.id_muestreador = v.id_muestreador
+                WHERE v.estado = 'FIRMADA' AND v.id_muestreador = @m ORDER BY v.fecha_firma DESC, v.id_verificacion DESC`);
+            return r.recordset.map(historialDeVerificacion);
+        } catch (e) {
+            logger.error(`No se pudo leer el historial de verificaciones del muestreador ${idMuestreador}:`, e);
             return [];
         }
     },

@@ -76,14 +76,14 @@ export const resolverRecibe = async (pool, idFicha, estado, { idFirma = null, mo
 };
 
 /** Notificación al teléfono (la envía ADL SAMPLING). Si no se puede, solo queda en el log: la ficha igual aparece en la app. */
-export const avisarEnLaApp = async (idMuestreador, titulo, mensaje) => {
+export const avisarEnLaApp = async (idMuestreador, titulo, mensaje, extra = {}) => {
     const base = process.env.APP_MAM_API_URL;
     if (!base || !process.env.INTERNAL_API_KEY) return;
     try {
         const r = await fetch(`${base}/documentos/interno/aviso`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_KEY },
-            body: JSON.stringify({ id_muestreador: Number(idMuestreador), titulo, mensaje }),
+            body: JSON.stringify({ ...extra, id_muestreador: Number(idMuestreador), titulo, mensaje }),
             signal: AbortSignal.timeout(10000),
         });
         if (!r.ok) logger.warn(`Aviso en ADL SAMPLING no enviado al muestreador ${idMuestreador}: HTTP ${r.status}`);

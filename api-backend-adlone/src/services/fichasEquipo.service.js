@@ -542,6 +542,8 @@ const entregaPdf = async (body = {}, usuario = null) => {
     for (const c of CAMPOS_ENTREGA) d[c] = body[c] === undefined || body[c] === null ? '' : String(body[c]).slice(0, c === 'observaciones' ? 2000 : 300);
     if (!d.codigo.trim() && !d.nombre.trim()) throw error('Indique al menos el nombre o el código del equipo');
     d.firma_equipo = imagenFirma(body.firma_equipo);
+    // Solo lo marcan las fichas enviadas a firmar (fichaFirmaHistorial.js): sin la firma del área, su fecha queda en blanco.
+    d.area_por_firmar = body.area_por_firmar === true;
     // Quien recibe el equipo firma el día que lo recibe: esa es la fecha de recepción, salvo que se escriba otra.
     if (d.firma_equipo && !d.fecha_recepcion.trim()) d.fecha_recepcion = hoyChile();
     d.firma_area = imagenFirma(body.firma_area);

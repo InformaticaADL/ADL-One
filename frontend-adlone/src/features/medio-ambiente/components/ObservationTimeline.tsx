@@ -161,6 +161,7 @@ export const ObservationTimeline: React.FC<ObservationTimelineProps> = ({ fichaI
             'CANCELACION_MUESTREO': 'con un muestreo cancelado por Coordinación',
             'CANCELACION_FICHA': 'cancelada',
             'OBSERVACION_MUESTREADOR': 'con observación para el muestreador',
+            'INFORME_LABORATORIO': 'con cambios en el informe de laboratorio',
         };
 
         if (actionMap[action]) return actionMap[action];

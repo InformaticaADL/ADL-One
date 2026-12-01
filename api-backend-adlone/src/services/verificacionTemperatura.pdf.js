@@ -33,7 +33,7 @@ const fmtFecha = (v) => {
     if (!v) return '';
     const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
     const [y, m, d] = s.split('-');
-    return d && m && y ? `${d}/${m}/${y}` : s;
+    return d && m && y ? `${d}-${m}-${y}` : s;
 };
 
 /** Celda con borde y texto centrado verticalmente. */
@@ -101,8 +101,8 @@ export const generarPdfVerificacion = (v) => new Promise((resolve, reject) => {
             celda(doc, xG, y, G, 26, 'Área\nGestión de\nCalidad', { size: 6, align: 'left' });
             celda(doc, xH, y, H, 26, 'Unidad\nNo Aplica', { size: 6, align: 'left' });
             celda(doc, xG, y + 26, G + H, 18, v.encabezado?.version || 'Versión 03', { bold: true, size: 8.5 });
-            celda(doc, xG, y + 44, G, hH - 44, `Fecha Vigencia\n${v.encabezado?.vigencia || '20/06/2016'}`, { size: 6 });
-            celda(doc, xH, y + 44, H, hH - 44, `Fecha Revisión\n${v.encabezado?.revision || '12/01/2026'}`, { size: 6 });
+            celda(doc, xG, y + 44, G, hH - 44, `Fecha Vigencia\n${String(v.encabezado?.vigencia || '20-06-2016').replaceAll('/', '-')}`, { size: 6 });
+            celda(doc, xH, y + 44, H, hH - 44, `Fecha Revisión\n${String(v.encabezado?.revision || '12-01-2026').replaceAll('/', '-')}`, { size: 6 });
             y += hH;
             // B7:H8 — "CODIGO:" a la izquierda y el nombre del formulario a la derecha.
             celda(doc, xB, y, W, 22, '');

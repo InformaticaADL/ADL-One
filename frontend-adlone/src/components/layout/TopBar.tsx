@@ -47,7 +47,9 @@ export function NotificationBell({ compact }: CompactProp) {
     const unreadCount = notifications.filter((n) => !n.leido).length;
 
     const [notifOpen, setNotifOpen] = useState(false);
-    const [showBubble, setShowBubble] = useState(false);
+    // Aviso emergente: 0 = oculto; cada aviso nuevo cambia el número y reinicia su tiempo en pantalla.
+    const [aviso, setAviso] = useState(0);
+    const showBubble = aviso > 0;
     const [bubblePosition, setBubblePosition] = useState<{ top: number; right: number } | null>(null);
     const isFirstLoad = useRef(true);
     const prevUnreadCount = useRef(0);
@@ -60,18 +62,20 @@ export function NotificationBell({ compact }: CompactProp) {
     }, []);
 
     useEffect(() => {
-        if (isFirstLoad.current) {
-            prevUnreadCount.current = unreadCount;
-            return;
-        }
-        if (unreadCount > prevUnreadCount.current && unreadCount > 0 && !notifOpen) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            if (localStorage.getItem('adl-pref-aviso-emergente') !== 'no') setShowBubble(true);
-            const timer = setTimeout(() => setShowBubble(false), 5000);
-            return () => clearTimeout(timer);
-        }
+        const subio = !isFirstLoad.current && unreadCount > prevUnreadCount.current;
         prevUnreadCount.current = unreadCount;
+        if (subio && !notifOpen && localStorage.getItem('adl-pref-aviso-emergente') !== 'no') {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setAviso((n) => n + 1);
+        }
     }, [unreadCount, notifOpen]);
+
+    // Se cierra solo a los 5 segundos aunque entretanto cambie el contador (antes, si el aviso se marcaba leído enseguida, quedaba fijo en pantalla).
+    useEffect(() => {
+        if (!aviso) return undefined;
+        const timer = setTimeout(() => setAviso(0), 5000);
+        return () => clearTimeout(timer);
+    }, [aviso]);
 
     // Compute notification bubble position in layout phase to avoid reading ref during render
     useLayoutEffect(() => {
@@ -90,7 +94,7 @@ export function NotificationBell({ compact }: CompactProp) {
             <NotificationPopover opened={notifOpen} onClose={() => setNotifOpen(false)}>
                 <button
                     title="Notificaciones"
-                    onClick={() => { setNotifOpen((v) => !v); setShowBubble(false); }}
+                    onClick={() => { setNotifOpen((v) => !v); setAviso(0); }}
                     className={cn(
                         'relative flex items-center justify-center rounded-lg transition-colors',
                         compact ? 'h-11 w-11' : 'h-10 w-10',
@@ -109,8 +113,10 @@ export function NotificationBell({ compact }: CompactProp) {
 
             {showBubble && !notifOpen && bubblePosition && createPortal(
                 <div
+                    role="status"
+                    onClick={() => setAviso(0)}
                     style={{ top: bubblePosition.top, right: bubblePosition.right }}
-                    className="fixed z-[2200] w-max max-w-[min(320px,calc(100vw-16px))] rounded-xl border border-border border-t-4 border-t-primary bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-2xl"
+                    className="fixed z-[2200] cursor-pointer w-max max-w-[min(320px,calc(100vw-16px))] rounded-xl border border-border border-t-4 border-t-primary bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-2xl"
                 >
                     <p>{notifications[0]?.titulo || '¡Nueva notificación!'}</p>
                     {notifications[0]?.mensaje && (

@@ -566,6 +566,18 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
     const firmanteArea = entrega ? responsablesEnt.find((r) => r.nombre === entrega.responsable_area) : undefined;
     // Pueden ser la misma persona: firma una sola vez y vale para los dos cargos.
     const puedeEnviarAFirma = tipo === 'entrega' && puedeGenerar && !!firmanteEntrega && !!firmanteArea;
+    // Al revisar el envío se avisa si el equipo está vencido, deshabilitado o asignado a otra persona (no impide enviarla).
+    const [advertencias, setAdvertencias] = useState<string[]>([]);
+    const recibeEquipo = entrega?.responsable_equipo ?? '';
+    useEffect(() => {
+        setAdvertencias([]);
+        if (!envioAbierto || !idEquipo) return undefined;
+        let vigente = true;
+        fichaFirmaService.advertencias(idEquipo, recibeEquipo)
+            .then((a) => { if (vigente) setAdvertencias(a); })
+            .catch(() => { /* sin la revisión, la ficha se envía igual */ });
+        return () => { vigente = false; };
+    }, [envioAbierto, idEquipo, recibeEquipo]);
     const enviarAFirma = async () => {
         if (!entrega || !firmanteEntrega || !firmanteArea) return;
         setEnviando(true);
@@ -1694,6 +1706,14 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                 <div><dt className="text-[11px] text-muted-foreground">Observaciones</dt><dd className="line-clamp-2">{entrega.observaciones || '—'}</dd></div>
                             </div>
                         </dl>
+                    )}
+                    {advertencias.length > 0 && (
+                        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                            <p className="font-semibold">Revise el equipo antes de enviar</p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                {advertencias.map((a) => <li key={a}>{a}</li>)}
+                            </ul>
+                        </div>
                     )}
                     <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => accion('ver')} disabled={!!generando}>
                         <IconEye size={15} /> {generando === 'ver' ? 'Generando…' : 'Ver la ficha antes de enviarla'}

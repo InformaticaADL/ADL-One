@@ -1,5 +1,6 @@
 import axios from 'axios';
 import API_CONFIG from './api.config';
+import { escucharErrores } from '../lib/mensajesError';
 
 /**
  * Centralized Axios Instance with Automatic Token Injection.
@@ -24,5 +25,9 @@ apiClient.interceptors.request.use(
     },
     (error) => Promise.reject(error)
 );
+
+// Se anota el motivo de cada falla para que el aviso en pantalla lo diga (también en las consultas hechas con axios directo)
+escucharErrores(apiClient);
+escucharErrores(axios);
 
 export default apiClient;

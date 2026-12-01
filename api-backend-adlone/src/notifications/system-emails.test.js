@@ -1,8 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderRecuperacionClave } from './system-emails.js';
+import { renderRecuperacionClave, enlaceDeRecuperacion } from './system-emails.js';
 
 const URL = 'http://app.test/reset-password?token=abc%2B123';
+
+test('el enlace de recuperación abre la dirección principal: la web publicada responde 404 en cualquier otra ruta', () => {
+    const u = new globalThis.URL(enlaceDeRecuperacion('http://app.test:5174/', 'abc+1'));
+    assert.equal(u.pathname, '/');
+    assert.equal(u.hash, '#/reset-password');
+    assert.equal(u.searchParams.get('token'), 'abc+1');
+});
 
 test('recuperación de clave: asunto, botón con el enlace, enlace en texto y vencimiento', () => {
     const c = renderRecuperacionClave({ nombreUsuario: 'Fernando', resetUrl: URL, expiresInMinutes: 30 });
