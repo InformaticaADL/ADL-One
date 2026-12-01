@@ -59,8 +59,8 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
     const laboratorios = useMemo(() => Array.from(new Set(filas.map((f) => f.laboratorio))), [filas]);
     const cambios = filas.filter((f) => (borrador[f.k] ?? '').trim() !== f.numero);
     const cambiaOi = oiEditado !== null && !!oiEditado.trim() && `OI-${oiEditado.trim().replace(/^oi-?/i, '')}` !== informe?.oi;
-    // Primera carga y completar vacíos no suben el sufijo; cambiar o borrar lo guardado, o cambiar el OI, sí.
-    const esModificacion = cambiaOi || cambios.some((f) => f.numero !== '');
+    // Primera carga y completar vacíos no suben el sufijo; cambiar o borrar lo guardado, o cambiar el OI, sí. Sin OI no hay sufijo.
+    const esModificacion = !!informe?.oi && (cambiaOi || cambios.some((f) => f.numero !== ''));
     const hayCambios = cambios.length > 0 || cambiaOi;
     const sinNumero = filas.filter((f) => !(borrador[f.k] ?? '').trim()).length;
     const variosPuntos = (informe?.puntos.length || 0) > 1;
@@ -81,7 +81,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                 numeros: cambios.map((f) => ({ id_agendamam: f.id_agendamam, id_referenciaanalisis: f.id_referenciaanalisis, numero: (borrador[f.k] ?? '').trim() })),
             });
             recibir(nuevo);
-            showToast({ type: 'success', message: `Informe de laboratorio guardado (${nuevo.oi_visible})` });
+            showToast({ type: 'success', message: `Informe de laboratorio guardado (${nuevo.oi_visible || 'sin OI'})` });
         } catch (e) {
             showToast({ type: 'error', message: mensajeDe(e, 'No se pudo guardar el informe de laboratorio.') });
         } finally {
@@ -97,14 +97,14 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
         );
     }
     if (!informe) return <p role="status" className="p-4 text-sm text-muted-foreground">Cargando el informe de laboratorio…</p>;
-    if (!informe.oi) return <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">Los números de informe se ingresan cuando el muestreo queda «Realizado por GEM» con su OI.</p>;
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="text-sm tabular-nums">{informe.oi_visible}</Badge>
+                <Badge variant={informe.oi ? 'secondary' : 'outline'} className="text-sm tabular-nums">{informe.oi_visible || 'Sin OI'}</Badge>
+                {!informe.oi && <span className="text-sm text-muted-foreground">El OI se ingresa al marcar «Realizado por GEM»; las modificaciones se cuentan desde entonces.</span>}
                 {variosPuntos && <span className="text-sm text-muted-foreground">Informe de {informe.puntos.length} puntos con el mismo OI</span>}
-                {puedeEditar && (oiEditado === null ? (
+                {puedeEditar && informe.oi && (oiEditado === null ? (
                     <Button variant="ghost" size="sm" onClick={() => setOiEditado(informe.oi.replace(/^OI-/i, ''))}><IconPencil size={14} /> Cambiar OI</Button>
                 ) : (
                     <span className="flex items-center gap-1.5 text-sm">
@@ -171,7 +171,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm text-muted-foreground" role="status">
                         {hayCambios
-                            ? (esModificacion ? `Al guardar, el OI pasará a ${cambiaOi ? `OI-${oiEditado!.trim()}` : informe.oi}-${informe.version + 1}` : 'Primera carga de estos números: el OI no cambia')
+                            ? (!informe.oi ? 'Se guardan sin OI' : esModificacion ? `Al guardar, el OI pasará a ${cambiaOi ? `OI-${oiEditado!.trim()}` : informe.oi}-${informe.version + 1}` : 'Primera carga de estos números: el OI no cambia')
                             : (sinNumero ? `${sinNumero} ${sinNumero === 1 ? 'parámetro sin número' : 'parámetros sin número'}` : 'Todos los parámetros tienen número')}
                     </span>
                     <span className="flex gap-2">
@@ -188,7 +188,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                         {informe.historial.map((e, i) => (
                             <li key={`${e.fecha}-${i}`} className="rounded-lg border border-border p-3 text-sm">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant={e.es_modificacion ? 'warning' : 'outline'} className="tabular-nums">{e.oi_visible}</Badge>
+                                    <Badge variant={e.es_modificacion ? 'warning' : 'outline'} className="tabular-nums">{e.oi_visible || 'Sin OI'}</Badge>
                                     <span className="font-medium">{e.usuario || 'Sin nombre'}</span>
                                     <span className="text-muted-foreground">{fechaHora(e.fecha)}</span>
                                 </div>

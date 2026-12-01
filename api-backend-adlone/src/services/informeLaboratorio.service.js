@@ -8,6 +8,7 @@ import { clave, compararInforme, versionSiguiente, normalizarOi, oiConSufijo, te
 
 // Número de informe de laboratorio por parámetro (Muestreos completados, GEM). Tablas: migrations/2026-11-30-informe-laboratorio.sql.
 // El informe es el de un OI: en Certificación ASC un OI cubre todos los puntos de la visita; en los demás programas cada muestreo tiene el suyo.
+// Mientras no tiene OI, el informe es el del muestreo solo y sus cambios no llevan sufijo.
 
 const error = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const ACCION = 'INFORME_LABORATORIO';
@@ -114,7 +115,6 @@ const informeLaboratorioService = {
             // Un guardado a la vez: el sufijo no puede repetirse.
             await req().query("EXEC sp_getapplock @Resource = 'informe_laboratorio', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000");
             const { agendas, oi } = await leerInforme(req, idAgendamam);
-            if (!oi) throw error('Primero ingrese el OI al marcar «Realizado por GEM».', 409);
             const actual = await leerVersion(req, agendas);
             if (body.ultimo_evento !== undefined && Number(body.ultimo_evento) !== Number(actual.ultimo)) {
                 throw error('Otra persona guardó cambios mientras editaba. Vuelva a abrir el informe.', 409);
@@ -123,7 +123,8 @@ const informeLaboratorioService = {
             const nuevos = Array.isArray(body.numeros) ? body.numeros : [];
             if (nuevos.some((n) => !parametros.has(clave(n.id_agendamam, n.id_referenciaanalisis)))) throw error('Hay un parámetro que no es de este informe. Vuelva a abrirlo.', 409);
 
-            const oiNuevo = body.oi === undefined || body.oi === null || String(body.oi).trim() === '' ? oi : normalizarOi(body.oi);
+            // Sin OI no se asigna desde aquí: se ingresa al marcar «Realizado por GEM».
+            const oiNuevo = !oi || body.oi === undefined || body.oi === null || String(body.oi).trim() === '' ? oi : normalizarOi(body.oi);
             const resultado = compararInforme({ actuales: await leerNumeros(req, agendas), nuevos, oiAnterior: oi, oiNuevo });
             if (!resultado.hayCambios) { await tx.rollback(); return this.obtener(idAgendamam, user); }
 

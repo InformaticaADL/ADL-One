@@ -1,6 +1,7 @@
 // Reglas del número de informe de laboratorio (Muestreos completados, GEM). Un «guardado» es una intervención del informe:
 //   · la primera carga, y completar parámetros que estaban vacíos, no cuentan;
 //   · cambiar o borrar un número ya guardado, o cambiar el OI, sube el sufijo del OI en uno (OI-12345-1, -2…), sin importar cuántos parámetros toque.
+// Los números también se pueden cargar antes de que exista el OI: se cuentan modificaciones solo desde que el muestreo tiene uno.
 
 const LARGO_OI = 10; // App_Ma_Agenda_MUESTREOS.caso_adlab
 export const LARGO_NUMERO = 50;
@@ -31,7 +32,7 @@ export const compararInforme = ({ actuales, nuevos, oiAnterior, oiNuevo }) => {
         if (antes !== despues) cambios.push({ id_agendamam: Number(x.id_agendamam), id_referenciaanalisis: Number(x.id_referenciaanalisis), antes, despues });
     }
     const cambiaOi = !!oiNuevo && !!oiAnterior && oiNuevo !== oiAnterior;
-    return { cambios, cambiaOi, hayCambios: cambios.length > 0 || cambiaOi, esModificacion: cambiaOi || cambios.some((c) => c.antes !== '') };
+    return { cambios, cambiaOi, hayCambios: cambios.length > 0 || cambiaOi, esModificacion: cambiaOi || (!!oiAnterior && cambios.some((c) => c.antes !== '')) };
 };
 
 export const versionSiguiente = (actual, esModificacion) => Number(actual || 0) + (esModificacion ? 1 : 0);
@@ -44,7 +45,7 @@ export const SQL_VERSION_OI = `ISNULL((SELECT MAX(ev.version) FROM mae_informe_l
 
 /** Texto para la línea de tiempo. */
 export const textoDeCambios = ({ oiVisible, cambiaOi, oiAnterior, oiNuevo, cambios }) => [
-    `Informe de laboratorio ${oiVisible}`,
+    `Informe de laboratorio ${oiVisible || '(sin OI)'}`,
     ...(cambiaOi ? [`OI: ${oiAnterior} cambió a ${oiNuevo}`] : []),
     ...cambios.map((c) => {
         const quien = c.punto ? `${c.parametro} (${c.punto})` : c.parametro;

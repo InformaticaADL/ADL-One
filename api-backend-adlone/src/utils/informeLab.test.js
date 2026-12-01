@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clave, compararInforme, versionSiguiente, normalizarOi, textoDeCambios } from './informeLab.js';
 
+test('antes de tener OI nada cuenta como modificación y el OI no se puede cambiar desde el informe', () => {
+    const actuales = new Map([[clave(1, 10), 'H-1']]);
+    const r = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: 'H-2' }], oiAnterior: '', oiNuevo: '' });
+    assert.deepEqual([r.hayCambios, r.cambiaOi, r.esModificacion], [true, false, false]);
+});
+
+test('línea de tiempo sin OI', () => {
+    const texto = textoDeCambios({ oiVisible: '', cambiaOi: false, cambios: [{ parametro: 'Cobre', punto: '', antes: '', despues: 'H-1' }] });
+    assert.equal(texto, 'Informe de laboratorio (sin OI)\nCobre: H-1');
+});
+
 const actuales = new Map([[clave(10, 1), 'H-100'], [clave(10, 2), 'H-100']]);
 const n = (idAgenda, idRef, numero) => ({ id_agendamam: idAgenda, id_referenciaanalisis: idRef, numero });
 
