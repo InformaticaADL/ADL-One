@@ -262,6 +262,34 @@ const CAMPOS_EDITABLES = {
     fecha: 'fecha', estado_recepcion: 'estado de recepción', funcionamiento: 'funcionamiento', patron_referencia: 'patrón de referencia',
     observacion: 'observación', items: 'ítems del formulario', otros: 'otros',
 };
+/** Recepción por traspaso / asignación: primero firma el Área Técnica y después Gestión de Calidad, como visto bueno. */
+const esSecuencial = (p) => p.tipo === 'ASIGNACION';
+/** Qué firma falta ahora: 'TECNICA', 'CALIDAD' o null. */
+const firmaQueFalta = (p) => {
+    if (p.estado !== 'PENDIENTE_FIRMA') return null;
+    if (!p.firma_tecnica && (esSecuencial(p) || !p.firma_calidad)) return 'TECNICA';
+    if (!p.firma_calidad) return 'CALIDAD';
+    return null;
+};
+/**
+ * Quién adjunta o quita documentos. Por traspaso, solo Gestión de Calidad (además de su visto bueno; Informática por soporte);
+ * en las demás, cualquiera antes de aprobarse y, ya aprobada, quien tiene «Puesta en Marcha: editar».
+ * Devuelve el motivo si no puede, o null si puede.
+ */
+const motivoSinDocumentos = async (pool, p, usuario) => {
+    if (p.estado === 'ANULADA') return 'La puesta en marcha está anulada.';
+    if (esSecuencial(p)) {
+        if ((await areasDe(pool, usuario)).CALIDAD || (await esInformatica(pool, usuario?.id))) return null;
+        return 'Los documentos asociados de esta puesta en marcha los adjunta Gestión de Calidad.';
+    }
+    if (p.estado === 'APROBADA' && !(await puedeEditar(pool, usuario))) return 'No tiene el permiso para adjuntar o quitar documentos de una puesta en marcha aprobada (Puesta en Marcha: editar).';
+    return null;
+};
+/**
+ * ¿La entrega deja el equipo Fuera de Servicio hasta aprobar su Puesta en Marcha? Por ahora no (definido el 01/12/2026:
+ * mientras tanto los equipos siguen Operativos). Se activa con PM_TRASPASO_FUERA_SERVICIO=1 en el .env.
+ */
+const fueraDeServicioPorTraspaso = () => process.env.PM_TRASPASO_FUERA_SERVICIO === '1';
 const nombreEquipo = (p) => p.codigo_equipo || p.nombre_equipo || 'un equipo';
 const esCreador = (p, usuario) => !!usuario?.id && Number(p.id_usuario_crea) === Number(usuario.id);
 
@@ -283,6 +311,11 @@ const filaPublica = (p) => ({
     verificacion_codigo: p.verificacion_codigo,
     verificacion_fecha: p.verificacion_fecha,
     estado: p.estado,
+    // Recepción por traspaso: el muestreador que recibió el equipo y la ficha de entrega de la que salió.
+    muestreador: p.nombre_muestreador || p.muestreador_equipo || null,
+    id_ficha_firma: p.id_ficha_firma ?? null,
+    secuencial: esSecuencial(p),
+    firma_pendiente: firmaQueFalta(p),
     firmas: {
         TECNICA: { firmada: !!p.firma_tecnica, nombre: p.nombre_tecnica, fecha: p.fecha_firma_tecnica },
         CALIDAD: { firmada: !!p.firma_calidad, nombre: p.nombre_calidad, fecha: p.fecha_firma_calidad },
@@ -317,7 +350,19 @@ const columnasControlEquipo = async (pool) => {
     return { modalidad: !!r.recordset[0].m, pendiente: !!r.recordset[0].p };
 };
 
-const columnas = async (pool) => `${COLUMNAS}${(await hayColumnasItems(pool)) ? ', p.items, p.otros' : ''}${(await hayColumnaFechaCalibracion(pool)) ? ', CONVERT(VARCHAR(10), p.fecha_calibracion, 23) AS fecha_calibracion' : ''}`;
+// Muestreador que recibió el equipo en el traspaso (migrations/add_puesta_marcha_traspaso.sql). Sin la columna, se
+// muestra el muestreador que hoy tiene asignado el equipo.
+let columnaMuestreador = false;
+const hayColumnaMuestreador = async (pool) => {
+    if (columnaMuestreador) return true;
+    const r = await pool.request().query("SELECT COL_LENGTH('mae_puesta_marcha', 'nombre_muestreador') AS m, COL_LENGTH('mae_puesta_marcha', 'id_ficha_firma') AS f");
+    columnaMuestreador = !!(r.recordset[0].m && r.recordset[0].f);
+    return columnaMuestreador;
+};
+const MUESTREADOR_EQUIPO = `(SELECT TOP 1 mu.nombre_muestreador FROM mae_equipo e JOIN mae_muestreador mu ON mu.id_muestreador = e.id_muestreador
+    WHERE e.id_equipo = p.id_equipo) AS muestreador_equipo`;
+
+const columnas = async (pool) => `${COLUMNAS}, ${MUESTREADOR_EQUIPO}${(await hayColumnaMuestreador(pool)) ? ', p.nombre_muestreador, p.id_muestreador, p.id_ficha_firma' : ''}${(await hayColumnasItems(pool)) ? ', p.items, p.otros' : ''}${(await hayColumnaFechaCalibracion(pool)) ? ', CONVERT(VARCHAR(10), p.fecha_calibracion, 23) AS fecha_calibracion' : ''}`;
 
 const cargar = async (pool, id) => {
     const r = await pool.request().input('id', sql.Int, Number(id)).query(`SELECT ${await columnas(pool)} FROM ${TABLA} p WHERE p.id_puesta_marcha = @id`);
@@ -337,6 +382,43 @@ const asignacionesDe = async (pool, id) => {
         FROM ${TABLA_ASIG} a JOIN mae_usuario u ON u.id_usuario = a.id_usuario_destino
         WHERE a.id_puesta_marcha = @id AND a.estado = 'PENDIENTE'`);
     return Object.fromEntries(r.recordset.map((x) => [x.rol, { id_usuario_destino: x.id_usuario_destino, nombre_destino: x.nombre_destino, fecha_creacion: x.fecha_creacion }]));
+};
+
+/** Lo que se llena del formulario (al crear o al rellenar una por traspaso): valida y devuelve los valores a guardar. */
+const validarFormulario = async (pool, body, idEquipo) => {
+    if (!esFecha(body.fecha)) throw error('Indique la fecha en que se realizó la puesta en marcha.');
+    if (body.fecha > hoyYmd()) throw error('La fecha de la puesta en marcha no puede ser futura.');
+    if (!['CUMPLE', 'NO_CUMPLE'].includes(body.estado_recepcion)) throw error('Indique si la recepción Cumple o No cumple.');
+    const observacion = texto(body.observacion, 1500);
+    if (!observacion) throw error('La observación de la puesta en marcha es obligatoria.');
+    // El funcionamiento lo elige quien registra (puede no cumplir la recepción y quedar operativo); si no, sale del estado.
+    const funcionamiento = funcionamientoDe(body.estado_recepcion, body.funcionamiento);
+    const patron = texto(body.patron_referencia, 300);
+    if (funcionamiento === 'OPERATIVO' && !patron) throw error('Cite el patrón de referencia: el equipo o el buffer que se usó (ej. Buffer 4.0 / 7.0 / 10.0).');
+    if (body.fecha_calibracion && (!esFecha(body.fecha_calibracion) || body.fecha_calibracion > hoyYmd())) {
+        throw error('La fecha de calibración del informe del proveedor no es válida o es futura.');
+    }
+
+    // Verificación vinculada (opcional): de temperatura, una ficha firmada de este equipo; de caudal, el código y la fecha.
+    let vTipo = null, vId = null, vCodigo = null, vFecha = null;
+    if (body.verificacion_tipo === 'TEMPERATURA' && body.verificacion_id) {
+        const v = (await pool.request().input('v', sql.Int, Number(body.verificacion_id)).input('e', sql.Numeric(10, 0), idEquipo).query(`
+            SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha FROM mae_verificacion_temperatura
+            WHERE id_verificacion = @v AND id_equipo = @e AND estado = 'FIRMADA'`)).recordset[0];
+        if (!v) throw error('La verificación de temperatura indicada no existe, no es de este equipo o aún no está firmada.');
+        vTipo = 'TEMPERATURA'; vId = v.id_verificacion; vCodigo = `(OI-FoGe-39 N° ${v.id_verificacion})`; vFecha = v.fecha;
+    } else if (body.verificacion_tipo === 'CAUDAL' && body.verificacion_id) {
+        const v = (await pool.request().input('v', sql.Int, Number(body.verificacion_id)).input('e', sql.Numeric(10, 0), idEquipo).query(`
+            SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha FROM mae_verificacion_caudal
+            WHERE id_verificacion = @v AND id_equipo = @e AND estado = 'FIRMADA'`)).recordset[0];
+        if (!v) throw error('La verificación de caudal indicada no existe, no es de este equipo o aún no tiene V°B°.');
+        vTipo = 'CAUDAL'; vId = v.id_verificacion; vCodigo = `(OI-FoGe-30 N° ${v.id_verificacion})`; vFecha = v.fecha;
+    } else if (body.verificacion_tipo === 'CAUDAL') {
+        // Respaldo: una verificación hecha fuera del sistema (código y fecha a mano).
+        if (!texto(body.verificacion_codigo, 100) || !esFecha(body.verificacion_fecha)) throw error('Para vincular una verificación de caudal indique su código y la fecha en que se realizó.');
+        vTipo = 'CAUDAL'; vCodigo = texto(body.verificacion_codigo, 100); vFecha = body.verificacion_fecha;
+    }
+    return { observacion, funcionamiento, patron, vTipo, vId, vCodigo, vFecha };
 };
 
 const puestaMarchaService = {
@@ -380,7 +462,13 @@ const puestaMarchaService = {
             ultimo_rechazo: p.estado === 'RECHAZADA' ? [...eventos].reverse().find((e) => e.accion === 'RECHAZO') || null : null,
             puede_rechazar: pendiente && !!areas[aprueba] && !p[`firma_${aprueba === 'TECNICA' ? 'tecnica' : 'calidad'}`] && (!creador || informatica),
             puede_reenviar: p.estado === 'RECHAZADA' && (creador || informatica),
-            puede_anular: (pendiente || p.estado === 'RECHAZADA') && (creador || informatica || editor),
+            puede_anular: (pendiente || p.estado === 'RECHAZADA' || p.estado === 'POR_RELLENAR') && (creador || informatica || editor),
+            // Por traspaso: la rellena el Área Técnica (Informática también, por soporte).
+            // La rellena el muestreador que recibió el equipo, desde ADL SAMPLING; en ADL One solo Informática (soporte).
+            puede_rellenar: p.estado === 'POR_RELLENAR' && informatica,
+            puede_documentos: !(await motivoSinDocumentos(pool, p, usuario)),
+            // Si la entrega deja el equipo Fuera de Servicio mientras tanto (por ahora no).
+            fuera_servicio_mientras: fueraDeServicioPorTraspaso(),
             // Partes por las que puede firmar quien mira, y si puede editar (según sus permisos).
             mis_areas: areas, puede_editar: editor && p.estado !== 'ANULADA',
             // Si la parte que falta ya se envió a firmar a alguien, por rol ('TECNICA'/'CALIDAD').
@@ -430,39 +518,9 @@ const puestaMarchaService = {
             if (!AREAS.includes(body.area_realiza)) throw error('Indique por qué área crea la puesta en marcha: Área Técnica o Gestión de Calidad.');
             areaRealiza = body.area_realiza;
         }
-        if (!['CUMPLE', 'NO_CUMPLE'].includes(body.estado_recepcion)) throw error('Indique si la recepción Cumple o No cumple.');
-        const observacion = texto(body.observacion, 1500);
-        if (!observacion) throw error('La observación de la puesta en marcha es obligatoria.');
-        // El funcionamiento lo elige quien registra (puede no cumplir la recepción y quedar operativo); si no, sale del estado.
-        const funcionamiento = funcionamientoDe(body.estado_recepcion, body.funcionamiento);
-        const patron = texto(body.patron_referencia, 300);
-        if (funcionamiento === 'OPERATIVO' && !patron) throw error('Cite el patrón de referencia: el equipo o el buffer que se usó (ej. Buffer 4.0 / 7.0 / 10.0).');
-        if (body.fecha_calibracion && (!esFecha(body.fecha_calibracion) || body.fecha_calibracion > hoyYmd())) {
-            throw error('La fecha de calibración del informe del proveedor no es válida o es futura.');
-        }
-
+        const { observacion, funcionamiento, patron, vTipo, vId, vCodigo, vFecha } = await validarFormulario(pool, body, idEquipo);
         const eq = (await pool.request().input('id', sql.Int, idEquipo).query('SELECT id_equipo, codigo, nombre, sede FROM mae_equipo WHERE id_equipo = @id')).recordset[0];
         if (!eq) throw error('Equipo no encontrado.', 404);
-
-        // Verificación vinculada (opcional): de temperatura, una ficha firmada de este equipo; de caudal, el código y la fecha.
-        let vTipo = null, vId = null, vCodigo = null, vFecha = null;
-        if (body.verificacion_tipo === 'TEMPERATURA' && body.verificacion_id) {
-            const v = (await pool.request().input('v', sql.Int, Number(body.verificacion_id)).input('e', sql.Numeric(10, 0), idEquipo).query(`
-                SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha FROM mae_verificacion_temperatura
-                WHERE id_verificacion = @v AND id_equipo = @e AND estado = 'FIRMADA'`)).recordset[0];
-            if (!v) throw error('La verificación de temperatura indicada no existe, no es de este equipo o aún no está firmada.');
-            vTipo = 'TEMPERATURA'; vId = v.id_verificacion; vCodigo = `(OI-FoGe-39 N° ${v.id_verificacion})`; vFecha = v.fecha;
-        } else if (body.verificacion_tipo === 'CAUDAL' && body.verificacion_id) {
-            const v = (await pool.request().input('v', sql.Int, Number(body.verificacion_id)).input('e', sql.Numeric(10, 0), idEquipo).query(`
-                SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha FROM mae_verificacion_caudal
-                WHERE id_verificacion = @v AND id_equipo = @e AND estado = 'FIRMADA'`)).recordset[0];
-            if (!v) throw error('La verificación de caudal indicada no existe, no es de este equipo o aún no tiene V°B°.');
-            vTipo = 'CAUDAL'; vId = v.id_verificacion; vCodigo = `(OI-FoGe-30 N° ${v.id_verificacion})`; vFecha = v.fecha;
-        } else if (body.verificacion_tipo === 'CAUDAL') {
-            // Respaldo: una verificación hecha fuera del sistema (código y fecha a mano).
-            if (!texto(body.verificacion_codigo, 100) || !esFecha(body.verificacion_fecha)) throw error('Para vincular una verificación de caudal indique su código y la fecha en que se realizó.');
-            vTipo = 'CAUDAL'; vCodigo = texto(body.verificacion_codigo, 100); vFecha = body.verificacion_fecha;
-        }
 
         const r = await pool.request()
             .input('eq', sql.Numeric(10, 0), idEquipo)
@@ -509,6 +567,183 @@ const puestaMarchaService = {
     },
 
     /**
+     * En el momento en que el muestreador firma la recepción del equipo (en ADL SAMPLING, en persona o por QR) se le
+     * habilita la Puesta en Marcha de ese equipo: queda «Por rellenar» con el equipo y su nombre.
+     *
+     * De ahí en adelante: la rellena el muestreador desde ADL SAMPLING, la firma el Área Técnica (Mario Jofré o Pablo
+     * Flores) y recién entonces Gestión de Calidad firma el visto bueno. Aprobada, entra al historial del equipo.
+     * Si el equipo ya tiene una puesta en marcha en curso, no se crea otra.
+     */
+    async crearPorTraspaso({ idEquipo, idFicha = null, muestreador = null, idMuestreador = null, creador }) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const eq = (await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo))
+            .query('SELECT id_equipo, codigo, nombre, sede, Estado FROM mae_equipo WHERE id_equipo = @id')).recordset[0];
+        if (!eq || /baja/i.test(eq.Estado || '')) return null;
+        const pendienteAntes = !!(await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo))
+            .query('SELECT CAST(ISNULL(pendiente_pm, 0) AS BIT) AS p FROM mae_equipo WHERE id_equipo = @id')).recordset[0]?.p;
+        const abierta = (await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo)).query(`
+            SELECT TOP 1 id_puesta_marcha FROM ${TABLA} WHERE id_equipo = @id AND estado IN ('POR_RELLENAR', 'PENDIENTE_FIRMA', 'RECHAZADA')`)).recordset[0];
+        let id = abierta?.id_puesta_marcha || null;
+        if (!id) {
+            const conMuestreador = await hayColumnaMuestreador(pool);
+            const r = await pool.request()
+                .input('eq', sql.Numeric(10, 0), Number(idEquipo))
+                .input('cod', sql.VarChar(100), texto(eq.codigo, 100))
+                .input('nom', sql.NVarChar(200), texto(eq.nombre, 200))
+                .input('sede', sql.VarChar(10), texto(eq.sede, 10) || null)
+                .input('fecha', sql.Date, hoyYmd())
+                .input('u', sql.Numeric(10, 0), Number(creador.id))
+                .input('un', sql.NVarChar(150), texto(creador.name, 150) || null)
+                .input('mn', sql.NVarChar(150), texto(muestreador, 150) || null)
+                .input('mi', sql.Numeric(10, 0), idMuestreador ? Number(idMuestreador) : null)
+                .input('ff', sql.Int, idFicha ? Number(idFicha) : null)
+                .query(`INSERT INTO ${TABLA} (id_equipo, codigo_equipo, nombre_equipo, sede, tipo, fecha, area_realiza, estado_recepcion, funcionamiento,
+                            observacion, estado, id_usuario_crea, nombre_crea${conMuestreador ? ', nombre_muestreador, id_muestreador, id_ficha_firma' : ''})
+                        OUTPUT INSERTED.id_puesta_marcha
+                        VALUES (@eq, @cod, @nom, @sede, 'ASIGNACION', @fecha, 'TECNICA', '', '', '', 'POR_RELLENAR', @u, @un${conMuestreador ? ', @mn, @mi, @ff' : ''})`);
+            id = r.recordset[0].id_puesta_marcha;
+            await registrarEvento(pool, id, 'CREADA', {
+                area: 'TECNICA', usuario: creador,
+                // El estado anterior queda en el registro: si la entrega se anula o se rechaza, el equipo vuelve a él.
+                observacion: `${muestreador ? `${texto(muestreador, 150)} recibió` : 'Recepción'} el equipo${idFicha ? ` (ficha de entrega N° ${idFicha})` : ''}. Pendiente de rellenar.`
+                    + (pendienteAntes ? '' : ` Estado anterior del equipo: ${eq.Estado || 'sin estado'}.`),
+            });
+            auditar(creador, 'CREACION', { id_puesta_marcha: id, codigo_equipo: eq.codigo }, `Puesta en marcha por traspaso creada, por rellenar${muestreador ? ` (${muestreador})` : ''}`);
+            avisarArea('TECNICA', 'Puesta en marcha por rellenar',
+                `${texto(muestreador, 150) || 'El muestreador'} recibió ${eq.codigo || eq.nombre}: tiene que rellenar su Puesta en Marcha en ADL SAMPLING${fueraDeServicioPorTraspaso() ? ' (el equipo queda Fuera de Servicio hasta aprobarla)' : ''}. Después la firma el Área Técnica.`,
+                id);
+        }
+        // Si está activado, sin Puesta en Marcha aprobada el equipo queda Fuera de Servicio (conserva sus fechas).
+        if (fueraDeServicioPorTraspaso()) {
+            await equipoService.updateEquipo(Number(idEquipo), { pendiente_pm: true, estado_equipo: 'Fuera de Servicio', estado: 'Inactivo' }, Number(creador.id));
+        }
+        logger.info(`Puesta en marcha ${id} por traspaso del equipo ${eq.codigo}${fueraDeServicioPorTraspaso() ? ': equipo Fuera de Servicio hasta aprobarla' : ''}.`);
+        return id;
+    },
+
+    /**
+     * La entrega no se hizo (se anuló o el muestreador la rechazó): si su puesta en marcha sigue por rellenar se anula,
+     * y el equipo vuelve al estado que tenía antes de la entrega (si no tiene otra puesta en marcha en curso).
+     */
+    async anularPorTraspaso(idFicha, motivo, usuario) {
+        const pool = await getConnection();
+        if (!(await hayTablaEventos(pool))) return null;
+        const ev = (await pool.request().input('pat', sql.NVarChar(100), `%ficha de entrega N° ${Number(idFicha)})%`).query(`
+            SELECT TOP 1 e.id_puesta_marcha, e.observacion FROM ${TABLA_EVT} e JOIN ${TABLA} p ON p.id_puesta_marcha = e.id_puesta_marcha
+            WHERE e.accion = 'CREADA' AND e.observacion LIKE @pat AND p.estado = 'POR_RELLENAR' ORDER BY e.id_evento DESC`)).recordset[0];
+        if (!ev) return null;
+        const p = await cargar(pool, ev.id_puesta_marcha);
+        const m = texto(motivo, 300) || 'La entrega del equipo no se realizó.';
+        const upd = await pool.request().input('id', sql.Int, p.id_puesta_marcha).input('m', sql.NVarChar(300), m)
+            .query(`UPDATE ${TABLA} SET estado = 'ANULADA', motivo_anulacion = @m, fecha_modificacion = GETDATE()
+                    WHERE id_puesta_marcha = @id AND estado = 'POR_RELLENAR'`);
+        if (!upd.rowsAffected[0]) return null;
+        await registrarEvento(pool, p.id_puesta_marcha, 'ANULACION', { usuario, observacion: m });
+        auditar(usuario, 'ANULACION', p, `Anulada porque la entrega no se realizó: ${m}`);
+        const previo = /Estado anterior del equipo: ([^.]+)\./.exec(ev.observacion || '')?.[1];
+        const otra = (await pool.request().input('eq', sql.Numeric(10, 0), Number(p.id_equipo)).query(`
+            SELECT TOP 1 1 AS x FROM ${TABLA} WHERE id_equipo = @eq AND estado IN ('POR_RELLENAR', 'PENDIENTE_FIRMA', 'RECHAZADA')`)).recordset[0];
+        if (fueraDeServicioPorTraspaso() && previo && previo !== 'sin estado' && !otra) {
+            await equipoService.updateEquipo(Number(p.id_equipo), {
+                pendiente_pm: false, estado_equipo: previo, estado: /operativo/i.test(previo) ? 'Activo' : 'Inactivo',
+            }, usuario?.id ? Number(usuario.id) : null);
+        }
+        logger.info(`Puesta en marcha ${p.id_puesta_marcha} anulada: la entrega ${idFicha} no se realizó. Equipo de vuelta a ${previo || 'su estado'}.`);
+        return p.id_puesta_marcha;
+    },
+
+    /** Puestas en marcha que este muestreador tiene por rellenar (ADL SAMPLING): las de los equipos que recibió. */
+    async pendientesMuestreador(idMuestreador) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        // Sin la migración no se sabe de quién es cada una: la app no muestra ninguna (el endpoint no falla).
+        if (!(await hayColumnaMuestreador(pool))) return [];
+        return (await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador)).query(`
+            SELECT p.id_puesta_marcha, p.id_equipo, p.codigo_equipo, p.nombre_equipo, p.sede, p.tipo,
+                   CONVERT(VARCHAR(10), p.fecha, 23) AS fecha, p.nombre_muestreador, p.fecha_creacion
+            FROM ${TABLA} p WHERE p.id_muestreador = @m AND p.estado = 'POR_RELLENAR'
+            ORDER BY p.fecha_creacion DESC`)).recordset;
+    },
+
+    /**
+     * El muestreador que recibió el equipo rellena su puesta en marcha desde ADL SAMPLING. Queda Pendiente de la firma
+     * del Área Técnica (Mario Jofré o Pablo Flores) y, después de esa firma, del visto bueno de Gestión de Calidad.
+     */
+    async rellenarMuestreador(id, body = {}, idMuestreador) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        if (!(await hayColumnaMuestreador(pool))) throw error('Falta ejecutar la migración add_puesta_marcha_traspaso.sql.', 503);
+        const p = await cargar(pool, id);
+        if (Number(p.id_muestreador) !== Number(idMuestreador)) throw error('Esta puesta en marcha no es suya.', 404);
+        const m = (await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador))
+            .query("SELECT nombre_muestreador FROM mae_muestreador WHERE id_muestreador = @m AND ISNULL(habilitado, 'S') = 'S'")).recordset[0];
+        if (!m) throw error('Muestreador no encontrado o no habilitado.', 404);
+        return this._rellenar(pool, p, body, { nombre: m.nombre_muestreador, idUsuario: null, usuario: { id: null, name: m.nombre_muestreador } });
+    },
+
+    /**
+     * Rellenar desde ADL One. La rellena el muestreador que recibió el equipo (ADL SAMPLING); aquí solo Informática,
+     * como soporte, para no dejar una puesta en marcha detenida.
+     */
+    async rellenar(id, body = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const p = await cargar(pool, id);
+        if (!(await esInformatica(pool, usuario?.id))) {
+            throw error(`La rellena ${p.nombre_muestreador || 'el muestreador que recibió el equipo'} desde ADL SAMPLING; después la firma el Área Técnica.`, 403);
+        }
+        return this._rellenar(pool, p, body, { nombre: texto(usuario.name, 150), idUsuario: Number(usuario.id), usuario });
+    },
+
+    /** Guarda lo que se rellenó y la deja Pendiente de la firma del Área Técnica. */
+    async _rellenar(pool, p, body = {}, { nombre, idUsuario, usuario }) {
+        const id = p.id_puesta_marcha;
+        if (p.estado !== 'POR_RELLENAR') throw error('Esta puesta en marcha ya se rellenó.', 409);
+        const v = await validarFormulario(pool, body, Number(p.id_equipo));
+        const upd = await pool.request()
+            .input('id', sql.Int, Number(id))
+            .input('fecha', sql.Date, body.fecha)
+            .input('rec', sql.VarChar(10), body.estado_recepcion)
+            .input('fun', sql.VarChar(12), v.funcionamiento)
+            .input('pat', sql.NVarChar(300), v.patron || null)
+            .input('obs', sql.NVarChar(1500), v.observacion)
+            .input('vt', sql.VarChar(12), v.vTipo)
+            .input('vi', sql.Int, v.vId)
+            .input('vc', sql.NVarChar(100), v.vCodigo)
+            .input('vf', sql.Date, v.vFecha)
+            .input('u', sql.Numeric(10, 0), idUsuario)
+            .input('un', sql.NVarChar(150), texto(nombre, 150) || null)
+            // Queda registrado quién la rellenó. Si la rellenó un muestreador (no es usuario de la aplicación) se
+            // conserva el id de quien la creó, porque la columna no admite nulos.
+            .query(`UPDATE ${TABLA} SET fecha = @fecha, estado_recepcion = @rec, funcionamiento = @fun, patron_referencia = @pat, observacion = @obs,
+                        verificacion_tipo = @vt, verificacion_id = @vi, verificacion_codigo = @vc, verificacion_fecha = @vf,
+                        area_realiza = 'TECNICA', estado = 'PENDIENTE_FIRMA', nombre_crea = @un, fecha_modificacion = GETDATE()
+                        ${idUsuario ? ', id_usuario_crea = @u' : ''}
+                    WHERE id_puesta_marcha = @id AND estado = 'POR_RELLENAR'`);
+        if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras la rellenaba; ábrala de nuevo.', 409);
+        if (esFecha(body.fecha_calibracion) && (await hayColumnaFechaCalibracion(pool))) {
+            await pool.request().input('id', sql.Int, Number(id)).input('fc', sql.Date, body.fecha_calibracion)
+                .query(`UPDATE ${TABLA} SET fecha_calibracion = @fc WHERE id_puesta_marcha = @id`);
+        }
+        if (await hayColumnasItems(pool)) {
+            await pool.request().input('id', sql.Int, Number(id))
+                .input('items', sql.NVarChar(1000), JSON.stringify(itemsValidos(body.items)))
+                .input('otros', sql.NVarChar(300), texto(body.otros, 300) || null)
+                .query(`UPDATE ${TABLA} SET items = @items, otros = @otros WHERE id_puesta_marcha = @id`);
+        }
+        // El registro de uso de la aplicación es de los usuarios de ADL One. Si la rellenó un muestreador desde ADL
+        // SAMPLING queda solo en el registro de la puesta en marcha, que es el que ven los auditores.
+        if (idUsuario) auditar(usuario, 'EDICION', p, `Puesta en marcha rellenada por ${nombre} (${dmy(body.fecha)})`);
+        await registrarEvento(pool, id, 'RELLENADA', { area: 'TECNICA', usuario: idUsuario ? usuario : null, nombre });
+        // Le toca firmar al Área Técnica (Mario Jofré, Pablo Flores); después Gestión de Calidad da el visto bueno.
+        avisarArea('TECNICA', 'Puesta en marcha por firmar',
+            `${nombre} rellenó la puesta en marcha de ${nombreEquipo(p)}. Falta su firma por el Área Técnica; después Gestión de Calidad da el visto bueno.`,
+            Number(id), idUsuario);
+        return this.obtener(id, usuario);
+    },
+
+    /**
      * Firma una de las dos partes. Quien la realiza y quien la valida son personas distintas; con las dos firmas la puesta en
      * marcha queda aprobada y se escribe en el historial del equipo (una sola vez).
      * body: { rol: 'TECNICA' | 'CALIDAD', imagen? (data URL), usar_registrada?, id_muestreador? }
@@ -522,13 +757,17 @@ const puestaMarchaService = {
         if (p.estado !== 'PENDIENTE_FIRMA') {
             throw error(p.estado === 'APROBADA' ? 'La puesta en marcha ya está aprobada.'
                 : p.estado === 'RECHAZADA' ? 'La puesta en marcha fue rechazada: quien la creó debe corregirla y reenviarla.'
-                    : 'La puesta en marcha está anulada.', 409);
+                    : p.estado === 'POR_RELLENAR' ? 'Primero el Área Técnica debe rellenar la puesta en marcha.'
+                        : 'La puesta en marcha está anulada.', 409);
         }
         const rol = body.rol;
         if (!AREAS.includes(rol)) throw error('Indique si firma por el Área Técnica o por Gestión de Calidad.');
         const columna = rol === 'TECNICA' ? 'tecnica' : 'calidad';
         const otra = rol === 'TECNICA' ? 'calidad' : 'tecnica';
         if (p[`firma_${columna}`]) throw error(`La firma de ${NOMBRE_AREA[rol]} ya está registrada.`, 409);
+        if (rol === 'CALIDAD' && esSecuencial(p) && !p.firma_tecnica) {
+            throw error('Primero firma el Área Técnica; Gestión de Calidad da el visto bueno después.', 409);
+        }
 
         let imagen = '';
         let nombre = texto(usuario.name, 150);
@@ -591,6 +830,11 @@ const puestaMarchaService = {
             }
         }
         const actual = await cargar(pool, id);
+        if (rol === 'TECNICA' && !actual.firma_calidad) {
+            avisarArea('CALIDAD', 'Puesta en marcha para visto bueno',
+                `${nombre || 'El Área Técnica'} firmó la puesta en marcha de ${nombreEquipo(actual)} por el Área Técnica. Falta el visto bueno de Gestión de Calidad.`,
+                Number(id), usuario.id);
+        }
         if (actual.firma_tecnica && actual.firma_calidad && (await this._aprobar(pool, actual, usuario))) {
             await registrarEvento(pool, id, 'APROBACION', { area: rol, usuario: idFirmante ? usuario : null, nombre });
             if (actual.id_usuario_crea && Number(actual.id_usuario_crea) !== Number(usuario.id)) {
@@ -599,6 +843,20 @@ const puestaMarchaService = {
             }
         }
         return this.obtener(id, usuario);
+    },
+
+    /** El formulario OI-FoGe-42 de una puesta en marcha suya, para verlo en ADL SAMPLING. */
+    async pdfMuestreador(id, idMuestreador) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const p = await cargar(pool, id);
+        if (!(await hayColumnaMuestreador(pool)) || Number(p.id_muestreador) !== Number(idMuestreador)) throw error('Esta puesta en marcha no es suya.', 404);
+        return this.pdf(id, { id: null, name: p.nombre_muestreador });
+    },
+
+    /** Lo que ADL SAMPLING necesita para mostrar el formulario: las opciones de cada ítem y los patrones de referencia. */
+    async opcionesFormulario() {
+        return { items: ITEMS_RECEPCION, patrones: await this.patronesReferencia() };
     },
 
     /** Personas que tienen el permiso para firmar por ese rol (para elegir a quién enviarle la firma). */
@@ -626,6 +884,7 @@ const puestaMarchaService = {
         if (!AREAS.includes(rol)) throw error('Indique por qué área: Área Técnica o Gestión de Calidad.');
         const columna = rol === 'TECNICA' ? 'tecnica' : 'calidad';
         if (p[`firma_${columna}`]) throw error(`La firma de ${NOMBRE_AREA[rol]} ya está registrada.`, 409);
+        if (rol === 'CALIDAD' && esSecuencial(p) && !p.firma_tecnica) throw error('Primero firma el Área Técnica; después se envía a Gestión de Calidad.', 409);
         const idDestino = Number(body.id_usuario_destino);
         if (!idDestino) throw error('Elija a quién enviarle la firma.');
         const codigo = rol === 'CALIDAD' ? PERMISOS_GC.FIRMA_CALIDAD : PERMISOS_GC.FIRMA_TECNICA;
@@ -700,7 +959,8 @@ const puestaMarchaService = {
         const pendiente = !!eq.pendiente_pm;
         let base = null;
         if (modalidad === 'CALIBRACION_ANUAL' && esFecha(p.fecha_calibracion)) base = p.fecha_calibracion;
-        else if (pendiente && (modalidad === 'MANTENCION_ANUAL' || modalidad === 'CONTRASTACION_SEMESTRAL')) base = p.fecha;
+        // La recepción por traspaso no reinicia las fechas: el equipo conserva su control.
+        else if (pendiente && p.tipo !== 'ASIGNACION' && (modalidad === 'MANTENCION_ANUAL' || modalidad === 'CONTRASTACION_SEMESTRAL')) base = p.fecha;
         const siguiente = base ? calcularSiguiente(base, modalidad) : null;
         if (!pendiente && !siguiente) return;
         const payload = {};
@@ -710,11 +970,18 @@ const puestaMarchaService = {
             // updateEquipo no acepta una vigencia ya vencida: en ese caso solo se mueve la siguiente revisión.
             if (siguiente >= hoyYmd()) payload.vigencia = siguiente;
         }
-        if (pendiente) payload.pendiente_pm = false;
+        if (pendiente) {
+            payload.pendiente_pm = false;
+            // Sin Puesta en Marcha el equipo estaba Fuera de Servicio: aprobada y funcionando, queda Operativo.
+            if (p.funcionamiento === 'OPERATIVO') { payload.estado_equipo = 'Operativo'; payload.estado = 'Activo'; }
+        }
         await equipoService.updateEquipo(Number(p.id_equipo), payload, Number(usuario.id));
     },
 
-    /** Con las dos firmas: queda aprobada, entra al historial del equipo y, si corresponde, fija su vigencia. El estado del equipo no se toca. */
+    /**
+     * Con las dos firmas: queda aprobada, entra al historial del equipo y, si corresponde, fija su vigencia. Si el equipo
+     * estaba pendiente de su Puesta en Marcha (Fuera de Servicio) y funciona, queda Operativo.
+     */
     async _aprobar(pool, p, usuario) {
         const marca = await pool.request().input('id', sql.Int, p.id_puesta_marcha).query(
             `UPDATE ${TABLA} SET estado = 'APROBADA', en_historial = 1, fecha_modificacion = GETDATE()
@@ -763,7 +1030,7 @@ const puestaMarchaService = {
         if (!m) throw error('Indique la observación de la anulación: es obligatoria y queda en el registro.');
         const upd = await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)
             .query(`UPDATE ${TABLA} SET estado = 'ANULADA', motivo_anulacion = @m, fecha_modificacion = GETDATE()
-                    WHERE id_puesta_marcha = @id AND estado IN ('PENDIENTE_FIRMA', 'RECHAZADA')`);
+                    WHERE id_puesta_marcha = @id AND estado IN ('PENDIENTE_FIRMA', 'RECHAZADA', 'POR_RELLENAR')`);
         if (!upd.rowsAffected[0]) throw error('La puesta en marcha cambió mientras la anulaba; ábrala de nuevo.', 409);
         logger.info(`Puesta en marcha ${id} anulada por ${usuario?.id}`);
         auditar(usuario, 'ANULACION', p, `Anulada: ${m}`);
@@ -844,10 +1111,8 @@ const puestaMarchaService = {
         await exigirTablas(pool);
         const p = await cargar(pool, id);
         const descartar = () => { if (archivo?.path) fs.unlink(archivo.path, () => {}); };
-        if (p.estado === 'ANULADA') { descartar(); throw error('La puesta en marcha está anulada.', 409); }
-        if (p.estado === 'APROBADA') {
-            try { await exigirCalidad(pool, usuario, 'adjuntar documentos a una puesta en marcha aprobada'); } catch (e) { descartar(); throw e; }
-        }
+        const sinPermiso = await motivoSinDocumentos(pool, p, usuario);
+        if (sinPermiso) { descartar(); throw error(sinPermiso, p.estado === 'ANULADA' ? 409 : 403); }
         const doc = texto(documento, 200);
         if (!doc) { descartar(); throw error('Indique qué documento es.'); }
         if (!archivo) throw error('Seleccione el archivo.');
@@ -881,7 +1146,8 @@ const puestaMarchaService = {
         const a = (await pool.request().input('a', sql.Int, Number(idAdjunto)).query(`SELECT id_puesta_marcha, documento, archivo_ruta FROM ${TABLA_ADJ} WHERE id_adjunto = @a`)).recordset[0];
         if (!a) throw error('Documento no encontrado.', 404);
         const p = await cargar(pool, a.id_puesta_marcha);
-        if (p.estado === 'APROBADA') await exigirCalidad(pool, usuario, 'quitar documentos de una puesta en marcha aprobada');
+        const sinPermiso = await motivoSinDocumentos(pool, p, usuario);
+        if (sinPermiso) throw error(sinPermiso, p.estado === 'ANULADA' ? 409 : 403);
         await pool.request().input('a', sql.Int, Number(idAdjunto)).query(`DELETE FROM ${TABLA_ADJ} WHERE id_adjunto = @a`);
         fs.unlink(path.join(carpetaAdjuntos, path.basename(a.archivo_ruta)), () => {});
         auditar(usuario, 'ADJUNTO_ELIMINADO', p, `Documento quitado: ${a.documento}`);
@@ -897,6 +1163,7 @@ const puestaMarchaService = {
         await exigirTablas(pool);
         const p = await cargar(pool, id);
         if (p.estado === 'ANULADA') throw error('La puesta en marcha está anulada.', 409);
+        if (p.estado === 'POR_RELLENAR') throw error('La puesta en marcha aún no se rellena: use «Rellenar».', 409);
         await exigirCalidad(pool, usuario, 'editar una puesta en marcha');
         const motivo = texto(body.motivo, 300);
         if (!motivo) throw error('Indique el motivo del cambio: queda en el registro interno.');

@@ -7,7 +7,8 @@ const BASE = '/api/puestas-marcha';
 
 export type TipoPuestaMarcha = 'EQUIPO_NUEVO' | 'RETORNO_SERVICIO' | 'CAMBIO_SEDE' | 'REACTIVACION' | 'ASIGNACION';
 export type AreaPuestaMarcha = 'TECNICA' | 'CALIDAD';
-export type EstadoPuestaMarcha = 'PENDIENTE_FIRMA' | 'APROBADA' | 'RECHAZADA' | 'ANULADA';
+/** POR_RELLENAR: la creó un traspaso y espera que el Área Técnica la rellene. */
+export type EstadoPuestaMarcha = 'POR_RELLENAR' | 'PENDIENTE_FIRMA' | 'APROBADA' | 'RECHAZADA' | 'ANULADA';
 
 export const TIPOS_PUESTA_MARCHA: { value: TipoPuestaMarcha; label: string }[] = [
     { value: 'EQUIPO_NUEVO', label: 'Recepción como equipo nuevo' },
@@ -41,6 +42,13 @@ export interface PuestaMarcha {
     verificacion_codigo: string | null;
     verificacion_fecha: string | null;
     estado: EstadoPuestaMarcha;
+    /** Recepción por traspaso: el muestreador que recibió el equipo. */
+    muestreador?: string | null;
+    id_ficha_firma?: number | null;
+    /** Primero firma el Área Técnica y después Gestión de Calidad (visto bueno). */
+    secuencial?: boolean;
+    /** La firma que falta ahora (null si no está pendiente de firma). */
+    firma_pendiente?: AreaPuestaMarcha | null;
     firmas: Record<AreaPuestaMarcha, FirmaPuestaMarcha>;
     en_historial: boolean;
     motivo_anulacion: string | null;
@@ -57,7 +65,7 @@ export interface AdjuntoPuestaMarcha { id_adjunto: number; documento: string; ar
 /** Un paso del registro de la puesta en marcha (creada, firma, rechazo, corrección, reenvío, anulación, aprobación). */
 export interface EventoPuestaMarcha {
     id_evento: number;
-    accion: 'CREADA' | 'FIRMA' | 'RECHAZO' | 'CORRECCION' | 'REENVIO' | 'ANULACION' | 'APROBACION';
+    accion: 'CREADA' | 'RELLENADA' | 'FIRMA' | 'RECHAZO' | 'CORRECCION' | 'REENVIO' | 'ANULACION' | 'APROBACION';
     area: AreaPuestaMarcha | null;
     id_usuario: number | null;
     nombre_usuario: string | null;
@@ -76,6 +84,12 @@ export interface PuestaMarchaDetalle extends PuestaMarcha {
     puede_rechazar?: boolean;
     puede_reenviar?: boolean;
     puede_anular?: boolean;
+    /** Creada por un traspaso: la rellena el Área Técnica. */
+    puede_rellenar?: boolean;
+    /** Puede adjuntar o quitar documentos (por traspaso, el Área Técnica). */
+    puede_documentos?: boolean;
+    /** La entrega deja el equipo Fuera de Servicio hasta aprobarla (por ahora no: sigue Operativo). */
+    fuera_servicio_mientras?: boolean;
     adjuntos: AdjuntoPuestaMarcha[];
     aviso_futuro: string;
     /** Por qué áreas puede firmar quien mira. */
@@ -150,6 +164,8 @@ export const puestaMarchaService = {
     obtener: async (id: number) => (await apiClient.get(`${BASE}/${id}`)).data.data as PuestaMarchaDetalle,
     datosEquipo: async (idEquipo: number) => (await apiClient.get(`${BASE}/equipo/${idEquipo}/datos`)).data.data as DatosEquipoPuesta,
     crear: async (cuerpo: NuevaPuestaMarcha) => (await apiClient.post(BASE, cuerpo)).data.data as PuestaMarchaDetalle,
+    /** Rellena la puesta en marcha que creó un traspaso: pasa a pendiente de firma del Área Técnica. */
+    rellenar: async (id: number, cuerpo: NuevaPuestaMarcha) => (await apiClient.post(`${BASE}/${id}/rellenar`, cuerpo)).data.data as PuestaMarchaDetalle,
     firmantes: async () => (await apiClient.get(`${BASE}/firmantes`)).data.data as FirmantesPuesta,
     patrones: async () => (await apiClient.get(`${BASE}/patrones`)).data.data as PatronReferencia[],
     editar: async (id: number, cuerpo: EdicionPuestaMarcha) => (await apiClient.put(`${BASE}/${id}`, cuerpo)).data.data as PuestaMarchaDetalle,

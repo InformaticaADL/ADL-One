@@ -135,7 +135,7 @@ export const equipoController = {
             res.json({ success: true, data: result, message: 'Equipo actualizado correctamente' });
         } catch (error) {
             logger.error('Controller updateEquipo error:', error);
-            res.status(500).json({ success: false, message: error.message || 'Error al actualizar equipo' });
+            res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Error al actualizar equipo' });
         }
     },
 

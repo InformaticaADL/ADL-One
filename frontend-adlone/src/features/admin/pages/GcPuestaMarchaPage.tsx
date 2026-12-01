@@ -1,10 +1,11 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatearFechaHoraCorta } from '@/lib/fechas';
-import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconClock, IconEdit, IconSend, IconDeviceMobile, IconArrowBackUp, IconX, IconHistory } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconEdit, IconSend, IconDeviceMobile, IconArrowBackUp, IconX, IconHistory, IconPlayerPlay, IconUser, IconCalendarEvent, IconMapPin, IconSignature, IconCheck, IconClipboardList, IconLock, IconArrowsMaximize } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { EstadoPuestaBadge } from '../components/EstadoPuestaBadge';
 import { Combobox } from '@/components/ui/combobox';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -46,17 +47,14 @@ const dmy = (ymd: string | null | undefined) => (ymd ? `${ymd.slice(8, 10)}/${ym
 const NOMBRE_TIPO = Object.fromEntries(TIPOS_PUESTA_MARCHA.map((t) => [t.value, t.label])) as Record<TipoPuestaMarcha, string>;
 const BUFFERS = ['Buffer 4.0', 'Buffer 7.0', 'Buffer 10.0'];
 
-const EstadoBadge: React.FC<{ estado: PuestaMarcha['estado'] }> = ({ estado }) => (
-    estado === 'APROBADA' ? <Badge variant="success" className="gap-1"><IconCircleCheck size={12} /> Aprobada</Badge>
-        : estado === 'ANULADA' ? <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Anulada</Badge>
-            : estado === 'RECHAZADA' ? <Badge variant="outline" className="gap-1 border-destructive/50 text-destructive"><IconArrowBackUp size={12} /> Rechazada</Badge>
-                : <Badge variant="warning" className="gap-1"><IconClock size={12} /> Pendiente de aprobación</Badge>
-);
+const EstadoBadge = EstadoPuestaBadge;
 
 
 // Puestas en marcha de equipos (OI-FoGe-42). Se registran con el código del equipo y la fecha (lo demás sale del
 // inventario), las verifican y validan dos personas (Área Técnica ↔ Gestión de Calidad) y, ya aprobadas, quedan en el
-// historial del equipo. El estado del equipo (Operativo / Fuera de Servicio) se define después, en el inventario.
+// historial del equipo. Cuando el muestreador firma la recepción de un equipo que recibe, se crea sola, «Por rellenar»,
+// con el equipo y su nombre: la rellena él desde ADL SAMPLING, la firma el Área Técnica (Mario Jofré o Pablo Flores) y
+// al final Gestión de Calidad firma el visto bueno.
 export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
     const { showToast } = useToast();
     const [filas, setFilas] = useState<PuestaMarcha[]>([]);
@@ -64,7 +62,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
     const [busqueda, setBusqueda] = useState('');
     const [estado, setEstado] = useState('');
     // Nueva puesta en marcha; desde una ficha de entrega firmada llega con el equipo y el tipo «por recepción» ya elegidos.
-    const [nueva, setNueva] = useState<{ idEquipo?: number; tipo?: TipoPuestaMarcha; fecha?: string; observacion?: string } | null>(null);
+    const [nueva, setNueva] = useState<{ idEquipo?: number; tipo?: TipoPuestaMarcha; fecha?: string; observacion?: string; rellenar?: { id: number; muestreador?: string | null } } | null>(null);
     const [abierta, setAbierta] = useState<number | null>(null);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
     const { activeModule, puestaMarchaPendienteId, setPuestaMarchaPendienteId, setActiveSubmodule, pmRecepcionEquipoId, setPmRecepcionEquipoId, pmTraspaso, setPmTraspaso } = useNavStore();
@@ -136,7 +134,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                     <Input className="pl-8" placeholder="Buscar por código, nombre u observación…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                 </div>
                 <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
-                    {[['', 'Todas'], ['PENDIENTE_FIRMA', 'Pendientes'], ['RECHAZADA', 'Rechazadas'], ['APROBADA', 'Aprobadas'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
+                    {[['', 'Todas'], ['POR_RELLENAR', 'Por rellenar'], ['PENDIENTE_FIRMA', 'Pendientes de firma'], ['RECHAZADA', 'Rechazadas'], ['APROBADA', 'Aprobadas'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
                         <button
                             key={v || 'todas'}
                             type="button"
@@ -162,12 +160,13 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                             <div className="min-w-0">
                                 <p className="font-semibold">{p.codigo_equipo}</p>
                                 <p className="truncate text-xs text-muted-foreground">{p.nombre_equipo}</p>
+                                {p.muestreador && <p className="truncate text-xs text-muted-foreground">Muestreador: <span className="text-foreground">{p.muestreador}</span></p>}
                             </div>
-                            <EstadoBadge estado={p.estado} />
+                            <EstadoBadge estado={p.estado} falta={p.firma_pendiente} />
                         </div>
                         <p className="mt-2 text-xs text-muted-foreground">{dmy(p.fecha)} · {NOMBRE_TIPO[p.tipo]}</p>
                         <div className="mt-2 flex items-center justify-between gap-2">
-                            <Badge variant={p.estado_recepcion === 'CUMPLE' ? 'success' : 'destructive'}>{p.estado_recepcion === 'CUMPLE' ? 'Cumple' : 'No cumple'}</Badge>
+                            <Recepcion p={p} />
                             <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                 {!!p.n_adjuntos && <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground"><IconPaperclip size={13} />{p.n_adjuntos}</span>}
                                 <Button size="sm" variant="outline" onClick={() => verPdf(p)}><IconFileTypePdf size={15} /> PDF</Button>
@@ -201,12 +200,11 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                                 <TableCell>
                                     <span className="font-semibold">{p.codigo_equipo}</span>
                                     <span className="ml-2 text-muted-foreground">{p.nombre_equipo}</span>
+                                    {p.muestreador && <span className="block text-xs text-muted-foreground">Muestreador: <span className="text-foreground">{p.muestreador}</span></span>}
                                 </TableCell>
                                 <TableCell className="text-muted-foreground">{NOMBRE_TIPO[p.tipo]}</TableCell>
-                                <TableCell>
-                                    <Badge variant={p.estado_recepcion === 'CUMPLE' ? 'success' : 'destructive'}>{p.estado_recepcion === 'CUMPLE' ? 'Cumple' : 'No cumple'}</Badge>
-                                </TableCell>
-                                <TableCell><EstadoBadge estado={p.estado} /></TableCell>
+                                <TableCell><Recepcion p={p} /></TableCell>
+                                <TableCell><EstadoBadge estado={p.estado} falta={p.firma_pendiente} /></TableCell>
                                 <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                     {!!p.n_adjuntos && <span className="mr-2 inline-flex items-center gap-0.5 text-xs text-muted-foreground"><IconPaperclip size={13} />{p.n_adjuntos}</span>}
                                     <Button size="icon" variant="ghost" className="h-8 w-8" title="Ver PDF" onClick={() => verPdf(p)}><IconFileTypePdf size={16} /></Button>
@@ -217,12 +215,19 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 </Table>
             </div>
 
-            {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} fechaInicial={nueva.fecha} observacionInicial={nueva.observacion} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
-            {abierta !== null && <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); cargar(); }} onCambio={cargar} verPdf={verPdf} />}
+            {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} fechaInicial={nueva.fecha} observacionInicial={nueva.observacion} rellenar={nueva.rellenar} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
+            {abierta !== null && <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); cargar(); }} onCambio={cargar} verPdf={verPdf}
+                onRellenar={(d) => { setAbierta(null); setNueva({ idEquipo: d.id_equipo, tipo: 'ASIGNACION', rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }} />}
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
         </div>
     );
 };
+
+/** Estado de recepción; «—» mientras la puesta en marcha está por rellenar. */
+const Recepcion: React.FC<{ p: PuestaMarcha }> = ({ p }) => (
+    p.estado === 'POR_RELLENAR' ? <span className="text-xs text-muted-foreground">—</span>
+        : <Badge variant={p.estado_recepcion === 'CUMPLE' ? 'success' : 'destructive'}>{p.estado_recepcion === 'CUMPLE' ? 'Cumple' : 'No cumple'}</Badge>
+);
 
 // ─── Nueva puesta en marcha ─────────────────────────────────────────────────
 
@@ -265,7 +270,11 @@ const FilaFormulario: React.FC<{ label: string; children: React.ReactNode }> = (
     </div>
 );
 
-export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: number) => void; idEquipoInicial?: number; tipoInicial?: TipoPuestaMarcha; fechaInicial?: string; observacionInicial?: string }> = ({ onClose, onCreada, idEquipoInicial, tipoInicial, fechaInicial, observacionInicial }) => {
+export const NuevaPuestaDialog: React.FC<{
+    onClose: () => void; onCreada: (id: number) => void; idEquipoInicial?: number; tipoInicial?: TipoPuestaMarcha; fechaInicial?: string; observacionInicial?: string;
+    /** Rellenar la puesta en marcha que creó un traspaso (equipo, tipo y área ya fijos: la realiza el Área Técnica). */
+    rellenar?: { id: number; muestreador?: string | null };
+}> = ({ onClose, onCreada, idEquipoInicial, tipoInicial, fechaInicial, observacionInicial, rellenar }) => {
     const { showToast } = useToast();
     const { hasPermission } = useAuth();
     const [equipos, setEquipos] = useState<OpcionEquipo[]>([]);
@@ -282,7 +291,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
     const puedeTecnica = hasPermission('GC_PM_FIRMA_TECNICA');
     const areaFija: AreaPuestaMarcha | null = puedeCalidad !== puedeTecnica ? (puedeCalidad ? 'CALIDAD' : 'TECNICA') : null;
     // Por recepción la realiza el muestreador que recibió el equipo (Área Técnica), salvo que el perfil fije otra.
-    const [area, setArea] = useState<AreaPuestaMarcha>(areaFija ?? 'TECNICA');
+    const [area, setArea] = useState<AreaPuestaMarcha>(rellenar ? 'TECNICA' : (areaFija ?? 'TECNICA'));
     const [items, setItems] = useState<Items>({});
     const [otros, setOtros] = useState('');
     // Sin marcar hasta que se elija: así el formulario de la derecha muestra solo lo que se ha llenado.
@@ -291,7 +300,8 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
     const [funcionamientoSel, setFuncionamientoSel] = useState<'' | 'OPERATIVO' | 'NO_OPERATIVO'>('');
     const [patron, setPatron] = useState('');
     const [patrones, setPatrones] = useState<PatronReferencia[]>([]);
-    const [observacion, setObservacion] = useState(observacionInicial ?? (tipoInicial === 'ASIGNACION' ? 'Puesta en marcha preventiva por recepción del equipo asignado al muestreador, que lo recibe conforme.' : ''));
+    const [observacion, setObservacion] = useState(observacionInicial ?? (tipoInicial === 'ASIGNACION'
+        ? `Puesta en marcha preventiva por recepción del equipo asignado ${rellenar?.muestreador ? `a ${rellenar.muestreador}` : 'al muestreador'}, que lo recibe conforme.` : ''));
     const [vinculo, setVinculo] = useState<'' | 'TEMPERATURA' | 'CAUDAL'>('');
     const [verifId, setVerifId] = useState('');
     const [caudalCodigo, setCaudalCodigo] = useState('');
@@ -377,8 +387,10 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
         if (!recepcion) return;
         setGuardando(true);
         try {
-            const d = await api.crear({ ...cuerpo(), estado_recepcion: recepcion });
-            showToast({ type: 'success', message: 'Puesta en marcha registrada: falta firmarla' });
+            const d = rellenar
+                ? await api.rellenar(rellenar.id, { ...cuerpo(), estado_recepcion: recepcion })
+                : await api.crear({ ...cuerpo(), estado_recepcion: recepcion });
+            showToast({ type: 'success', message: rellenar ? 'Puesta en marcha rellenada: falta la firma del Área Técnica' : 'Puesta en marcha registrada: falta firmarla' });
             onCreada(d.id_puesta_marcha);
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo registrar la puesta en marcha' });
@@ -390,7 +402,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
     // Crea quien firma por un área (Área Técnica o Gestión de Calidad); la otra área la aprueba.
     const sinArea = !puedeCalidad && !puedeTecnica;
     const faltan = [
-        sinArea && 'el permiso de firma de Área Técnica o de Gestión de Calidad',
+        (rellenar ? !puedeTecnica && !puedeCalidad : sinArea) && 'el permiso de firma de Área Técnica o de Gestión de Calidad',
         !idEquipo && 'el equipo',
         !fecha && 'la fecha',
         !recepcion && 'el estado de recepción',
@@ -426,15 +438,19 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
         <Dialog open onOpenChange={(o) => { if (!o && !guardando) onClose(); }}>
             <DialogContent className="shadcn-scope flex h-[94vh] w-[97vw] max-w-[1400px] flex-col gap-3 overflow-hidden sm:max-w-[1400px]">
                 <DialogHeader>
-                    <DialogTitle>Nueva puesta en marcha</DialogTitle>
-                    <DialogDescription>Se llena igual que el formulario OI-FoGe-42: a la derecha se ve cómo va quedando.</DialogDescription>
+                    <DialogTitle>{rellenar ? 'Rellenar puesta en marcha por traspaso' : 'Nueva puesta en marcha'}</DialogTitle>
+                    <DialogDescription>
+                        {rellenar
+                            ? `Recepción por asignación${rellenar.muestreador ? ` a ${rellenar.muestreador}` : ''}. La firma primero el Área Técnica y después Gestión de Calidad da el visto bueno; aprobada, el equipo queda Operativo.`
+                            : 'Se llena igual que el formulario OI-FoGe-42: a la derecha se ve cómo va quedando.'}
+                    </DialogDescription>
                 </DialogHeader>
 
                 <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
                     {/* Izquierda: el formulario, en el mismo orden que el documento */}
                     <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
                         {/* Datos del registro: no van impresos en el formulario */}
-                        <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
+                        {!rellenar && <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
                             <p className="text-xs font-semibold text-muted-foreground">Datos del registro <span className="font-normal">(no salen en el formulario)</span></p>
                             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                                 Tipo de puesta en marcha
@@ -469,7 +485,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
                                     </button>
                                 </div>
                             </div>
-                        </div>
+                        </div>}
 
                         {/* Encabezado del formulario: equipo y fecha */}
                         <section className="space-y-3 rounded-lg border border-border p-3">
@@ -638,7 +654,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
                     <span className="text-xs text-muted-foreground">{faltan.length ? `Falta: ${faltan.join(', ')}.` : 'Listo para registrar.'}</span>
                     <div className="flex gap-2">
                         <Button variant="outline" onClick={onClose} disabled={guardando}>Cancelar</Button>
-                        <Button onClick={guardar} disabled={faltan.length > 0 || guardando}>Registrar</Button>
+                        <Button onClick={guardar} disabled={faltan.length > 0 || guardando}>{rellenar ? 'Guardar y pasar a firma' : 'Registrar'}</Button>
                     </div>
                 </DialogFooter>
             </DialogContent>
@@ -648,7 +664,7 @@ export const NuevaPuestaDialog: React.FC<{ onClose: () => void; onCreada: (id: n
 
 // ─── Detalle: firmas, documentos y anulación ────────────────────────────────
 
-export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio: () => void; verPdf: (p: PuestaMarcha) => void }> = ({ id, onClose, onCambio, verPdf }) => {
+export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio: () => void; verPdf: (p: PuestaMarcha) => void; onRellenar?: (p: PuestaMarchaDetalle) => void }> = ({ id, onClose, onCambio, verPdf, onRellenar }) => {
     const { user } = useAuth();
     const { showToast } = useToast();
     const [p, setP] = useState<PuestaMarchaDetalle | null>(null);
@@ -660,7 +676,6 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const [claveFirma, setClaveFirma] = useState(0);
     const [ocupado, setOcupado] = useState(false);
     const [documento, setDocumento] = useState('');
-    const [obsDocumento, setObsDocumento] = useState('');
     const archivo = useRef<HTMLInputElement>(null);
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
@@ -676,6 +691,20 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const [destinoElegido, setDestinoElegido] = useState('');
     const [enviando, setEnviando] = useState(false);
     const [qrAbierto, setQrAbierto] = useState(false);
+    const [adjuntando, setAdjuntando] = useState(false);
+    // El formulario OI-FoGe-42 como va quedando, a la derecha (se regenera cuando cambia la puesta en marcha).
+    const [formato, setFormato] = useState<string | null>(null);
+    const firmaFormato = p ? `${p.estado}|${p.firmas.TECNICA.firmada}|${p.firmas.CALIDAD.firmada}|${p.fecha}|${p.observacion}|${p.estado_recepcion}|${p.funcionamiento}` : '';
+    useEffect(() => {
+        if (!p) return undefined;
+        let vigente = true;
+        api.pdfUrl(p.id_puesta_marcha)
+            .then((url) => { if (!vigente) { URL.revokeObjectURL(url); return; } setFormato((antes) => { if (antes) URL.revokeObjectURL(antes); return url; }); })
+            .catch(() => { /* sin vista del formulario: queda el botón Ver PDF */ });
+        return () => { vigente = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [firmaFormato]);
+    useEffect(() => () => { setFormato((antes) => { if (antes) URL.revokeObjectURL(antes); return null; }); }, []);
 
     useEffect(() => {
         let vigente = true;
@@ -713,12 +742,14 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const areas = p.mis_areas || { TECNICA: false, CALIDAD: false };
     const muestreadorElegido = firmantes?.muestreadores.find((m) => String(m.id_muestreador) === muestreador) || null;
     // Por qué partes puede firmar ahora: un muestreador elegido firma solo por Medio Ambiente.
-    const rolesFirmables = falta.filter((rol) => (muestreadorElegido ? rol === 'TECNICA' : areas[rol]));
+    // Por traspaso, Gestión de Calidad firma (visto bueno) recién después del Área Técnica.
+    const enSuTurno = (rol: AreaPuestaMarcha) => !(p.secuencial && rol === 'CALIDAD' && !p.firmas.TECNICA.firmada);
+    const rolesFirmables = falta.filter((rol) => enSuTurno(rol) && (muestreadorElegido ? rol === 'TECNICA' : areas[rol]));
     // Partes que faltan y quien mira no puede firmar: se pueden enviar a alguien que sí tenga el permiso.
-    const rolesParaEnviar = falta.filter((rol) => !areas[rol]);
+    const rolesParaEnviar = falta.filter((rol) => enSuTurno(rol) && !areas[rol]);
     const firmaLista = !!firma.imagen || firma.usar;
     // Ya aprobada, solo quien tiene el permiso de editar agrega o quita documentos.
-    const puedeDocumentos = p.estado !== 'ANULADA' && (!aprobada || p.puede_editar);
+    const puedeDocumentos = p.puede_documentos ?? (p.estado !== 'ANULADA' && (!aprobada || p.puede_editar));
 
     const firmar = async (rol: AreaPuestaMarcha) => {
         const cuerpo = { rol, ...(muestreadorElegido ? { id_muestreador: muestreadorElegido.id_muestreador } : {}), ...(firma.usar ? { usar_registrada: true } : { imagen: firma.imagen ?? undefined }) };
@@ -753,268 +784,382 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const adjuntar = async () => {
         const f = archivo.current?.files?.[0];
         if (!f || !documento.trim()) return;
-        const ok = await ejecutar(() => api.adjuntar(p.id_puesta_marcha, documento.trim(), f, obsDocumento.trim() || undefined), 'Documento adjuntado');
-        if (ok) { setDocumento(''); setObsDocumento(''); if (archivo.current) archivo.current.value = ''; }
+        const ok = await ejecutar(() => api.adjuntar(p.id_puesta_marcha, documento.trim(), f), 'Documento adjuntado');
+        if (ok) { setDocumento(''); setAdjuntando(false); if (archivo.current) archivo.current.value = ''; }
     };
 
     const verRegistro = async () => {
         try { setRegistro(await api.registroInterno(id)); } catch (e) { showToast({ type: 'error', message: mensajeError(e) || 'No se pudo leer el registro interno' }); }
     };
 
+    const editandoAlgo = editando || corrigiendo;
+    const calidadEsperando = !!p.secuencial && areas.CALIDAD && !p.firmas.CALIDAD.firmada && (p.estado === 'POR_RELLENAR' || (pendiente && !p.firmas.TECNICA.firmada));
+    const datosLlenos = p.estado !== 'POR_RELLENAR';
+
     return (
         <Dialog open onOpenChange={(o) => { if (!o && !ocupado) onClose(); }}>
-            <DialogContent className={cn('shadcn-scope flex max-h-[92vh] w-[95vw] flex-col gap-4 overflow-y-auto',
-                editando ? 'h-[94vh] max-w-[1400px] sm:max-w-[1400px]' : 'max-w-3xl')}>
-                <DialogHeader>
-                    <DialogTitle className="flex flex-wrap items-center gap-2">
-                        Puesta en marcha · {p.codigo_equipo} <EstadoBadge estado={p.estado} />
-                    </DialogTitle>
-                    <DialogDescription>{p.nombre_equipo} · {NOMBRE_TIPO[p.tipo]} · {dmy(p.fecha)}</DialogDescription>
+            <DialogContent className="shadcn-scope flex h-[94vh] max-h-[94vh] w-[97vw] max-w-[1440px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1440px] sm:p-0">
+                {/* ── Cabecera: el equipo, en qué paso está y quién la tiene ── */}
+                <DialogHeader className="gap-0 border-b border-border bg-gradient-to-b from-muted/60 to-card px-5 pb-4 pt-5 sm:px-7">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                        Puesta en marcha N° {p.id_puesta_marcha} · OI-FoGe-42
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 pr-8">
+                        <DialogTitle className="text-2xl font-semibold tracking-tight">{p.codigo_equipo}</DialogTitle>
+                        <span className="text-base text-muted-foreground">{p.nombre_equipo}</span>
+                        <EstadoBadge estado={p.estado} falta={p.firma_pendiente} />
+                    </div>
+                    <DialogDescription asChild>
+                        <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                            <Chip icono={<IconPlayerPlay size={13} />}>{NOMBRE_TIPO[p.tipo]}</Chip>
+                            {p.muestreador && <Chip icono={<IconUser size={13} />}>Muestreador: <b className="font-semibold text-foreground">{p.muestreador}</b></Chip>}
+                            <Chip icono={<IconCalendarEvent size={13} />}>{dmy(p.fecha)}</Chip>
+                            {p.sede && <Chip icono={<IconMapPin size={13} />}>Sede {p.sede}</Chip>}
+                        </div>
+                    </DialogDescription>
+                    {!editandoAlgo && <Pasos p={p} />}
                 </DialogHeader>
 
-                {/* Rechazada: vuelve a quien la creó con la observación del rechazo */}
-                {p.estado === 'RECHAZADA' && !corrigiendo && (
-                    <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                        <p className="flex items-center gap-1.5 font-semibold text-destructive"><IconArrowBackUp size={16} /> Rechazada{p.ultimo_rechazo?.area ? ` por ${NOMBRE_AREA[p.ultimo_rechazo.area]}` : ''}</p>
-                        {p.ultimo_rechazo && (
-                            <p className="whitespace-pre-wrap">
-                                <span className="text-muted-foreground">{p.ultimo_rechazo.nombre_usuario || '—'} · {formatearFechaHoraCorta(p.ultimo_rechazo.fecha)}:</span> {p.ultimo_rechazo.observacion}
-                            </p>
-                        )}
-                        <p className="text-xs text-muted-foreground">
-                            {p.puede_reenviar
-                                ? 'Corrija lo que corresponda y reenvíela: es la misma puesta en marcha y el rechazo queda en su registro.'
-                                : `La corrige y reenvía quien la creó${p.nombre_crea ? ` (${p.nombre_crea})` : ''}.`}
-                        </p>
-                        {p.puede_reenviar && (
-                            <Button size="sm" className="w-fit gap-1" disabled={ocupado} onClick={() => setCorrigiendo(true)}><IconEdit size={14} /> Corregir y reenviar</Button>
-                        )}
-                    </div>
-                )}
-
-                {editando || corrigiendo ? (
-                    <EditarPuestaForm p={p} ocupado={ocupado} modo={corrigiendo ? 'reenvio' : 'edicion'}
-                        onCancelar={() => { setEditando(false); setCorrigiendo(false); }}
-                        onGuardar={async (cambios) => {
-                            if (corrigiendo) {
-                                const { motivo, ...resto } = cambios;
-                                if (await ejecutar(() => api.reenviar(p.id_puesta_marcha, { ...resto, comentario: motivo || undefined }), 'Puesta en marcha corregida y reenviada')) setCorrigiendo(false);
-                            } else if (await ejecutar(() => api.editar(p.id_puesta_marcha, cambios), 'Puesta en marcha actualizada')) setEditando(false);
-                        }} />
-                ) : (
-                    <div className="grid gap-x-4 gap-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:grid-cols-2">
-                        <p><span className="text-muted-foreground">La realiza:</span> {NOMBRE_AREA[p.area_realiza]} <span className="text-muted-foreground">· la valida {NOMBRE_AREA[valida]}</span></p>
-                        <p><span className="text-muted-foreground">Recepción:</span> {p.estado_recepcion === 'CUMPLE' ? 'Cumple' : 'No cumple'} · <span className="text-muted-foreground">Funcionamiento:</span> {p.funcionamiento === 'OPERATIVO' ? 'Operativo' : 'No operativo'}</p>
-                        <p className="sm:col-span-2"><span className="text-muted-foreground">Patrón de referencia:</span> {p.patron_referencia || '—'}</p>
-                        {p.fecha_calibracion && (
-                            <p className="sm:col-span-2"><span className="text-muted-foreground">Fecha de calibración (informe del proveedor):</span> {dmy(p.fecha_calibracion)}</p>
-                        )}
-                        {p.verificacion_tipo && (
-                            <p className="sm:col-span-2"><span className="text-muted-foreground">Verificación vinculada:</span> {p.verificacion_tipo === 'TEMPERATURA' ? 'Temperatura' : 'Sonda caudal'} {p.verificacion_codigo} · {dmy(p.verificacion_fecha)}</p>
-                        )}
-                        <p className="whitespace-pre-wrap sm:col-span-2"><span className="text-muted-foreground">Observación:</span> {p.observacion}</p>
-                        {p.estado === 'ANULADA' && <p className="text-destructive sm:col-span-2">Anulada: {p.motivo_anulacion}</p>}
-                    </div>
-                )}
-
-                {/* Firmas: se aprueba con las dos, de personas distintas */}
-                <div className="grid gap-2 sm:grid-cols-2">
-                    {(['TECNICA', 'CALIDAD'] as AreaPuestaMarcha[]).map((a) => (
-                        <div key={a} className={cn('rounded-lg border p-3 text-sm', p.firmas[a].firmada ? 'border-success/40 bg-success/5' : 'border-border')}>
-                            <p className="text-xs text-muted-foreground">{NOMBRE_AREA[a]} · {a === p.area_realiza ? 'realiza' : 'valida'}</p>
-                            {p.firmas[a].firmada
-                                ? <p className="mt-1 flex items-center gap-1 font-medium text-success"><IconCircleCheck size={15} /> Firmada por {p.firmas[a].nombre}</p>
-                                : p.asignaciones?.[a]
-                                    ? <p className="mt-1 text-muted-foreground">Enviado a <span className="font-medium text-foreground">{p.asignaciones[a]!.nombre_destino}</span>, pendiente de su firma</p>
-                                    : <p className="mt-1 text-muted-foreground">Pendiente</p>}
-                        </div>
-                    ))}
-                </div>
-
-                {pendiente && (
-                    <div className="flex flex-col gap-3 rounded-lg border border-primary/40 p-3">
-                        <p className="text-sm font-semibold">Firmar</p>
-                        {/* Por Medio Ambiente también firma un muestreador con competencias */}
-                        {!p.firmas.TECNICA.firmada && !!firmantes?.muestreadores.length && (
-                            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                                Firma por Medio Ambiente
-                                <Combobox
-                                    value={muestreador}
-                                    onValueChange={(v) => { setMuestreador(v); setFirma({ imagen: null, usar: false }); setClaveFirma((k) => k + 1); }}
-                                    options={[{ value: '', label: `Yo (${user?.name || 'usuario conectado'})` }, ...firmantes.muestreadores.map((m) => ({ value: String(m.id_muestreador), label: `${m.nombre} · muestreador con competencias` }))]}
-                                    placeholder="Quién firma"
-                                />
-                            </label>
-                        )}
-                        {rolesFirmables.length > 0 ? (
-                            <>
-                                <div className="max-w-md">
-                                    <CampoFirma
-                                        key={claveFirma}
-                                        titulo={muestreadorElegido ? `Firma de ${muestreadorElegido.nombre}` : 'Su firma'}
-                                        nombre={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
-                                        guardada={muestreadorElegido ? null : miFirma}
-                                        importable={!!muestreadorElegido}
-                                        usarGuardadaInicial={false}
-                                        onChange={(f, usar) => setFirma({ imagen: f, usar })}
-                                    />
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    {rolesFirmables.map((rol) => (
-                                        <Button key={rol} size="sm" disabled={!firmaLista || ocupado} onClick={() => firmar(rol)}>
-                                            Firmar como {NOMBRE_AREA[rol]}{rol === p.area_realiza ? ' (realiza)' : ' (valida)'}
-                                        </Button>
-                                    ))}
-                                    <Button type="button" size="sm" variant="outline" className="gap-1" disabled={ocupado} onClick={() => setQrAbierto(true)}>
-                                        <IconDeviceMobile size={14} /> Firmar con el celular (QR)
-                                    </Button>
-                                </div>
-                                <FirmaCelularDialog
-                                    open={qrAbierto}
-                                    onClose={() => setQrAbierto(false)}
-                                    titulo={`Firma · ${p.codigo_equipo || p.nombre_equipo}`}
-                                    subtitulo={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
-                                    slots={[{ id: 'firma', titulo: 'Firma', nombre: muestreadorElegido ? muestreadorElegido.nombre : (user?.name || ''), firmada: false }]}
-                                    onFirma={(_id, imagen) => { setFirma({ imagen, usar: false }); setClaveFirma((k) => k + 1); setQrAbierto(false); }}
-                                />
-                            </>
+                {/* ── Cuerpo: a la izquierda lo que se hace; a la derecha el formulario ── */}
+                <div className={cn('grid min-h-0 flex-1', !editandoAlgo && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]')}>
+                    <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-5 sm:px-7">
+                        {editandoAlgo ? (
+                            <EditarPuestaForm p={p} ocupado={ocupado} modo={corrigiendo ? 'reenvio' : 'edicion'}
+                                onCancelar={() => { setEditando(false); setCorrigiendo(false); }}
+                                onGuardar={async (cambios) => {
+                                    if (corrigiendo) {
+                                        const { motivo, ...resto } = cambios;
+                                        if (await ejecutar(() => api.reenviar(p.id_puesta_marcha, { ...resto, comentario: motivo || undefined }), 'Puesta en marcha corregida y reenviada')) setCorrigiendo(false);
+                                    } else if (await ejecutar(() => api.editar(p.id_puesta_marcha, cambios), 'Puesta en marcha actualizada')) setEditando(false);
+                                }} />
                         ) : (
-                            <p className="text-xs text-muted-foreground">
-                                No tiene el permiso para firmar las partes pendientes. Por Gestión de Calidad firma quien tenga «Puesta en Marcha: firmar por Gestión de Calidad»; por el Área Técnica, quien tenga «Puesta en Marcha: firmar por el Área Técnica» o un muestreador con competencias.
-                            </p>
-                        )}
-                        <p className="text-[11px] text-muted-foreground">Quien realiza y quien aprueba son personas distintas: no se puede firmar por las dos partes (salvo Informática).</p>
-
-                        {/* Rechazo: el área que debe aprobar, con observación obligatoria */}
-                        {p.puede_rechazar && (
-                            rechazando ? (
-                                <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-2">
-                                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                                        Observación del rechazo * <span className="text-[11px]">Vuelve a quien la creó para corregirla; no entra al historial del equipo.</span>
-                                        <Textarea rows={3} maxLength={1000} value={obsRechazo} placeholder="Qué hay que corregir" onChange={(e) => setObsRechazo(e.target.value)} />
-                                    </label>
-                                    <div className="flex flex-wrap justify-end gap-2">
-                                        <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => { setRechazando(false); setObsRechazo(''); }}>Cancelar</Button>
-                                        <Button size="sm" variant="destructive" disabled={!obsRechazo.trim() || ocupado}
-                                            onClick={async () => { if (await ejecutar(() => api.rechazar(p.id_puesta_marcha, obsRechazo.trim()), 'Puesta en marcha rechazada')) { setRechazando(false); setObsRechazo(''); } }}>
-                                            <IconX size={14} /> Rechazar
-                                        </Button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <Button size="sm" variant="outline" className="w-fit gap-1 border-destructive/40 text-destructive hover:bg-destructive/10" disabled={ocupado} onClick={() => setRechazando(true)}>
-                                    <IconX size={14} /> Rechazar ({NOMBRE_AREA[p.area_aprueba || valida]})
-                                </Button>
-                            )
-                        )}
-
-                        {/* Enviar a firmar la parte que falta y que quien mira no puede firmar */}
-                        {rolesParaEnviar.map((rol) => (
-                            <div key={rol} className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
-                                {p.asignaciones?.[rol] && enviandoRol !== rol ? (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                        <span>{NOMBRE_AREA[rol]}: enviado a <b>{p.asignaciones[rol]!.nombre_destino}</b>, pendiente de su firma.</span>
-                                        <Button type="button" size="sm" variant="outline" onClick={() => abrirEnvio(rol)}>Reenviar a otra persona</Button>
-                                    </div>
-                                ) : enviandoRol === rol ? (
-                                    <div className="flex flex-wrap items-end gap-2">
-                                        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                                            A quién le llega la solicitud de firma por {NOMBRE_AREA[rol]}
-                                            <Combobox
-                                                value={destinoElegido}
-                                                onValueChange={setDestinoElegido}
-                                                options={(candidatos || []).map((c) => ({ value: String(c.id_usuario), label: c.nombre }))}
-                                                placeholder={candidatos === null ? 'Cargando…' : 'Seleccione a quién enviar'}
-                                            />
-                                        </label>
-                                        <Button type="button" size="sm" disabled={!destinoElegido || enviando} onClick={confirmarEnvio}>Enviar</Button>
-                                        <Button type="button" size="sm" variant="ghost" onClick={() => setEnviandoRol(null)}>Cancelar</Button>
-                                    </div>
-                                ) : (
-                                    <Button type="button" size="sm" variant="outline" className="w-fit gap-1" onClick={() => abrirEnvio(rol)}>
-                                        <IconSend size={14} /> Enviar a firmar ({NOMBRE_AREA[rol]})
-                                    </Button>
+                            <>
+                                {/* ── Ahora: lo que falta y lo que puede hacer quien mira ── */}
+                                {p.estado === 'POR_RELLENAR' && (
+                                    <Ahora tono="aviso" titulo="La rellena el muestreador" icono={<IconDeviceMobile size={18} />}>
+                                        <p>
+                                            <b>{p.muestreador || 'El muestreador'}</b> firmó la recepción de <b>{p.codigo_equipo}</b>
+                                            {p.fuera_servicio_mientras ? <>, que queda <b>Fuera de Servicio</b> hasta aprobar su puesta en marcha</> : ''}
+                                            {' '}y tiene que rellenarla desde <b>ADL SAMPLING</b>. Después la firma el Área Técnica y Gestión de Calidad da el visto bueno.
+                                        </p>
+                                        {p.puede_rellenar && (
+                                            <>
+                                                <Button variant="outline" className="mt-1 w-fit gap-1.5" disabled={ocupado} onClick={() => onRellenar?.(p)}><IconEdit size={16} /> Rellenarla aquí</Button>
+                                                <p className="text-xs text-muted-foreground">Solo como apoyo de Informática, si no se puede rellenar desde la app.</p>
+                                            </>
+                                        )}
+                                    </Ahora>
                                 )}
-                            </div>
-                        ))}
-                    </div>
-                )}
 
-                {/* Documentos: se adjuntan después (informe de diagnóstico, reparación o mantención) */}
-                <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                    <p className="flex items-center gap-1 text-sm font-semibold"><IconPaperclip size={15} /> Documentos asociados</p>
-                    {p.adjuntos.length === 0 && <p className="text-xs text-muted-foreground">Sin documentos. Se pueden adjuntar después, cuando el proveedor los entregue.</p>}
-                    {p.adjuntos.map((a) => (
-                        <div key={a.id_adjunto} className="flex items-start gap-2 text-sm">
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate"><b>{a.documento}</b> <span className="text-muted-foreground">· {a.archivo_nombre}</span></span>
-                                {a.observacion && <span className="block text-xs text-muted-foreground">{a.observacion}</span>}
-                            </span>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" title="Descargar" onClick={() => api.descargarAdjunto(a)}><IconDownload size={14} /></Button>
-                            {puedeDocumentos && (
-                                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive" title="Quitar" disabled={ocupado} onClick={() => ejecutar(() => api.eliminarAdjunto(a.id_adjunto), 'Documento quitado')}><IconTrash size={14} /></Button>
-                            )}
-                        </div>
-                    ))}
-                    {puedeDocumentos && (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            <Input placeholder="Qué documento es (ej. Informe de mantención)" value={documento} maxLength={200} onChange={(e) => setDocumento(e.target.value)} />
-                            <Input ref={archivo} type="file" accept="application/pdf,image/*" />
-                            <Textarea className="sm:col-span-2" rows={2} maxLength={500} placeholder={aprobada ? 'Observación: complementa la línea de esta puesta en marcha en el historial del equipo' : 'Observación del documento (opcional)'} value={obsDocumento} onChange={(e) => setObsDocumento(e.target.value)} />
-                            <Button variant="outline" className="sm:col-span-2 sm:justify-self-end" disabled={!documento.trim() || ocupado} onClick={adjuntar}>Adjuntar</Button>
-                        </div>
-                    )}
-                    {aprobada && (
-                        <p className="text-[11px] text-muted-foreground">
-                            {p.puede_editar
-                                ? 'Al adjuntar un documento, su observación complementa la línea de esta puesta en marcha en el historial del equipo.'
-                                : 'Ya aprobada: adjuntar o quitar documentos requiere el permiso «Puesta en Marcha: editar».'}
-                        </p>
+                                {p.estado === 'RECHAZADA' && (
+                                    <Ahora tono="error" titulo={`Rechazada${p.ultimo_rechazo?.area ? ` por ${NOMBRE_AREA[p.ultimo_rechazo.area]}` : ''}`} icono={<IconArrowBackUp size={18} />}>
+                                        {p.ultimo_rechazo && (
+                                            <blockquote className="whitespace-pre-wrap border-l-2 border-destructive/50 pl-3">
+                                                {p.ultimo_rechazo.observacion}
+                                                <span className="mt-1 block text-xs text-muted-foreground">{p.ultimo_rechazo.nombre_usuario || '—'} · {formatearFechaHoraCorta(p.ultimo_rechazo.fecha)}</span>
+                                            </blockquote>
+                                        )}
+                                        {p.puede_reenviar
+                                            ? <Button className="w-fit gap-1.5" disabled={ocupado} onClick={() => setCorrigiendo(true)}><IconEdit size={16} /> Corregir y reenviar</Button>
+                                            : <p className="text-xs text-muted-foreground">La corrige y reenvía quien la creó{p.nombre_crea ? ` (${p.nombre_crea})` : ''}.</p>}
+                                    </Ahora>
+                                )}
+
+                                {aprobada && (
+                                    <Ahora tono="ok" titulo="Aprobada" icono={<IconCircleCheck size={18} />}>
+                                        <p>Tiene las dos firmas y quedó en el historial del equipo y en el Archivo de Fichas.</p>
+                                    </Ahora>
+                                )}
+
+                                {p.estado === 'ANULADA' && (
+                                    <Ahora tono="error" titulo="Anulada" icono={<IconBan size={18} />}>
+                                        <p className="whitespace-pre-wrap">{p.motivo_anulacion}</p>
+                                    </Ahora>
+                                )}
+
+                                {/* Gestión de Calidad ve su visto bueno desde el inicio; se habilita cuando firma el Área Técnica */}
+                                {calidadEsperando && (
+                                    <Ahora tono="espera" titulo="Su visto bueno · Gestión de Calidad" icono={<IconSignature size={18} />}>
+                                        <div className="pointer-events-none max-w-md select-none opacity-45" aria-disabled>
+                                            <CampoFirma titulo="Su firma" nombre={user?.name || ''} guardada={miFirma} usarGuardadaInicial={false} onChange={() => undefined} />
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            <Button className="w-fit" disabled>Firmar visto bueno</Button>
+                                            <span className="text-xs text-muted-foreground">
+                                                {p.estado === 'POR_RELLENAR'
+                                                    ? 'Se habilita cuando el muestreador la rellene y la firme el Área Técnica. Le llegará un aviso.'
+                                                    : 'Se habilita cuando firme el Área Técnica. Le llegará un aviso.'}
+                                            </span>
+                                        </div>
+                                    </Ahora>
+                                )}
+
+                                {pendiente && !calidadEsperando && (
+                                    <Ahora tono="accion" titulo="Firmar" icono={<IconSignature size={18} />}>
+                                        {/* Por Medio Ambiente también firma un muestreador con competencias */}
+                                        {!p.firmas.TECNICA.firmada && !!firmantes?.muestreadores.length && rolesFirmables.includes('TECNICA') && (
+                                            <label className="flex max-w-md flex-col gap-1 text-xs text-muted-foreground">
+                                                Quién firma por Medio Ambiente
+                                                <Combobox
+                                                    value={muestreador}
+                                                    onValueChange={(v) => { setMuestreador(v); setFirma({ imagen: null, usar: false }); setClaveFirma((k) => k + 1); }}
+                                                    options={[{ value: '', label: `Yo (${user?.name || 'usuario conectado'})` }, ...firmantes.muestreadores.map((m) => ({ value: String(m.id_muestreador), label: `${m.nombre} · muestreador con competencias` }))]}
+                                                    placeholder="Quién firma"
+                                                />
+                                            </label>
+                                        )}
+                                        {rolesFirmables.length > 0 ? (
+                                            <>
+                                                <div className="max-w-md">
+                                                    <CampoFirma
+                                                        key={claveFirma}
+                                                        titulo={muestreadorElegido ? `Firma de ${muestreadorElegido.nombre}` : 'Su firma'}
+                                                        nombre={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
+                                                        guardada={muestreadorElegido ? null : miFirma}
+                                                        importable={!!muestreadorElegido}
+                                                        usarGuardadaInicial={false}
+                                                        onChange={(f, usar) => setFirma({ imagen: f, usar })}
+                                                    />
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {rolesFirmables.map((rol) => (
+                                                        <Button key={rol} disabled={!firmaLista || ocupado} onClick={() => firmar(rol)}>
+                                                            {rol === 'CALIDAD' && p.secuencial ? 'Firmar visto bueno' : `Firmar por ${NOMBRE_AREA[rol]}`}
+                                                        </Button>
+                                                    ))}
+                                                    <Button type="button" variant="outline" className="gap-1.5" disabled={ocupado} onClick={() => setQrAbierto(true)}>
+                                                        <IconDeviceMobile size={15} /> Con el celular (QR)
+                                                    </Button>
+                                                </div>
+                                                <FirmaCelularDialog
+                                                    open={qrAbierto}
+                                                    onClose={() => setQrAbierto(false)}
+                                                    titulo={`Firma · ${p.codigo_equipo || p.nombre_equipo}`}
+                                                    subtitulo={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
+                                                    slots={[{ id: 'firma', titulo: 'Firma', nombre: muestreadorElegido ? muestreadorElegido.nombre : (user?.name || ''), firmada: false }]}
+                                                    onFirma={(_id, imagen) => { setFirma({ imagen, usar: false }); setClaveFirma((k) => k + 1); setQrAbierto(false); }}
+                                                />
+                                                <p className="text-[11px] text-muted-foreground">Quien realiza y quien aprueba son personas distintas (salvo Informática).</p>
+                                            </>
+                                        ) : (
+                                            <p className="text-sm text-muted-foreground">
+                                                {p.firma_pendiente
+                                                    ? `Falta la firma de ${NOMBRE_AREA[p.firma_pendiente]}; usted no tiene ese permiso.`
+                                                    : 'No tiene el permiso para firmar las partes pendientes.'}
+                                            </p>
+                                        )}
+
+                                        {/* Enviar a firmar la parte que falta y que quien mira no puede firmar */}
+                                        {rolesParaEnviar.map((rol) => (
+                                            <div key={rol} className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3">
+                                                {p.asignaciones?.[rol] && enviandoRol !== rol ? (
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                                        <span>{NOMBRE_AREA[rol]}: enviada a <b>{p.asignaciones[rol]!.nombre_destino}</b>, pendiente de su firma.</span>
+                                                        <Button type="button" size="sm" variant="outline" onClick={() => abrirEnvio(rol)}>Enviar a otra persona</Button>
+                                                    </div>
+                                                ) : enviandoRol === rol ? (
+                                                    <div className="flex flex-wrap items-end gap-2">
+                                                        <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-xs text-muted-foreground">
+                                                            Quién firma por {NOMBRE_AREA[rol]}
+                                                            <Combobox
+                                                                value={destinoElegido}
+                                                                onValueChange={setDestinoElegido}
+                                                                options={(candidatos || []).map((c) => ({ value: String(c.id_usuario), label: c.nombre }))}
+                                                                placeholder={candidatos === null ? 'Cargando…' : 'Seleccione a quién enviar'}
+                                                            />
+                                                        </label>
+                                                        <Button type="button" size="sm" disabled={!destinoElegido || enviando} onClick={confirmarEnvio}>Enviar</Button>
+                                                        <Button type="button" size="sm" variant="ghost" onClick={() => setEnviandoRol(null)}>Cancelar</Button>
+                                                    </div>
+                                                ) : (
+                                                    <Button type="button" size="sm" variant="outline" className="w-fit gap-1.5" onClick={() => abrirEnvio(rol)}>
+                                                        <IconSend size={14} /> Enviar a firmar a {NOMBRE_AREA[rol]}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        ))}
+
+                                        {/* Rechazo: el área que debe aprobar, con observación obligatoria */}
+                                        {p.puede_rechazar && (
+                                            rechazando ? (
+                                                <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+                                                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                                                        Observación del rechazo * <span className="text-[11px]">Vuelve a quien la creó para corregirla; no entra al historial del equipo.</span>
+                                                        <Textarea rows={3} maxLength={1000} value={obsRechazo} placeholder="Qué hay que corregir" onChange={(e) => setObsRechazo(e.target.value)} />
+                                                    </label>
+                                                    <div className="flex flex-wrap justify-end gap-2">
+                                                        <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => { setRechazando(false); setObsRechazo(''); }}>Cancelar</Button>
+                                                        <Button size="sm" variant="destructive" disabled={!obsRechazo.trim() || ocupado}
+                                                            onClick={async () => { if (await ejecutar(() => api.rechazar(p.id_puesta_marcha, obsRechazo.trim()), 'Puesta en marcha rechazada')) { setRechazando(false); setObsRechazo(''); } }}>
+                                                            <IconX size={14} /> Rechazar
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <button type="button" className="w-fit text-sm font-medium text-destructive underline-offset-4 hover:underline disabled:opacity-50" disabled={ocupado} onClick={() => setRechazando(true)}>
+                                                    Rechazar con observación…
+                                                </button>
+                                            )
+                                        )}
+                                    </Ahora>
+                                )}
+
+                                {/* ── Firmas ── */}
+                                <Seccion titulo="Firmas" icono={<IconSignature size={15} />}>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {(p.secuencial ? ['TECNICA', 'CALIDAD'] as AreaPuestaMarcha[] : [p.area_realiza, valida]).map((a, i) => {
+                                            const f = p.firmas[a];
+                                            const espera = p.estado === 'POR_RELLENAR' ? 'Cuando el muestreador la rellene' : !enSuTurno(a) ? 'Después del Área Técnica' : p.asignaciones?.[a] ? `Enviada a ${p.asignaciones[a]!.nombre_destino}` : 'Pendiente';
+                                            return (
+                                                <div key={a} className={cn('flex items-start gap-3 rounded-lg border p-3', f.firmada ? 'border-success/40 bg-success/5' : 'border-border')}>
+                                                    <span className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold', f.firmada ? 'bg-success text-white' : 'bg-muted text-muted-foreground')}>
+                                                        {f.firmada ? <IconCheck size={15} /> : i + 1}
+                                                    </span>
+                                                    <span className="min-w-0">
+                                                        <span className="block text-xs text-muted-foreground">{NOMBRE_AREA[a]} · {a === p.area_realiza ? 'realiza' : (p.secuencial ? 'visto bueno' : 'valida')}</span>
+                                                        {f.firmada
+                                                            ? <span className="block text-sm font-medium">{f.nombre}<span className="block text-xs font-normal text-muted-foreground">{f.fecha ? formatearFechaHoraCorta(f.fecha) : ''}</span></span>
+                                                            : <span className="block text-sm text-muted-foreground">{espera}</span>}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </Seccion>
+
+                                {/* ── Lo registrado ── */}
+                                {datosLlenos && (
+                                    <Seccion titulo="Lo registrado" icono={<IconClipboardList size={15} />}>
+                                        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                                            <Dato etiqueta="Recepción">{p.estado_recepcion === 'CUMPLE' ? 'Cumple' : 'No cumple'}</Dato>
+                                            <Dato etiqueta="Funcionamiento">{p.funcionamiento === 'OPERATIVO' ? 'Operativo' : 'No operativo'}</Dato>
+                                            <Dato etiqueta="La realiza">{NOMBRE_AREA[p.area_realiza]}</Dato>
+                                            <Dato etiqueta="Patrón de referencia">{p.patron_referencia || '—'}</Dato>
+                                            {p.fecha_calibracion && <Dato etiqueta="Fecha de calibración (proveedor)">{dmy(p.fecha_calibracion)}</Dato>}
+                                            {p.verificacion_tipo && <Dato etiqueta="Verificación vinculada">{p.verificacion_tipo === 'TEMPERATURA' ? 'Temperatura' : 'Sonda caudal'} {p.verificacion_codigo} · {dmy(p.verificacion_fecha)}</Dato>}
+                                            <Dato etiqueta="Observación" ancho>{p.observacion}</Dato>
+                                        </dl>
+                                    </Seccion>
+                                )}
+
+                                {/* ── Documentos asociados ── */}
+                                <Seccion
+                                    titulo="Documentos asociados"
+                                    icono={<IconPaperclip size={15} />}
+                                    accion={puedeDocumentos && !adjuntando ? <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => setAdjuntando(true)}><IconPlus size={14} /> Adjuntar</Button> : undefined}
+                                >
+                                    {p.adjuntos.length === 0 && !adjuntando && (
+                                        <p className="text-sm text-muted-foreground">Sin documentos. Se pueden adjuntar después, cuando el proveedor los entregue.</p>
+                                    )}
+                                    {p.adjuntos.length > 0 && (
+                                        <ul className="divide-y divide-border rounded-lg border border-border">
+                                            {p.adjuntos.map((a) => (
+                                                <li key={a.id_adjunto} className="flex items-start gap-2 px-3 py-2 text-sm">
+                                                    <IconFileTypePdf size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+                                                    <span className="min-w-0 flex-1">
+                                                        <span className="block truncate font-medium">{a.documento}</span>
+                                                        <span className="block truncate text-xs text-muted-foreground">{a.archivo_nombre}{a.nombre_usuario ? ` · ${a.nombre_usuario}` : ''}</span>
+                                                        {a.observacion && <span className="mt-0.5 block text-xs">{a.observacion}</span>}
+                                                    </span>
+                                                    <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" title="Descargar" onClick={() => api.descargarAdjunto(a)}><IconDownload size={15} /></Button>
+                                                    {puedeDocumentos && (
+                                                        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive" title="Quitar" disabled={ocupado} onClick={() => ejecutar(() => api.eliminarAdjunto(a.id_adjunto), 'Documento quitado')}><IconTrash size={15} /></Button>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    {puedeDocumentos && adjuntando && (
+                                        <div className="grid gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+                                            <Input placeholder="Qué documento es (ej. Informe de mantención)" value={documento} maxLength={200} onChange={(e) => setDocumento(e.target.value)} />
+                                            <Input ref={archivo} type="file" accept="application/pdf,image/*" />
+                                            <div className="flex justify-end gap-2 sm:col-span-2">
+                                                <Button variant="ghost" onClick={() => { setAdjuntando(false); setDocumento(''); }}>Cancelar</Button>
+                                                <Button disabled={!documento.trim() || ocupado} onClick={async () => { await adjuntar(); }}>Adjuntar documento</Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {!puedeDocumentos && p.estado !== 'ANULADA' && p.secuencial && (
+                                        <p className="text-xs text-muted-foreground">Los adjunta Gestión de Calidad.</p>
+                                    )}
+                                    {aprobada && !p.secuencial && !p.puede_editar && (
+                                        <p className="text-xs text-muted-foreground">Ya aprobada: adjuntar o quitar documentos requiere el permiso «Puesta en Marcha: editar».</p>
+                                    )}
+                                </Seccion>
+
+                                {/* ── Registro de pasos ── */}
+                                {!!p.eventos?.length && <RegistroPasos eventos={p.eventos} />}
+
+                                {/* ── Registro interno (solo Gestión de Calidad) ── */}
+                                {p.puede_editar && (
+                                    <Seccion
+                                        titulo="Registro interno"
+                                        icono={<IconLock size={15} />}
+                                        nota="Solo con «Puesta en Marcha: editar»"
+                                        accion={<Button size="sm" variant="ghost" className="h-8" onClick={registro ? () => setRegistro(null) : verRegistro}>{registro ? 'Ocultar' : 'Ver'}</Button>}
+                                    >
+                                        {registro && (registro.length === 0
+                                            ? <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
+                                            : (
+                                                <ul className="space-y-2 text-sm">
+                                                    {registro.map((r, i) => (
+                                                        <li key={i} className="border-l-2 border-border pl-3">
+                                                            <span className="block text-xs text-muted-foreground">{formatearFechaHoraCorta(r.fecha_registro)} · {r.nombre_usuario || '—'}</span>
+                                                            {r.descripcion_humana}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ))}
+                                    </Seccion>
+                                )}
+                            </>
+                        )}
+                    </div>
+
+                    {/* ── Derecha: el formulario OI-FoGe-42 como una hoja sobre el escritorio ── */}
+                    {!editandoAlgo && (
+                        <aside className="hidden min-h-0 flex-col border-l border-border bg-muted/50 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:14px_14px] lg:flex">
+                            <div className="flex items-center justify-between gap-2 border-b border-border bg-card/80 px-4 py-2.5 backdrop-blur">
+                                <span className="min-w-0">
+                                    <span className="block text-sm font-semibold">Formulario OI-FoGe-42</span>
+                                    <span className="block text-xs text-muted-foreground">
+                                        {p.estado === 'POR_RELLENAR' ? 'Se completa al rellenarla' : aprobada ? 'Firmado y archivado' : 'Como va quedando'}
+                                    </span>
+                                </span>
+                                <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => verPdf(p)}><IconArrowsMaximize size={14} /> Abrir</Button>
+                            </div>
+                            <div className="min-h-0 flex-1 p-4">
+                                <div className="h-full overflow-hidden rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_12px_32px_-8px_rgba(15,40,70,0.25)] ring-1 ring-black/5">
+                                    {formato
+                                        ? <iframe title="Formulario OI-FoGe-42" src={`${formato}#toolbar=0&navpanes=0&view=FitH`} className="h-full w-full" />
+                                        : <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Cargando formulario…</div>}
+                                </div>
+                            </div>
+                        </aside>
                     )}
                 </div>
 
-                {/* Registro de pasos: creación, firmas, rechazos, correcciones, reenvíos, anulación y aprobación */}
-                {!!p.eventos?.length && <RegistroPasos eventos={p.eventos} />}
-
-                {/* Registro interno: cambios y acciones, solo para Gestión de Calidad (no va al historial ni a auditores) */}
-                {p.puede_editar && (
-                    <div className="rounded-lg border border-dashed border-border p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-semibold">Registro interno <span className="text-xs font-normal text-muted-foreground">(permiso «Puesta en Marcha: editar»)</span></p>
-                            <Button size="sm" variant="ghost" onClick={registro ? () => setRegistro(null) : verRegistro}>{registro ? 'Ocultar' : 'Ver'}</Button>
-                        </div>
-                        {registro && (registro.length === 0
-                            ? <p className="mt-2 text-xs text-muted-foreground">Sin movimientos registrados.</p>
-                            : (
-                                <ul className="mt-2 space-y-1.5 text-xs">
-                                    {registro.map((r, i) => (
-                                        <li key={i} className="border-l-2 border-border pl-2">
-                                            <span className="text-muted-foreground">{formatearFechaHoraCorta(r.fecha_registro)} · {r.nombre_usuario || '—'}</span>
-                                            <span className="block">{r.descripcion_humana}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            ))}
-                    </div>
-                )}
-
-
-                <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">
-                    <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" onClick={() => verPdf(p)}><IconFileTypePdf size={15} /> Ver PDF</Button>
-                        {p.puede_editar && !editando && !corrigiendo && (
-                            <Button variant="outline" onClick={() => setEditando(true)}><IconEdit size={15} /> Editar</Button>
-                        )}
-                        {p.puede_anular && !anulando && (
-                            <Button variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => setAnulando(true)}><IconBan size={15} /> Anular</Button>
-                        )}
-                    </div>
-                    {anulando && (
-                        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1">
-                            <Input className="min-w-0 flex-1" placeholder="Observación de la anulación (obligatoria)" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} />
-                            <Button variant="destructive" disabled={!motivo.trim() || ocupado} onClick={() => ejecutar(() => api.anular(p.id_puesta_marcha, motivo.trim()), 'Puesta en marcha anulada')}>Confirmar</Button>
+                {/* ── Pie: acciones generales ── */}
+                <DialogFooter className="flex-row flex-wrap items-center gap-2 border-t border-border bg-card px-5 py-3 sm:justify-between sm:px-7">
+                    {anulando ? (
+                        <div className="flex w-full flex-wrap items-center gap-2">
+                            <Input className="min-w-0 flex-1" placeholder="Observación de la anulación (obligatoria)" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} autoFocus />
+                            <Button variant="destructive" disabled={!motivo.trim() || ocupado} onClick={() => ejecutar(() => api.anular(p.id_puesta_marcha, motivo.trim()), 'Puesta en marcha anulada')}>Confirmar anulación</Button>
                             <Button variant="ghost" onClick={() => setAnulando(false)}>Cancelar</Button>
                         </div>
+                    ) : (
+                        <>
+                            <div className="flex flex-wrap gap-2">
+                                <Button variant="outline" className="gap-1.5 lg:hidden" onClick={() => verPdf(p)}><IconFileTypePdf size={15} /> Ver PDF</Button>
+                                {p.puede_editar && p.estado !== 'POR_RELLENAR' && !editandoAlgo && (
+                                    <Button variant="outline" className="gap-1.5" onClick={() => setEditando(true)}><IconEdit size={15} /> Editar</Button>
+                                )}
+                                {p.puede_anular && (
+                                    <Button variant="ghost" className="gap-1.5 text-destructive hover:bg-destructive/10" onClick={() => setAnulando(true)}><IconBan size={15} /> Anular</Button>
+                                )}
+                            </div>
+                            <Button variant="ghost" disabled={ocupado} onClick={onClose}>Cerrar</Button>
+                        </>
                     )}
                 </DialogFooter>
             </DialogContent>
@@ -1023,25 +1168,121 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
 };
 
 const ACCION_PASO: Record<EventoPuestaMarcha['accion'], string> = {
-    CREADA: 'Creada', FIRMA: 'Firma', RECHAZO: 'Rechazada', CORRECCION: 'Corregida', REENVIO: 'Reenviada', ANULACION: 'Anulada', APROBACION: 'Aprobada',
+    CREADA: 'Creada', RELLENADA: 'Rellenada', FIRMA: 'Firma', RECHAZO: 'Rechazada', CORRECCION: 'Corregida', REENVIO: 'Reenviada', ANULACION: 'Anulada', APROBACION: 'Aprobada',
 };
 
 /** Registro de la puesta en marcha: cada paso con quién, cuándo y su observación (lo rechazado no va al historial del equipo). */
 const RegistroPasos: React.FC<{ eventos: EventoPuestaMarcha[] }> = ({ eventos }) => (
-    <div className="rounded-lg border border-border p-3">
-        <p className="flex items-center gap-1 text-sm font-semibold"><IconHistory size={15} /> Registro</p>
-        <ul className="mt-2 space-y-1.5 text-xs">
-            {eventos.map((e) => (
-                <li key={e.id_evento} className={cn('border-l-2 pl-2', e.accion === 'RECHAZO' || e.accion === 'ANULACION' ? 'border-destructive/60' : e.accion === 'APROBACION' ? 'border-success/60' : 'border-border')}>
-                    <span className="font-medium">{ACCION_PASO[e.accion] || e.accion}</span>
-                    {e.area && <span className="text-muted-foreground"> · {NOMBRE_AREA[e.area]}</span>}
-                    <span className="text-muted-foreground"> · {e.nombre_usuario || '—'} · {formatearFechaHoraCorta(e.fecha)}</span>
-                    {e.observacion && <span className="block whitespace-pre-wrap">{e.observacion}</span>}
-                </li>
-            ))}
-        </ul>
+    <Seccion titulo="Registro" icono={<IconHistory size={15} />}>
+        <ol className="relative ml-1.5 space-y-3 border-l border-border pl-5">
+            {eventos.map((e) => {
+                const malo = e.accion === 'RECHAZO' || e.accion === 'ANULACION';
+                const bueno = e.accion === 'APROBACION' || e.accion === 'FIRMA';
+                return (
+                    <li key={e.id_evento} className="relative text-sm">
+                        <span className={cn('absolute -left-[26px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-card', malo ? 'bg-destructive' : bueno ? 'bg-success' : 'bg-primary/60')} />
+                        <span className="font-medium">{ACCION_PASO[e.accion] || e.accion}</span>
+                        {e.area && <span className="text-muted-foreground"> · {NOMBRE_AREA[e.area]}</span>}
+                        <span className="block text-xs text-muted-foreground">{e.nombre_usuario || '—'} · {formatearFechaHoraCorta(e.fecha)}</span>
+                        {e.observacion && <span className="mt-0.5 block whitespace-pre-wrap text-[13px]">{e.observacion}</span>}
+                    </li>
+                );
+            })}
+        </ol>
+    </Seccion>
+);
+
+// ─── Piezas del detalle ─────────────────────────────────────────────────────
+
+const Chip: React.FC<{ icono: React.ReactNode; children: React.ReactNode }> = ({ icono, children }) => (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-muted-foreground">
+        {icono}{children}
+    </span>
+);
+
+const Seccion: React.FC<{ titulo: string; icono: React.ReactNode; nota?: string; accion?: React.ReactNode; children?: React.ReactNode }> = ({ titulo, icono, nota, accion, children }) => (
+    <section className="rounded-xl border border-border bg-card p-4">
+        <header className={cn('flex items-center justify-between gap-2', children ? 'mb-3' : '')}>
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <span className="text-muted-foreground">{icono}</span>{titulo}
+                {nota && <span className="text-xs font-normal text-muted-foreground">· {nota}</span>}
+            </h3>
+            {accion}
+        </header>
+        {children}
+    </section>
+);
+
+const Dato: React.FC<{ etiqueta: string; ancho?: boolean; children: React.ReactNode }> = ({ etiqueta, ancho, children }) => (
+    <div className={cn('min-w-0', ancho && 'sm:col-span-2')}>
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{etiqueta}</dt>
+        <dd className="mt-0.5 whitespace-pre-wrap text-sm">{children}</dd>
     </div>
 );
+
+const TONO_AHORA = {
+    aviso: 'border-warning/50 bg-warning/[0.06] [--acento:var(--color-warning)]',
+    accion: 'border-primary/40 bg-primary/[0.04] [--acento:var(--color-primary)]',
+    espera: 'border-border bg-muted/30 [--acento:var(--color-muted-foreground)]',
+    error: 'border-destructive/40 bg-destructive/[0.05] [--acento:var(--color-destructive)]',
+    ok: 'border-success/40 bg-success/[0.06] [--acento:var(--color-success)]',
+} as const;
+
+/** Lo que pasa ahora con la puesta en marcha y lo que puede hacer quien la mira: una sola tarjeta destacada. */
+const Ahora: React.FC<{ tono: keyof typeof TONO_AHORA; titulo: string; icono: React.ReactNode; children: React.ReactNode }> = ({ tono, titulo, icono, children }) => (
+    <section className={cn('relative overflow-hidden rounded-xl border p-4 pl-5', TONO_AHORA[tono])}>
+        <span className="absolute inset-y-0 left-0 w-1 bg-[var(--acento)]" />
+        <h3 className="mb-2 flex items-center gap-2 text-base font-semibold"><span className="text-[var(--acento)]">{icono}</span>{titulo}</h3>
+        <div className="flex flex-col gap-3 text-sm leading-relaxed">{children}</div>
+    </section>
+);
+
+const CORTO: Record<AreaPuestaMarcha, string> = { TECNICA: 'Área Técnica', CALIDAD: 'Gestión de Calidad' };
+
+/** El recorrido de la puesta en marcha: qué pasos ya están, cuál toca y cuáles faltan. */
+const Pasos: React.FC<{ p: PuestaMarchaDetalle }> = ({ p }) => {
+    const valida: AreaPuestaMarcha = p.area_realiza === 'TECNICA' ? 'CALIDAD' : 'TECNICA';
+    const pasos: { titulo: string; detalle: string; hecho: boolean }[] = p.secuencial
+        ? [
+            { titulo: 'Recepción', detalle: 'Firmada por el muestreador', hecho: true },
+            { titulo: 'Rellenada', detalle: 'Muestreador · ADL SAMPLING', hecho: p.estado !== 'POR_RELLENAR' },
+            { titulo: 'Firma', detalle: 'Área Técnica', hecho: p.firmas.TECNICA.firmada },
+            { titulo: 'Visto bueno', detalle: 'Gestión de Calidad', hecho: p.firmas.CALIDAD.firmada },
+            { titulo: 'Aprobada', detalle: 'Historial del equipo', hecho: p.estado === 'APROBADA' },
+        ]
+        : [
+            { titulo: 'Registrada', detalle: CORTO[p.area_realiza], hecho: true },
+            { titulo: 'Firma', detalle: CORTO[p.area_realiza], hecho: p.firmas[p.area_realiza].firmada },
+            { titulo: 'Valida', detalle: CORTO[valida], hecho: p.firmas[valida].firmada },
+            { titulo: 'Aprobada', detalle: 'Historial del equipo', hecho: p.estado === 'APROBADA' },
+        ];
+    const actual = p.estado === 'ANULADA' || p.estado === 'APROBADA' ? -1 : pasos.findIndex((x) => !x.hecho);
+    const rechazada = p.estado === 'RECHAZADA';
+    return (
+        <ol className="mt-5 grid gap-y-3" style={{ gridTemplateColumns: `repeat(${pasos.length}, minmax(0, 1fr))` }}>
+            {pasos.map((x, i) => {
+                const esActual = i === actual;
+                return (
+                    <li key={x.titulo + i} className="relative flex flex-col items-center px-1 text-center">
+                        {i > 0 && <span className={cn('absolute right-1/2 top-[13px] h-0.5 w-full -translate-x-[14px]', x.hecho || esActual ? 'bg-primary/50' : 'bg-border')} />}
+                        <span className={cn(
+                            'relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors',
+                            x.hecho ? 'border-success bg-success text-white'
+                                : esActual ? (rechazada ? 'border-destructive bg-destructive/10 text-destructive' : 'border-primary bg-card text-primary shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-primary)_18%,transparent)]')
+                                    : p.estado === 'ANULADA' ? 'border-border bg-muted text-muted-foreground/60' : 'border-border bg-card text-muted-foreground',
+                        )}>
+                            {x.hecho ? <IconCheck size={14} /> : rechazada && esActual ? <IconX size={13} /> : i + 1}
+                        </span>
+                        <span className={cn('mt-1.5 text-xs font-semibold', esActual ? (rechazada ? 'text-destructive' : 'text-primary') : x.hecho ? 'text-foreground' : 'text-muted-foreground')}>
+                            {rechazada && esActual ? 'Rechazada' : x.titulo}
+                        </span>
+                        <span className="hidden text-[11px] text-muted-foreground sm:block">{x.detalle}</span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+};
 
 // Edición por Gestión de Calidad (también ya aprobada). Lo que cambie queda en el registro interno con el motivo; el
 // historial del equipo no se reescribe (para complementarlo, se adjunta un documento con su observación).

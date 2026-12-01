@@ -1479,6 +1479,11 @@ export const equipoService = {
 
             if (!current) throw new Error('Equipo no encontrado');
             aplicarModalidad(data, current);
+            // Sin Puesta en Marcha aprobada el equipo queda Fuera de Servicio: solo la aprobación (que limpia la marca en
+            // el mismo cambio) lo deja Operativo. Darlo de baja sí se puede.
+            if (current.pendiente_pm && data.pendiente_pm !== false && String(data.estado_equipo || '').toLowerCase() === 'operativo') {
+                throw Object.assign(new Error('El equipo está pendiente de su Puesta en Marcha: queda Fuera de Servicio hasta que se apruebe (firmas del Área Técnica y de Gestión de Calidad).'), { statusCode: 409 });
+            }
 
             // --- REFINED DATE VALIDATION ---
             // Only validate if a NEW date is provided and it's different from the current one

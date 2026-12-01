@@ -1834,9 +1834,9 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                 <div className={colSpanClass(4)} data-campo="estado">
                                     {/* Estado del equipo (columna ESTADO del inventario). Activo/Inactivo
                                         se deriva: Operativo → Activo; Fuera de Servicio o Dado de Baja → Inactivo. */}
-                                    {altaNueva ? (
+                                    {altaNueva || (initialData?.pendiente_pm && formData.estado_equipo !== 'Dado de Baja') ? (
                                         <>
-                                            <div className="mb-1"><FieldLabel label="Estado" help="Un equipo nuevo nace Fuera de Servicio: pasa a Operativo después de su Puesta en Marcha y de los documentos que requiera (verificaciones, certificados, informes)." /></div>
+                                            <div className="mb-1"><FieldLabel label="Estado" help="Sin una Puesta en Marcha aprobada el equipo queda Fuera de Servicio: pasa a Operativo solo cuando la Puesta en Marcha tiene las firmas del Área Técnica y de Gestión de Calidad." /></div>
                                             <Input value="Fuera de Servicio" readOnly className="cursor-default bg-muted/50" />
                                             <p className="mt-1 text-xs text-muted-foreground">Pendiente de puesta en marcha.</p>
                                         </>

@@ -21,7 +21,8 @@ interface Props {
  */
 export const PuestaMarchaEquipoDialog: React.FC<Props> = ({ equipo, onClose, onFormularioLibre }) => {
     const { showToast } = useToast();
-    const [nueva, setNueva] = useState(false);
+    // Nueva, o rellenar la que creó un traspaso (con el muestreador que recibió el equipo).
+    const [nueva, setNueva] = useState<false | { rellenar?: { id: number; muestreador?: string | null } }>(false);
     const [abierta, setAbierta] = useState<number | null>(null);
     const [recarga, setRecarga] = useState(0);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
@@ -51,7 +52,7 @@ export const PuestaMarchaEquipoDialog: React.FC<Props> = ({ equipo, onClose, onF
                                 <IconFileDescription size={15} /> Formulario libre (sin registro)
                             </Button>
                         ) : <span />}
-                        <Button onClick={() => setNueva(true)}><IconPlus size={16} /> Nueva puesta en marcha</Button>
+                        <Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button>
                     </div>
                 </DialogContent>
             </Dialog>
@@ -59,12 +60,15 @@ export const PuestaMarchaEquipoDialog: React.FC<Props> = ({ equipo, onClose, onF
             {nueva && (
                 <NuevaPuestaDialog
                     idEquipoInicial={equipo.id_equipo}
+                    tipoInicial={nueva.rellenar ? 'ASIGNACION' : undefined}
+                    rellenar={nueva.rellenar}
                     onClose={() => setNueva(false)}
                     onCreada={(id) => { setNueva(false); setRecarga((r) => r + 1); setAbierta(id); }}
                 />
             )}
             {abierta !== null && (
-                <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); setRecarga((r) => r + 1); }} onCambio={() => setRecarga((r) => r + 1)} verPdf={verPdf} />
+                <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); setRecarga((r) => r + 1); }} onCambio={() => setRecarga((r) => r + 1)} verPdf={verPdf}
+                    onRellenar={(d) => { setAbierta(null); setNueva({ rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }} />
             )}
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
         </>

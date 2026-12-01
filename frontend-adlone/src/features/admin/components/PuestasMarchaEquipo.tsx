@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { IconPlayerPlay, IconPaperclip } from '@tabler/icons-react';
-import { Badge } from '@/components/ui/badge';
+import { EstadoPuestaBadge } from './EstadoPuestaBadge';
 import { puestaMarchaService, TIPOS_PUESTA_MARCHA, type PuestaMarcha } from '../services/puestaMarcha.service';
 
 const NOMBRE_TIPO = Object.fromEntries(TIPOS_PUESTA_MARCHA.map((t) => [t.value, t.label]));
@@ -25,16 +25,19 @@ export const PuestasMarchaEquipo: React.FC<{ idEquipo: number; onAbrir?: (id: nu
     return (
         <div className="overflow-hidden rounded-lg border border-border">
             <div className="flex items-center gap-1.5 border-b border-border bg-muted/60 px-3 py-2 text-xs font-semibold text-muted-foreground">
-                <IconPlayerPlay size={14} /> Puestas en marcha realizadas a este equipo
+                <IconPlayerPlay size={14} /> Puestas en marcha de este equipo
             </div>
             <ul className="divide-y divide-border">
                 {filas.map((p) => (
                     <li key={p.id_puesta_marcha} onClick={onAbrir ? () => onAbrir(p.id_puesta_marcha) : undefined}
                         className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm ${onAbrir ? 'cursor-pointer hover:bg-muted/50' : ''}`}>
                         <span className="whitespace-nowrap font-medium">{dmy(p.fecha)}</span>
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{NOMBRE_TIPO[p.tipo]}</span>
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                            {NOMBRE_TIPO[p.tipo]}
+                            {p.muestreador && <span className="block text-xs">Muestreador: <span className="text-foreground">{p.muestreador}</span></span>}
+                        </span>
                         {!!p.n_adjuntos && <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground"><IconPaperclip size={13} />{p.n_adjuntos}</span>}
-                        <Badge variant={p.estado === 'APROBADA' ? 'success' : 'warning'}>{p.estado === 'APROBADA' ? 'Aprobada' : 'Pendiente de firma'}</Badge>
+                        <EstadoPuestaBadge estado={p.estado} falta={p.firma_pendiente} />
                     </li>
                 ))}
             </ul>

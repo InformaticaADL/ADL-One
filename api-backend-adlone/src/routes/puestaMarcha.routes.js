@@ -86,6 +86,8 @@ router.get('/:id/pdf', permiso, manejar(async (req, res) => {
 // Edición (también ya aprobada) y registro interno de uso: solo Gestión de Calidad (lo valida el servicio).
 router.put('/:id', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.editar(req.params.id, req.body, req.user), 'Puesta en marcha actualizada'), 'No se pudo actualizar la puesta en marcha'));
 router.get('/:id/registro-interno', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.registroInterno(req.params.id, req.user)), 'No se pudo leer el registro interno'));
+// La puesta en marcha que creó un traspaso la rellena el Área Técnica (lo valida el servicio).
+router.post('/:id/rellenar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.rellenar(req.params.id, req.body || {}, req.user), 'Puesta en marcha rellenada'), 'No se pudo rellenar la puesta en marcha'));
 router.post('/:id/firmar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.firmar(req.params.id, req.body, req.user), 'Firma registrada'), 'No se pudo registrar la firma'));
 router.post('/:id/enviar-a-firmar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.enviarAFirmar(req.params.id, req.body, req.user), 'Enviado a firmar'), 'No se pudo enviar a firmar'));
 router.post('/:id/rechazar', permiso, manejar(async (req, res) => successResponse(res, await puestaMarchaService.rechazar(req.params.id, req.body?.observacion, req.user), 'Puesta en marcha rechazada'), 'No se pudo rechazar la puesta en marcha'));

@@ -102,6 +102,55 @@ const pdfDe = (f) => {
     return fichasEquipoService.entregaPdf({ ...f.datos, firma_entrega: imagen('ENTREGA'), firma_area: imagen('RESPONSABLE_AREA') }, null);
 };
 
+/**
+ * El muestreador firmó la recepción del equipo (en ADL SAMPLING, en persona o por QR): en ese momento se le habilita la
+ * Puesta en Marcha de ese equipo, que rellena desde ADL SAMPLING. Si falla, queda en el log y no corta la firma.
+ */
+const pedirPuestaEnMarcha = async (pool, idFicha, creador) => {
+    try {
+        const f = await cargarFicha(pool, idFicha);
+        if (!f.id_equipo) return;
+        const recibe = await leerRecibe(pool, idFicha);
+        const { default: puestaMarchaService } = await import('./puestaMarcha.service.js');
+        await puestaMarchaService.crearPorTraspaso({
+            idEquipo: f.id_equipo, idFicha: Number(idFicha), creador,
+            muestreador: recibe?.nombre || f.datos.responsable_equipo || null,
+            idMuestreador: recibe?.id_muestreador || (await muestreadorQueRecibe(pool, f.id_equipo, f.datos.responsable_equipo)),
+        });
+    } catch (e) {
+        logger.error(`Ficha de entrega ${idFicha}: no se pudo habilitar la puesta en marcha del equipo:`, e);
+    }
+};
+
+/**
+ * Quién recibe el equipo, cuando la recepción se firmó en persona y no hay fila de ADL SAMPLING: el muestreador que
+ * figura recibiéndolo en la ficha o, si no se escribió a nadie, el que tiene asignado el equipo. Es a quien le aparece
+ * la Puesta en Marcha por rellenar en la app.
+ */
+const muestreadorQueRecibe = async (pool, idEquipo, responsable) => {
+    const limpio = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const delEquipo = (await pool.request().input('e', sql.Numeric(10, 0), Number(idEquipo)).query(`
+        SELECT m.id_muestreador, m.nombre_muestreador FROM mae_equipo e JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador
+        WHERE e.id_equipo = @e AND ISNULL(m.habilitado, 'S') = 'S'`)).recordset[0];
+    const escrito = limpio(responsable);
+    if (!escrito) return delEquipo ? Number(delEquipo.id_muestreador) : null;
+    if (delEquipo && escrito === limpio(delEquipo.nombre_muestreador)) return Number(delEquipo.id_muestreador);
+    // El equipo está a nombre de una base (o de otra persona) pero lo recibe un muestreador: se busca por su nombre.
+    const porNombre = (await pool.request().query("SELECT id_muestreador, nombre_muestreador FROM mae_muestreador WHERE ISNULL(habilitado, 'S') = 'S'")).recordset
+        .find((m) => limpio(m.nombre_muestreador) === escrito);
+    return porNombre ? Number(porNombre.id_muestreador) : null;
+};
+
+/** La entrega no se hizo (anulada o rechazada): su Puesta en Marcha por rellenar se anula y el equipo vuelve a su estado. */
+const anularPuestaDeLaEntrega = async (idFicha, motivo, usuario) => {
+    try {
+        const { default: puestaMarchaService } = await import('./puestaMarcha.service.js');
+        await puestaMarchaService.anularPorTraspaso(idFicha, motivo, usuario);
+    } catch (e) {
+        logger.error(`Ficha de entrega ${idFicha}: no se pudo anular su puesta en marcha:`, e);
+    }
+};
+
 const fichaFirmaService = {
     /** Prepara y envía la ficha a firmar. body = datos de la ficha de entrega + id_equipo + id_firmante_entrega + id_firmante_area. */
     async crear(body = {}, usuario) {
@@ -180,6 +229,9 @@ const fichaFirmaService = {
             await notificar(idUsuario, 'Firma pendiente: ficha de entrega',
                 `${usuario.name || 'Gestión de Calidad'} le envió la ficha de entrega de ${equipo.codigo || datos.nombre} para que la firme como ${roles.join(' y ')}.`, idFicha);
         }
+        // El muestreador ya firmó la recepción al preparar la ficha (en persona o por QR): se le habilita su Puesta en
+        // Marcha. Si todavía la tiene que aceptar en ADL SAMPLING, se le habilita cuando acepte (ver `aceptar`).
+        if (datos.firma_equipo) await pedirPuestaEnMarcha(pool, idFicha, usuario);
         return { id_ficha_firma: idFicha, pide_en_app: receptor?.nombre || null };
     },
 
@@ -406,6 +458,8 @@ const fichaFirmaService = {
                 .query('UPDATE mae_ficha_firma SET datos = @datos WHERE id_ficha_firma = @id');
             f.datos = conRecepcion;
             if (enApp) await resolverRecibe(pool, id, 'ANULADA', { motivo: 'Firmó en persona' });
+            // Quien recibe acaba de firmar la recepción: se le habilita su Puesta en Marcha.
+            await pedirPuestaEnMarcha(pool, Number(id), usuario);
         }
         for (const m of mios) {
             await pool.request()
@@ -457,18 +511,8 @@ const fichaFirmaService = {
             .query("UPDATE mae_ficha_firma SET estado = 'COMPLETA', fecha_completa = GETDATE(), id_documento = @doc WHERE id_ficha_firma = @id");
         await notificar(creador.id, 'Ficha de entrega firmada',
             `Todos firmaron la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}. Quedó guardada en el archivo de fichas del equipo.`, Number(id));
-        // Recepción en el historial y aviso de que corresponde la Puesta en Marcha por recepción (lleva directo a
-        // registrarla, con el equipo ya elegido).
-        if (await fichasEquipoService.registrarRecepcion(f.id_equipo, f.datos, creador)) {
-            try {
-                const { default: uns } = await import('./uns.service.js');
-                await uns.sendWebNotification(creador.id, 'Puesta en marcha por recepción',
-                    `${f.datos.responsable_equipo || 'El responsable'} recibió el equipo ${f.codigo_equipo || f.nombre_equipo}: corresponde registrar su Puesta en Marcha por recepción.`,
-                    'INFO', Number(f.id_equipo), 'PuestaMarchaRecepcion');
-            } catch (e) {
-                logger.warn(`No se pudo avisar la puesta en marcha por recepción del equipo ${f.id_equipo}: ${e.message}`);
-            }
-        }
+        // Recepción en el historial. La Puesta en Marcha de esta entrega ya se pidió al enviarla (ver `crear`).
+        await fichasEquipoService.registrarRecepcion(f.id_equipo, recibe?.estado === 'ACEPTADA' ? { ...f.datos, firma_equipo: 'app', responsable_equipo: recibe.nombre } : f.datos, creador);
     },
 
     /**
@@ -504,6 +548,7 @@ const fichaFirmaService = {
         if (recibe && await resolverRecibe(pool, id, 'ANULADA', { motivo: m })) {
             await avisarEnLaApp(recibe.id_muestreador, 'Entrega cancelada', `Se canceló la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}: ya no debe aceptarla.`);
         }
+        await anularPuestaDeLaEntrega(Number(id), `Entrega anulada. ${m}`, usuario);
     },
 
     /** Equipos que este muestreador tiene por aceptar (desde ADL SAMPLING). */
@@ -541,6 +586,8 @@ const fichaFirmaService = {
             .query('UPDATE mae_ficha_firma SET datos = @datos WHERE id_ficha_firma = @id');
         await notificar(Number(f.id_usuario_crea), 'Equipo aceptado',
             `${recibe.nombre} aceptó la entrega de ${f.codigo_equipo || f.nombre_equipo} desde ADL SAMPLING.`, Number(id));
+        // Firmó la recepción: se le habilita su Puesta en Marcha, que rellena desde ADL SAMPLING.
+        await pedirPuestaEnMarcha(pool, Number(id), { id: Number(f.id_usuario_crea), name: f.nombre_crea });
         if (f.firmantes.some((x) => x.estado === 'PENDIENTE')) return { completa: false };
         try {
             await this.completar(id);
@@ -565,6 +612,7 @@ const fichaFirmaService = {
         for (const idUsuario of avisar) {
             await notificar(idUsuario, 'Entrega de equipo rechazada', `${f.codigo_equipo || f.nombre_equipo}. ${texto}`, Number(id));
         }
+        await anularPuestaDeLaEntrega(Number(id), `Entrega rechazada. ${texto}`, { id: Number(f.id_usuario_crea), name: recibe.nombre });
     },
 
     /** ¿Esta persona tiene esta ficha pendiente de firma? (para generar su código QR) */
