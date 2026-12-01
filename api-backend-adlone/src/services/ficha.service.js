@@ -18,6 +18,7 @@ import { ubicacionDesdeUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
 import { sqlAnalisisVigentes, sqlQuitarSobrantes } from '../utils/analisisDelMuestreo.js';
 import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
+import { SQL_VERSION_OI } from '../utils/informeLab.js';
 
 class FichaIngresoService {
 
@@ -1693,6 +1694,15 @@ class FichaIngresoService {
                     emp.email_empresa as email_cliente,
                     CASE WHEN f.id_contacto > 0 AND (co.email_contacto NOT LIKE '%adldiagnostic.cl' OR co.email_contacto IS NULL) THEN co.nombre_contacto ELSE NULL END as contacto,
                     CASE WHEN f.id_contacto > 0 AND (co.email_contacto NOT LIKE '%adldiagnostic.cl' OR co.email_contacto IS NULL) THEN co.email_contacto ELSE NULL END as correo_contacto,
+                    CASE WHEN f.id_contacto > 0 AND (co.email_contacto NOT LIKE '%adldiagnostic.cl' OR co.email_contacto IS NULL) THEN NULLIF(LTRIM(RTRIM(co.fono_contacto)), '') ELSE NULL END as telefono_contacto,
+                    NULLIF(LTRIM(RTRIM(ce.ubicacion)), '') as ubicacion_centro,
+                    f.observacion_muestreador as indicacion_muestreador,
+                    (SELECT COUNT(*) FROM App_Ma_FichaIngresoServicio_DET d WHERE d.id_fichaingresoservicio = f.id_fichaingresoservicio AND d.activo = 1 AND d.tipo_analisis = 'Laboratorio') as n_laboratorio,
+                    (SELECT COUNT(*) FROM App_Ma_FichaIngresoServicio_DET d WHERE d.id_fichaingresoservicio = f.id_fichaingresoservicio AND d.activo = 1 AND d.tipo_analisis = 'Terreno') as n_terreno,
+                    STUFF((SELECT DISTINCT ', ' + LTRIM(RTRIM(le.nombre_laboratorioensayo))
+                           FROM App_Ma_FichaIngresoServicio_DET d INNER JOIN mae_laboratorioensayo le ON le.id_laboratorioensayo = d.id_laboratorioensayo
+                           WHERE d.id_fichaingresoservicio = f.id_fichaingresoservicio AND d.activo = 1 AND d.tipo_analisis = 'Laboratorio'
+                           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, '') as laboratorios,
                     om.nombre_objetivomuestreo_ma as objetivo,
                     sa.nombre_subarea as subarea,
                     f.ma_punto_muestreo as punto_muestreo,
@@ -3465,7 +3475,7 @@ class FichaIngresoService {
                    ${this._sqlFechaProgramada} AS fecha_programada,
                    CASE WHEN a.id_estadomuestreo = 3 THEN ${this._sqlFechaReal} END AS fecha_ejecucion,
                    NULLIF(LTRIM(RTRIM(COALESCE(m2.nombre_muestreador, m1.nombre_muestreador))), '') AS muestreador,
-                   NULLIF(LTRIM(RTRIM(a.caso_adlab)), '') AS caso_adlab, a.realizado_por_gem
+                   NULLIF(LTRIM(RTRIM(a.caso_adlab)), '') AS caso_adlab, a.realizado_por_gem, ${SQL_VERSION_OI} AS oi_version
             FROM App_Ma_Agenda_MUESTREOS a
             LEFT JOIN mae_estadomuestreo e ON e.id_estadomuestreo = a.id_estadomuestreo
             LEFT JOIN mae_muestreador m1 ON m1.id_muestreador = a.id_muestreador
@@ -3481,6 +3491,7 @@ class FichaIngresoService {
             fecha_ejecucion: r.fecha_ejecucion,
             muestreador: r.muestreador,
             caso_adlab: r.caso_adlab,
+            oi_version: r.oi_version,
             realizado_por_gem: r.realizado_por_gem === true || r.realizado_por_gem === 1 || r.realizado_por_gem === 'S',
         })).sort((x, y) => (x.numero ?? 9999) - (y.numero ?? 9999));
         const vivos = servicios.filter((s) => ![6, 7].includes(s.id_estado));
@@ -5563,8 +5574,9 @@ class FichaIngresoService {
                         a.frecuencia_correlativo || '',
                         formatDateTime(a.ma_muestreo_fechai || a.muestreador_fechai),
                         formatDateTime(a.ma_muestreo_fechat || a.muestreador_fechat),
-                        a.totalizador_inicio != null ? String(a.totalizador_inicio) : '-',
-                        a.totalizador_final != null ? String(a.totalizador_final) : '-',
+                        // 0 = no se usó totalizador (relleno con que se crea la agenda)
+                        Number(a.totalizador_inicio) > 0 ? String(a.totalizador_inicio) : '-',
+                        Number(a.totalizador_final) > 0 ? String(a.totalizador_final) : '-',
                         a.realizado_por_gem || '-'
                     ])
                 };
@@ -5824,6 +5836,7 @@ class FichaIngresoService {
             SELECT
                 a.id_agendamam,
                 a.caso_adlab,
+                ${SQL_VERSION_OI} AS oi_version,
                 a.frecuencia_correlativo,
                 a.fecha_muestreo,
                 a.ma_muestreo_fechat as fecha_retiro,

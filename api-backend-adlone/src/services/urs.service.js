@@ -5,6 +5,8 @@ import fs from 'fs';
 import path from 'path';
 import { equipoService } from './equipo.service.js';
 import { muestreoAAnular } from '../utils/anulacionSolicitada.js';
+import { idMuestreadorDeApp, nombreComoMuestreador, nombreSolicitanteSql } from '../utils/solicitanteApp.js';
+import { avisarEnLaApp } from './fichaFirmaRecibe.js';
 
 class UrsService {
     /**
@@ -592,7 +594,7 @@ class UrsService {
                 .query(`
                     SELECT s.*, t.nombre as nombre_tipo, t.area_destino as area_tipo, 
                            t.formulario_config as config_formulario, t.workflow_config,
-                           COALESCE(m.nombre_muestreador, u.usuario, u.nombre_usuario, 'Desconocido') as nombre_solicitante, 
+                           ${nombreSolicitanteSql('s', 'm', 'u')} as nombre_solicitante, 
                            s.fecha_creacion as fecha_solicitud
                     FROM mae_solicitud s
                     JOIN mae_solicitud_tipo t ON s.id_tipo = t.id_tipo
@@ -619,15 +621,16 @@ class UrsService {
                     SELECT c.id_comentario, c.mensaje, 
                            CONVERT(VARCHAR(33), c.fecha, 126) + 'Z' as fecha, 
                            c.es_privado, c.id_usuario, c.es_sistema,
-                           u.usuario as nombre_usuario,
-                           STRING_AGG(r.nombre_rol, ', ') as nombre_rol
+                           COALESCE(u.usuario, m.nombre_muestreador) as nombre_usuario,
+                           CASE WHEN c.id_usuario < 0 THEN 'Muestreador' ELSE STRING_AGG(r.nombre_rol, ', ') END as nombre_rol
                     FROM mae_solicitud_comentario c
-                    JOIN mae_usuario u ON c.id_usuario = u.id_usuario
+                    LEFT JOIN mae_usuario u ON c.id_usuario = u.id_usuario
+                    LEFT JOIN mae_muestreador m ON m.id_muestreador = -c.id_usuario -- mensaje enviado desde ADL SAMPLING
                     LEFT JOIN rel_usuario_rol ur ON u.id_usuario = ur.id_usuario
                     LEFT JOIN mae_rol r ON ur.id_rol = r.id_rol
-                    WHERE c.id_solicitud = @id 
-                    GROUP BY c.id_comentario, c.mensaje, c.fecha, c.es_privado, c.id_usuario, u.usuario, c.es_sistema
-                    ORDER BY c.fecha ASC
+                    WHERE c.id_solicitud = @id AND (u.id_usuario IS NOT NULL OR m.id_muestreador IS NOT NULL)
+                    GROUP BY c.id_comentario, c.mensaje, c.fecha, c.es_privado, c.id_usuario, u.usuario, m.nombre_muestreador, c.es_sistema
+                    ORDER BY c.fecha ASC, c.id_comentario ASC
                 `);
             solicitud.conversacion = comentarios.recordset;
 
@@ -717,7 +720,7 @@ class UrsService {
             request.input('isAdmin', sql.Bit, isAdmin ? 1 : 0);
  
             let query = `
-                SELECT DISTINCT s.*, t.nombre as nombre_tipo, COALESCE(m.nombre_muestreador, u.usuario, u.nombre_usuario, 'Desconocido') as nombre_solicitante,
+                SELECT DISTINCT s.*, t.nombre as nombre_tipo, ${nombreSolicitanteSql('s', 'm', 'u')} as nombre_solicitante,
                        CONVERT(VARCHAR(33), s.fecha_creacion, 126) + 'Z' as fecha_solicitud, 
                        t.area_destino, t.modulo_destino,
                        (SELECT COUNT(*) FROM mae_notificacion n 
@@ -816,6 +819,7 @@ class UrsService {
 
             // 3. Registrar cambio en el hilo de la conversación con flag de sistema
             await this.addComment(id, idUsuario, `Cambio de estado a ${nuevoEstado}${observaciones ? ': ' + observaciones : ''}`, true, [], null, true);
+            this._avisarAlTelefono(id, `Solicitud #${id}: ${String(nuevoEstado).replace(/_/g, ' ')}`, observaciones || 'Cambió el estado de tu solicitud.');
 
             // Trigger UNS (Phase 22: Enhanced Multi-channel)
             import('./uns.service.js').then(async uns => {
@@ -824,7 +828,7 @@ class UrsService {
                     .input('idUsr', sql.Numeric(10, 0), idUsuario)
                     .query(`
                         SELECT s.*, t.nombre as nombre_tipo, 
-                               COALESCE(u_sol.usuario, m_sol.nombre_muestreador, 'Desconocido') as nombre_solicitante, 
+                               ${nombreSolicitanteSql('s', 'm_sol', 'u_sol')} as nombre_solicitante, 
                                u_act.usuario as nombre_autor
                         FROM mae_solicitud s
                         JOIN mae_solicitud_tipo t ON s.id_tipo = t.id_tipo
@@ -981,6 +985,11 @@ class UrsService {
                 await this.processAttachments(idSolicitud, comentario.id_comentario, files);
             }
 
+            const privado = [true, 1, 'true', '1'].includes(esPrivado);
+            if (!esSistema && !privado) {
+                this._avisarAlTelefono(idSolicitud, `Mensaje en solicitud #${idSolicitud}`, mensaje);
+            }
+
             // Trigger UNS — Fix 4: Only for real user comments, NOT system-generated ones
             if (!esSistema) {
                 import('./uns.service.js').then(async uns => {
@@ -1018,6 +1027,47 @@ class UrsService {
             logger.error('Error in UrsService.addComment:', error);
             throw error;
         }
+    }
+
+    /** Aviso en el teléfono de quien creó la solicitud desde ADL SAMPLING. No espera ni hace fallar la acción que lo pidió. */
+    async _avisarAlTelefono(idSolicitud, titulo, mensaje) {
+        try {
+            const pool = await getConnection();
+            const s = (await pool.request().input('id', sql.Numeric(10, 0), idSolicitud)
+                .query('SELECT id_solicitante, datos_json FROM mae_solicitud WHERE id_solicitud = @id')).recordset[0];
+            let datos = {};
+            try { datos = JSON.parse(s?.datos_json || '{}'); } catch { datos = {}; }
+            const idMuestreador = idMuestreadorDeApp(s, datos);
+            if (idMuestreador) await avisarEnLaApp(idMuestreador, titulo, String(mensaje).slice(0, 200), { id_solicitud: Number(idSolicitud) });
+        } catch (e) {
+            logger.warn(`Solicitud ${idSolicitud}: no se envió el aviso al teléfono: ${e.message}`);
+        }
+    }
+
+    /** Un muestreador escribió desde ADL SAMPLING (el mensaje ya está guardado): se avisa al equipo. Devuelve false si no existe. */
+    async avisarMensajeDeMuestreador(idSolicitud, idComentario) {
+        const pool = await getConnection();
+        const fila = (await pool.request().input('s', sql.Numeric(10, 0), idSolicitud).input('c', sql.Numeric(10, 0), idComentario).query(`
+            SELECT c.mensaje, m.nombre_muestreador, s.id_tipo, t.nombre AS nombre_tipo
+            FROM mae_solicitud_comentario c
+            JOIN mae_muestreador m ON m.id_muestreador = -c.id_usuario
+            JOIN mae_solicitud s ON s.id_solicitud = c.id_solicitud
+            JOIN mae_solicitud_tipo t ON t.id_tipo = s.id_tipo
+            WHERE c.id_comentario = @c AND c.id_solicitud = @s AND c.id_usuario < 0`)).recordset[0];
+        if (!fila) return false;
+        const uns = (await import('./uns.service.js')).default;
+        // Sin actor ni propietario: quien escribió es un muestreador y su número puede ser el de un usuario de la web
+        await uns.trigger('SOLICITUD_COMENTARIO_NUEVO', {
+            id_solicitud: Number(idSolicitud),
+            id_tipo: fila.id_tipo,
+            id_usuario: 0,
+            id_usuario_accion: 0,
+            usuario_accion: nombreComoMuestreador(fila.nombre_muestreador),
+            nombre_tipo: fila.nombre_tipo,
+            mensaje: fila.mensaje,
+            es_privado: false,
+        });
+        return true;
     }
 
     /**

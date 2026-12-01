@@ -73,11 +73,14 @@ const ymd = (v) => {
 };
 
 /** "2024-11-04" → "04-11-2024" (como en el formato). */
-export const fechaCorta = (v, sep = '-') => {
+/** Fechas escritas como texto (encabezado del formulario, líneas del historial): «20/06/2016» → «20-06-2016». */
+const conGuiones = (v) => String(v ?? '').replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, '$1-$2-$3');
+
+export const fechaCorta = (v) => {
     const s = ymd(v);
     if (!s) return '';
     const [a, m, d] = s.split('-');
-    return `${d}${sep}${m}${sep}${a}`;
+    return `${d}-${m}-${a}`;
 };
 
 /** "2024-07-17" → "17 DE JULIO 2024". */
@@ -145,7 +148,7 @@ const encabezado = (doc, formato, x, y, w, enc) => {
     rect(doc, xB, y, wCol, h1);
     const encCampo = (xx, yy, ww, hh, titulo, valor, negritaTitulo = true) => {
         doc.font(negritaTitulo ? 'Helvetica-Bold' : 'Helvetica').fontSize(7).fillColor(NEGRO).text(titulo, xx + 3, yy + 3, { width: ww - 6, lineBreak: false });
-        doc.font('Helvetica').fontSize(7).text(valor, xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
+        doc.font('Helvetica').fontSize(7).text(conGuiones(valor), xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
     };
     encCampo(xA, y, wCol, h1, 'Área', f.area || 'Gestión de Calidad');
     encCampo(xB, y, wCol, h1, 'Unidad', 'No Aplica');
@@ -343,8 +346,8 @@ export const pdfFichaTecnica = (d) => {
 
     for (const r of filas) {
         const celdas = [
-            fechaCorta(r.fecha_calibracion, '/'), fechaCorta(r.fecha_mantencion, '/'), texto(r.institucion), texto(r.certificado),
-            fechaCorta(r.proxima_calibracion, '/'), fechaCorta(r.proxima_mantencion, '/'), '', texto(r.observaciones),
+            fechaCorta(r.fecha_calibracion), fechaCorta(r.fecha_mantencion), texto(r.institucion), texto(r.certificado),
+            fechaCorta(r.proxima_calibracion), fechaCorta(r.proxima_mantencion), '', texto(r.observaciones),
         ];
         // Celda FIRMA: las firmas elegidas, una sobre otra (imagen o, si no hay, el nombre).
         const firmas = (Array.isArray(r.firmas_celda)
@@ -445,7 +448,7 @@ export const pdfHistorial = (d) => {
             rect(doc, X, y, wFecha, alto);
             rect(doc, X + wFecha, y, wObs, alto);
             if (l) {
-                textoEnCaja(doc, X, y, wFecha, alto, l.fecha, { size: 8.5 });
+                textoEnCaja(doc, X, y, wFecha, alto, conGuiones(l.fecha), { size: 8.5 });
                 textoEnCaja(doc, X + wFecha, y, wObs, alto, texto(l.texto), { size: 8.5, align: 'left', pad: 5 });
                 i += 1;
             }
@@ -536,7 +539,8 @@ export const pdfEntrega = (d) => {
         doc.font('Helvetica-Bold').fontSize(7.5).text(`${etiquetaFecha}: ${fechaLarga(fecha)}`, xx, yFirmas + 34, { width: wLinea, align: 'center', lineBreak: false });
     };
     firmaBloque(X + 4, d.responsable_entrega, 'Responsable de Entrega', 'Fecha de entrega', d.fecha_entrega, d.firma_entrega);
-    firmaBloque(X + W - wLinea - 4, d.responsable_area, 'Responsable de Área', 'Fecha', d.fecha_area || d.fecha_entrega, d.firma_area);
+    // Enviada a firmar y sin la firma del área, su fecha queda en blanco (area_por_firmar).
+    firmaBloque(X + W - wLinea - 4, d.responsable_area, 'Responsable de Área', 'Fecha', d.fecha_area || (d.area_por_firmar ? '' : d.fecha_entrega), d.firma_area);
 
     doc.end();
     return listo;
@@ -572,7 +576,7 @@ export const pdfRecepcion = (d) => {
     const filasDatos = [
         ['Equipo', texto(d.nombre), 'Cód. Interno', texto(d.codigo)],
         ['Marca', texto(d.marca), 'Modelo', texto(d.modelo)],
-        ['Serie', texto(d.serie), 'Fecha', fechaCorta(d.fecha, '/')],
+        ['Serie', texto(d.serie), 'Fecha', fechaCorta(d.fecha)],
     ];
     for (const [e1, v1, e2, v2] of filasDatos) {
         campo(X, y, e1, v1, 150);
@@ -754,7 +758,7 @@ export const pdfCaudal = (d) => {
         textoEnCaja(doc, X, y, W, h, `${a} ${va || ''}`, { size: 8.5, align: 'left' });
         y += h;
     };
-    fila2('Fecha Verificación :', fechaCorta(d.fecha_verificacion, '/'), 'Fecha Próxima Verificación:', fechaCorta(d.fecha_proxima, '/'));
+    fila2('Fecha Verificación :', fechaCorta(d.fecha_verificacion), 'Fecha Próxima Verificación:', fechaCorta(d.fecha_proxima));
     fila1('Caudal referencia :', d.caudal_referencia !== null && d.caudal_referencia !== undefined && d.caudal_referencia !== '' ? `${numero(d.caudal_referencia, 4)} ${unidad}` : '');
     fila1('Equipo referencia :', texto(d.equipo_referencia));
 

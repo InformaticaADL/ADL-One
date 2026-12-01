@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useCallback } from 'react';
 import { toast as sonnerToast } from 'sonner';
+import { conDetalle } from '../lib/mensajesError';
 
 export interface Toast {
     id: string;
@@ -20,10 +21,12 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 // toasts que usa shadcn/ui), renderizado por <Toaster /> en App.tsx.
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const showToast = useCallback((toast: Omit<Toast, 'id'> & { id?: string }) => {
-        const options = { id: toast.id, duration: toast.duration || 4000 };
+        const mensaje = toast.type === 'error' ? conDetalle(toast.message) : toast.message;
+        // Un aviso largo necesita más tiempo para leerse
+        const options = { id: toast.id, duration: toast.duration || (mensaje.length > 80 ? 7000 : 4000) };
         switch (toast.type) {
             case 'success': sonnerToast.success(toast.message, options); break;
-            case 'error': sonnerToast.error(toast.message, options); break;
+            case 'error': sonnerToast.error(mensaje, options); break;
             case 'warning': sonnerToast.warning(toast.message, options); break;
             default: sonnerToast.info(toast.message, options);
         }

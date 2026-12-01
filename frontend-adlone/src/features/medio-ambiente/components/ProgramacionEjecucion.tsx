@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { oiConSufijo } from '../services/informeLab.service';
 import { IconExternalLink } from '@tabler/icons-react';
 import { type AvanceFicha, estaCompletada, proximoAtrasado, hoyISO, fechaLarga, mesAnio } from '../utils/avanceFicha';
 
@@ -16,6 +17,7 @@ export interface ServicioProgramado {
     fecha_ejecucion: string | null;
     muestreador: string | null;
     caso_adlab: string | null;
+    oi_version?: number;
     realizado_por_gem: boolean;
 }
 
@@ -153,7 +155,7 @@ export const ProgramacionEjecucion: React.FC<Props> = ({ programacion, cargando,
                                         ) : <span className="text-muted-foreground">—</span>}
                                     </TableCell>
                                     <TableCell>{s.muestreador || <span className="text-muted-foreground">—</span>}{s.realizado_por_gem && <span className="block text-[11px] text-muted-foreground">Hecho por GEM</span>}</TableCell>
-                                    <TableCell>{s.caso_adlab || <span className="text-muted-foreground">—</span>}</TableCell>
+                                    <TableCell>{oiConSufijo(s.caso_adlab, s.oi_version) || <span className="text-muted-foreground">—</span>}</TableCell>
                                     <TableCell className="text-right">
                                         {s.id_estado === 3 && puedeAbrir && (
                                             <Button variant="outline" size="sm" onClick={() => onAbrir(s)} title="Abrir el detalle del muestreo ejecutado">

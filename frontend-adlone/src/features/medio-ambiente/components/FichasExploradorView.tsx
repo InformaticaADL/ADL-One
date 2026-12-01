@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { fichaService } from '../services/ficha.service';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
-import { FichaExportModal } from './FichaExportModal';
+import { ExportarDialog } from './ExportarDialog';
+import { exportacionesService } from '../services/exportaciones.service';
 import { useTableSort } from '../../../hooks/useTableSort';
 import { useFichasFiltersStore } from '../store/fichasFiltersStore';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -125,15 +126,6 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
     const uniqueSubAreas = useMemo(() => getUniqueValues('nombre_subarea'), [fichas]);
     const uniqueUsuarios = useMemo(() => getUniqueValues('nombre_usuario'), [fichas]);
 
-    // For FichaExportModal format
-    const getPlainValues = (key: string) => {
-        const values = new Set<string>();
-        fichas.forEach(f => {
-            if (f[key]) values.add(String(f[key]).trim());
-        });
-        return Array.from(values).sort();
-    };
-
     const handleClearFilters = () => {
         setSearchId('');
         setDateFrom('');
@@ -231,9 +223,21 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
     const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
     const [idsVisita, setIdsVisita] = useState<number[] | null>(null);
 
+    const puedeExportar = hasPermission('FI_EXP_MC');
+    const puedeSeleccionar = puedeCrearVisita || puedeExportar;
+    // Marcar o desmarcar una ficha, o todos los puntos de una visita de una vez.
+    const marcar = (ids: number[], marcada: boolean) => setSeleccion((prev) => {
+        const sig = new Set(prev);
+        ids.forEach((id) => { if (marcada) sig.add(id); else sig.delete(id); });
+        return sig;
+    });
+
     const fichasSeleccionadas = useMemo(() => fichas.filter((x) => seleccion.has(idDe(x))), [fichas, seleccion]);
     const mismoLugar = new Set(fichasSeleccionadas.map(llaveLugar)).size <= 1;
-    const puedeCrear = puedeCrearVisita && fichasSeleccionadas.length >= 2 && mismoLugar;
+    const yaEnVisita = fichasSeleccionadas.some((x) => Number(x.id_grupo));
+    const puedeCrear = puedeCrearVisita && fichasSeleccionadas.length >= 2 && mismoLugar && !yaEnVisita;
+    const estadoVisita = fichasSeleccionadas.length < 2 ? 'marque al menos 2 para crear una visita'
+        : yaEnVisita ? 'hay puntos que ya forman parte de una visita' : mismoLugar ? 'mismo centro y empresa' : 'son de centros o empresas distintos';
 
     // Sugerencia: puntuales sueltas, del mismo centro y fecha, de la última semana en adelante.
     const sugerencia = useMemo(() => {
@@ -430,23 +434,35 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                         </Sheet>
 
                         <ProtectedContent permission="FI_EXP_MC">
-                            <Button className="bg-success text-success-foreground hover:bg-success/90" onClick={() => setShowExportModal(true)}>
-                                <IconDownload size={16} /> Exportar PDF
+                            <Button variant="outline" onClick={() => setShowExportModal(true)}>
+                                <IconDownload size={16} /> Exportar
                             </Button>
                         </ProtectedContent>
                     </div>
                 }
             />
 
-            <FichaExportModal
-                isOpen={showExportModal}
+            <ExportarDialog
+                open={showExportModal}
                 onClose={() => setShowExportModal(false)}
-                initialFilters={{
-                    ficha: searchId, estado: searchEstado, fechaDesde: dateFrom, fechaHasta: dateTo, tipo: searchTipo, empresaFacturar: searchEmpresaFacturar, empresaServicio: searchEmpresaServicio, centro: searchCentro, objetivo: searchObjetivo, subArea: searchSubArea, usuario: searchUsuario
+                titulo="Exportar fichas"
+                unidad={['ficha', 'fichas']}
+                alcances={[
+                    { id: 'seleccion', etiqueta: 'Las seleccionadas', cantidad: seleccion.size },
+                    { id: 'vista', etiqueta: panelFilterCount > 0 ? 'Lo que estoy viendo, con los filtros' : 'Todas las del listado', cantidad: filteredFichas.length },
+                ]}
+                uno={{
+                    etiqueta: 'Una sola ficha',
+                    buscar: 'Buscar por número o centro...',
+                    opciones: fichas.map((x) => ({ value: String(idDe(x)), label: [`Ficha ${x.fichaingresoservicio || idDe(x)}`, String(x.centro || '').trim(), String(x.grupo_punto || '').trim()].filter(Boolean).join(', ') })),
                 }}
-                catalogos={{
-                    estados: getPlainValues('estado_ficha'), tipos: getPlainValues('tipo_fichaingresoservicio'), empresasFacturar: getPlainValues('empresa_facturar'), empresasServicio: getPlainValues('empresa_servicio'), centros: getPlainValues('centro'), objetivos: getPlainValues('nombre_objetivomuestreo_ma'), subAreas: getPlainValues('nombre_subarea'), fichas: getPlainValues('id_fichaingresoservicio'), usuarios: getPlainValues('nombre_usuario')
-                }}
+                contenido={{ pdf: 'Las fichas completas', excel: 'El listado' }}
+                maxPdf={200}
+                nombreArchivo={`Fichas_${new Date().toLocaleDateString('sv-SE')}`}
+                obtener={(alcance, formato, elegida) => exportacionesService.fichas(
+                    alcance === 'uno' ? [Number(elegida)] : alcance === 'seleccion' ? [...seleccion] : sortedFichas.map(idDe),
+                    formato,
+                )}
             />
 
             {/* La franja toma el alto disponible (flex-1) y la tarjeta de adentro no:
@@ -478,7 +494,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                             al scrollear el listado. */}
                         <TableHeader>
                             <TableRow className="hover:bg-transparent">
-                                {puedeCrearVisita && <TableHead className="w-10"><span className="sr-only">Seleccionar</span></TableHead>}
+                                {puedeSeleccionar && <TableHead className="w-10"><span className="sr-only">Seleccionar</span></TableHead>}
                                 <SortableTableHead {...sortProps('id')} className="w-20">ID</SortableTableHead>
                                 <SortableTableHead {...sortProps('estado')} className="text-center">Estado</SortableTableHead>
                                 <TableHead>Avance</TableHead>
@@ -530,12 +546,22 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                                     return (
                                         <React.Fragment key={String(idFicha)}>
                                         <TableRow className={cn('[@media(max-width:1600px)]:[&>td]:py-2', esVisita && 'cursor-pointer')} onClick={esVisita ? () => toggleVisita(idVisita) : undefined}>
-                                            {puedeCrearVisita && (
+                                            {puedeSeleccionar && (
                                                 <TableCell onClick={(e) => e.stopPropagation()}>
-                                                    {!esVisita && (
+                                                    {esVisita ? (puedeExportar && (() => {
+                                                        const ids = puntos.map(idDe);
+                                                        const marcados = ids.filter((id) => seleccion.has(id)).length;
+                                                        return (
+                                                            <Checkbox
+                                                                checked={marcados === ids.length ? true : marcados > 0 ? 'indeterminate' : false}
+                                                                onCheckedChange={() => marcar(ids, marcados !== ids.length)}
+                                                                aria-label={'Seleccionar los puntos de la visita ' + (ficha.fichaingresoservicio || '')}
+                                                            />
+                                                        );
+                                                    })()) : (
                                                         <Checkbox
                                                             checked={seleccion.has(idDe(ficha))}
-                                                            onCheckedChange={(v) => setSeleccion((prev) => { const sig = new Set(prev); if (v) sig.add(idDe(ficha)); else sig.delete(idDe(ficha)); return sig; })}
+                                                            onCheckedChange={(v) => marcar([idDe(ficha)], !!v)}
                                                             aria-label={'Seleccionar la ficha ' + (ficha.fichaingresoservicio || '')}
                                                         />
                                                     )}
@@ -546,7 +572,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                                                     <span className="flex items-center gap-1.5">
                                                         {abierta ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
                                                         <span>{ficha.fichaingresoservicio || '-'}</span>
-                                                        <Badge variant="secondary" className="ml-1 whitespace-nowrap px-1.5 font-normal">Visita · {puntos.length} puntos</Badge>
+                                                        <Badge variant="secondary" className="ml-1 whitespace-nowrap px-1.5 font-normal">Visita de {puntos.length} puntos</Badge>
                                                     </span>
                                                 ) : (ficha.fichaingresoservicio || '-')}
                                             </TableCell>
@@ -557,7 +583,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                                                     const cuenta = new Map<string, { n: number; props: ReturnType<typeof getStatusProps> }>();
                                                     puntos.forEach((q) => { const sp = getStatusProps(q.estado_ficha); const c = cuenta.get(sp.label) || { n: 0, props: sp }; c.n++; cuenta.set(sp.label, c); });
                                                     if (cuenta.size === 1) return <Badge variant={status.variant}>{status.label}</Badge>;
-                                                    const desglose = [...cuenta.entries()].map(([l, c]) => `${c.n} ${l}`).join(' · ');
+                                                    const desglose = [...cuenta.entries()].map(([l, c]) => `${c.n} ${l}`).join(', ');
                                                     return <Badge variant="secondary" title={desglose}>Mixto</Badge>;
                                                 })()}
                                             </TableCell>
@@ -591,7 +617,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                                         </TableRow>
                                         {abierta && (
                                             <TableRow className="bg-muted/30 hover:bg-muted/30">
-                                                <TableCell colSpan={puedeCrearVisita ? 10 : 9} className="py-2.5 pl-9">
+                                                <TableCell colSpan={puedeSeleccionar ? 10 : 9} className="py-2.5 pl-9">
                                                     <div className="flex flex-wrap gap-1.5">
                                                         {puntos.map((p, i) => {
                                                             const st = getStatusProps(p.estado_ficha);
@@ -601,7 +627,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
                                                                     key={`${idFicha}-p${idP}`}
                                                                     type="button"
                                                                     onClick={() => onViewDetail(Number(idP))}
-                                                                    title={`Ficha ${p.fichaingresoservicio || idP} · ${st.label}`}
+                                                                    title={`Ficha ${p.fichaingresoservicio || idP}, ${st.label}`}
                                                                     className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-xs hover:border-primary hover:bg-primary/5"
                                                                 >
                                                                     <span className="font-semibold text-primary">{i + 1}</span>
@@ -634,12 +660,19 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
 
             {seleccion.size > 0 && (
                 <div className="sticky bottom-3 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-lg">
-                    <span><strong>{seleccion.size}</strong> fichas seleccionadas · {seleccion.size < 2 ? 'marca al menos 2 para crear una visita' : mismoLugar ? 'mismo centro y empresa' : 'son de centros o empresas distintos'}</span>
+                    <span><strong>{seleccion.size}</strong> {seleccion.size === 1 ? 'ficha seleccionada' : 'fichas seleccionadas'}{puedeCrearVisita && <>, {estadoVisita}</>}</span>
                     <span className="ms-auto flex gap-2">
                         <Button size="sm" variant="ghost" className="text-primary-foreground hover:bg-white/10 hover:text-primary-foreground" onClick={() => setSeleccion(new Set())}>Limpiar</Button>
-                        <Button size="sm" variant="secondary" disabled={!puedeCrear} onClick={() => abrirCrearVisita([...seleccion])}>
-                            <IconLink size={15} /> Crear visita
-                        </Button>
+                        {puedeExportar && (
+                            <Button size="sm" variant="secondary" onClick={() => setShowExportModal(true)}>
+                                <IconDownload size={15} /> Exportar
+                            </Button>
+                        )}
+                        {puedeCrearVisita && (
+                            <Button size="sm" variant="secondary" disabled={!puedeCrear} onClick={() => abrirCrearVisita([...seleccion])}>
+                                <IconLink size={15} /> Crear visita
+                            </Button>
+                        )}
                     </span>
                 </div>
             )}
@@ -647,7 +680,7 @@ export const FichasExploradorView: React.FC<Props> = ({ onBackToMenu, onViewDeta
             <CrearVisitaDialog
                 open={idsVisita !== null}
                 onOpenChange={(o) => { if (!o) setIdsVisita(null); }}
-                puntos={fichasDeVisita.map((x) => ({ id: idDe(x), titulo: 'Ficha ' + (x.fichaingresoservicio || idDe(x)), detalle: (x.estado_ficha || 'Sin estado') + ' · ' + (x.fecha || '') }))}
+                puntos={fichasDeVisita.map((x) => ({ id: idDe(x), titulo: 'Ficha ' + (x.fichaingresoservicio || idDe(x)), detalle: [x.estado_ficha || 'Sin estado', x.fecha].filter(Boolean).join(', ') }))}
                 descripcion={String(fichasDeVisita[0]?.centro || '')}
                 aviso={ejecutadas > 0 ? (<><strong>{ejecutadas} {ejecutadas === 1 ? 'punto ya está' : 'puntos ya están'} ejecutados.</strong> Se agrupan para ADL ONE y para facturación, pero sus firmas y documentos ya salieron por separado y no se rehacen.</>) : undefined}
                 onConfirmar={confirmarCrearVisita}

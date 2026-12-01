@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios';
+import { escucharErrores } from '../../../lib/mensajesError';
 import API_CONFIG from '../../../config/api.config';
 
 // Dedicated Axios instance for catalogos — has deduplication and retry logic not present in global apiClient.
@@ -11,6 +12,8 @@ const axiosInstance = axios.create({
         'Content-Type': 'application/json'
     }
 });
+
+escucharErrores(axiosInstance);
 
 // Copy interceptors from apiClient to ensure auth token is sent
 axiosInstance.interceptors.request.use(

@@ -151,7 +151,7 @@ export const pdfPrograma = (d = {}) => {
         .text(`Programa de Auditorías Internas Año ${d.anio || ''}`, X, y, { width: W, align: 'center' });
     y += 30;
     doc.font('Helvetica-Bold').fontSize(9)
-        .text(`Fecha actualización: ${d.fecha_actualizacion ? fechaCorta(d.fecha_actualizacion, '/') : ''}`, X, y, { width: W });
+        .text(`Fecha actualización: ${d.fecha_actualizacion ? fechaCorta(d.fecha_actualizacion) : ''}`, X, y, { width: W });
     y += 19;
 
     // Proporciones y alto de fila del formato: Ref. 45,8 pt · Elemento 255 pt · cada mes 25,5 pt · filas de 19,8 pt.

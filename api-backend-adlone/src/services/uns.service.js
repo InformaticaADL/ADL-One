@@ -5,6 +5,7 @@ import notificationService from './notification.service.js';
 import gemUsuariosService, { ROL_GEM } from './gemUsuarios.service.js';
 import destinatariosService from './destinatarios.service.js';
 import { getIo } from '../utils/socketManager.js';
+import { enviaCorreo } from '../notifications/sinCorreo.js';
 
 // Eventos cuyo aviso a las personas del rol GEM se limita a las empresas que cada una ve (la selección se administra en ADL WEB GO).
 // «Muestreo completado» avisaba a las 13 personas del rol por cada muestreo y solo se leía el 8,5%.
@@ -439,7 +440,8 @@ class UnsService {
 
             // 5. Despacho Email
             const emailRecipients = recipients.filter(r => r.email);
-            if (emailRecipients.length > 0 || globalCC) {
+            // El chat de una solicitud no envía correos (ver notifications/sinCorreo.js)
+            if (enviaCorreo(codigoEvento) && (emailRecipients.length > 0 || globalCC)) {
                 const userIdsForEmail = emailRecipients.map(r => r.id_usuario);
                 let emailList = await this._resolveEmails(pool, userIdsForEmail);
                 let ccArray = [];

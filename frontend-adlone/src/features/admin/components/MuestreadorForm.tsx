@@ -60,6 +60,10 @@ export const MuestreadorForm: React.FC<Props> = ({
     });
     // Helper to safely read clave_usuario length (guards against undefined from API responses)
     const claveLength = (formData.clave_usuario ?? '').length;
+    // Al editar, la clave está bloqueada y solo se envía si se pide cambiarla.
+    const editando = !!initialData?.id_muestreador;
+    const [cambiarClave, setCambiarClave] = useState(false);
+    const escribeClave = !editando || cambiarClave;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
@@ -82,8 +86,9 @@ export const MuestreadorForm: React.FC<Props> = ({
     const [compSeleccionadas, setCompSeleccionadas] = useState<number[]>([]); // ids activas marcadas
 
     useEffect(() => {
+        setCambiarClave(false);
         if (initialData) {
-            setFormData({ ...initialData, clave_usuario: initialData.clave_usuario ?? '' });
+            setFormData({ ...initialData, clave_usuario: '' });
         } else {
             setFormData({
                 nombre_muestreador: '',
@@ -158,19 +163,24 @@ export const MuestreadorForm: React.FC<Props> = ({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError(null);
         setDuplicateWarning(null);
+        if (cambiarClave && claveLength < 5) {
+            setError('La clave nueva debe tener de 5 a 6 caracteres.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        setLoading(true);
 
         try {
             if (initialData?.id_muestreador) {
-                // MS-05: si el usuario no escribió clave nueva, no la enviamos (se conserva la actual).
+                // MS-05: la clave solo se envía si se pidió cambiarla (si no, se conserva la actual).
                 const payload: any = {
                     nombre: formData.nombre_muestreador,
                     correo: formData.correo_electronico,
                     firma: formData.firma_muestreador
                 };
-                if (formData.clave_usuario && formData.clave_usuario.trim()) {
+                if (cambiarClave && formData.clave_usuario.trim()) {
                     payload.clave = formData.clave_usuario;
                 }
                 await adminService.updateMuestreador(initialData.id_muestreador, payload);
@@ -293,18 +303,32 @@ export const MuestreadorForm: React.FC<Props> = ({
 
                             <div className={cn('grid gap-4', isMobile ? 'grid-cols-1' : 'grid-cols-2')}>
                                 <Field
-                                    label={initialData?.id_muestreador ? 'Clave de Acceso (opcional)' : 'Clave de Acceso *'}
-                                    hint={initialData?.id_muestreador
-                                        ? `${claveLength} / 6 caracteres — solo escriba si desea cambiarla`
-                                        : `${claveLength} / 6 caracteres`}
+                                    label={!editando ? 'Clave de Acceso *' : cambiarClave ? 'Nueva clave *' : 'Clave de Acceso'}
+                                    hint={escribeClave ? `De 5 a 6 caracteres (${claveLength})` : 'Se conserva la clave actual'}
                                 >
-                                    <Input
-                                        type="password"
-                                        placeholder={initialData?.id_muestreador ? 'Dejar vacío para conservar la actual' : '******'}
-                                        maxLength={6}
-                                        value={formData.clave_usuario ?? ''}
-                                        onChange={(e) => setFormData({ ...formData, clave_usuario: e.target.value })}
-                                    />
+                                    <div className="flex items-center gap-2">
+                                        <Input
+                                            key={escribeClave ? 'escribir' : 'bloqueada'}
+                                            type="password"
+                                            autoComplete="new-password"
+                                            autoFocus={cambiarClave}
+                                            disabled={!escribeClave}
+                                            placeholder="******"
+                                            maxLength={6}
+                                            value={escribeClave ? formData.clave_usuario ?? '' : '******'}
+                                            onChange={(e) => setFormData({ ...formData, clave_usuario: e.target.value })}
+                                        />
+                                        {editando && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                className="shrink-0"
+                                                onClick={() => { setCambiarClave(!cambiarClave); setFormData((prev) => ({ ...prev, clave_usuario: '' })); setError(null); }}
+                                            >
+                                                {cambiarClave ? 'No cambiar' : 'Cambiar clave'}
+                                            </Button>
+                                        )}
+                                    </div>
                                 </Field>
                                 {!isMobile && <div />}
                             </div>
@@ -328,6 +352,7 @@ export const MuestreadorForm: React.FC<Props> = ({
                                         </Card>
                                         <ProtectedContent permission="MU_FIRMA">
                                             <Button
+                                                type="button"
                                                 variant="destructive"
                                                 size="sm"
                                                 onClick={() => setFormData({ ...formData, firma_muestreador: '' })}
@@ -349,6 +374,7 @@ export const MuestreadorForm: React.FC<Props> = ({
                                                 onChange={(e) => { handleFileChange(e.target.files?.[0] ?? null); e.target.value = ''; }}
                                             />
                                             <Button
+                                                type="button"
                                                 variant="outline"
                                                 className="mt-2"
                                                 onClick={() => firmaFileInputRef.current?.click()}
@@ -448,7 +474,7 @@ export const MuestreadorForm: React.FC<Props> = ({
                                         </div>
                                     </div>
                                     <Input className="min-w-[160px] flex-1" placeholder="Nombre/Título (opcional)" value={docNombre} onChange={e => setDocNombre(e.target.value)} />
-                                    <Button onClick={handleUploadDoc} disabled={docUploading || !docFile}>
+                                    <Button type="button" onClick={handleUploadDoc} disabled={docUploading || !docFile}>
                                         {docUploading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" /> : <IconUpload size={16} />}
                                         Subir
                                     </Button>
@@ -477,7 +503,7 @@ export const MuestreadorForm: React.FC<Props> = ({
                     )}
 
                     <div className={cn('mt-6 flex justify-end gap-2', isMobile && 'flex-col')}>
-                        <Button variant="outline" className={isMobile ? 'w-full' : undefined} onClick={onCancel}>
+                        <Button type="button" variant="outline" className={isMobile ? 'w-full' : undefined} onClick={onCancel}>
                             Cancelar
                         </Button>
                         <Button

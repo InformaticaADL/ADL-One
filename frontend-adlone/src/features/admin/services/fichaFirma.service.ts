@@ -93,6 +93,9 @@ export interface EstadoQrFirma { estado: 'pendiente' | 'completo'; expira: strin
 export const fichaFirmaService = {
     /** Envía la ficha de entrega a firmar. `datos` = lo del formulario (sin las firmas de entrega y de área). */
     crear: async (datos: Record<string, unknown>) => (await apiClient.post(BASE, datos)).data.data as { id_ficha_firma: number; pide_en_app?: string | null },
+    /** Motivos para revisar el equipo antes de enviar su ficha a firmar. */
+    advertencias: async (idEquipo: number, responsable: string) =>
+        (await apiClient.get(`${BASE}/advertencias`, { params: { id_equipo: idEquipo, responsable } })).data.data as string[],
     pendientes: async () => (await apiClient.get(`${BASE}/pendientes`)).data.data as FirmaPendiente[],
     contar: async () => (await apiClient.get(`${BASE}/pendientes/contar`)).data.data.total as number,
     enviadas: async () => (await apiClient.get(`${BASE}/enviadas`)).data.data as FichaFirmaEnviada[],

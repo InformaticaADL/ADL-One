@@ -1,6 +1,7 @@
 import Joi from 'joi';
 import logger from '../utils/logger.js';
 import { errorResponse } from '../utils/response.js';
+import { mensajeDeValidacion } from '../utils/mensajesValidacion.js';
 
 // Validation middleware factory
 export const validateRequest = (schema) => {
@@ -24,7 +25,7 @@ export const validateRequest = (schema) => {
             });
 
             logger.warn(`Validation error on ${req.method} ${req.path}: ${details.join(', ')}`);
-            return errorResponse(res, 'Error de validación', 400, details);
+            return errorResponse(res, mensajeDeValidacion(error), 400, details);
         }
 
         // Replace request data with validated data
@@ -323,7 +324,7 @@ export const adminValidationSchemas = {
         body: Joi.object({
             nombre: Joi.string().max(255).required(),
             correo: Joi.string().email().required(),
-            clave: Joi.string().min(6).required(),
+            clave: Joi.string().min(5).max(6).required(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object(),
@@ -333,7 +334,7 @@ export const adminValidationSchemas = {
         body: Joi.object({
             nombre: Joi.string().max(255).optional(),
             correo: Joi.string().email().optional(),
-            clave: Joi.string().min(6).optional(),
+            clave: Joi.string().min(5).max(6).allow('').optional(),
         }).unknown(true).required(),
         query: Joi.object(),
         params: Joi.object({

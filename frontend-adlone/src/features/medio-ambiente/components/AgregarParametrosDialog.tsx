@@ -206,7 +206,6 @@ export const AgregarParametrosDialog: React.FC<Props> = ({ open, onOpenChange, t
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                         <Input className="h-8 max-w-[260px]" placeholder="Filtrar por nombre o código…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} disabled={!referencia} aria-label="Filtrar parámetros" />
                         <Button type="button" variant="outline" size="sm" onClick={marcarTodos} disabled={!referencia || filtrados.length === 0}>Marcar todos los de esta tabla</Button>
-                        {marcados.size > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => { setMarcados(new Set()); setPropios({}); }}>Quitar marcas</Button>}
                     </div>
 
                     <div className="rounded-lg border border-border">
@@ -233,6 +232,28 @@ export const AgregarParametrosDialog: React.FC<Props> = ({ open, onOpenChange, t
                                 })}
                     </div>
                 </div>
+
+                {aAgregar.length > 0 && (
+                    // Lo marcado se ve siempre, aunque el filtro lo oculte en la lista; cada uno se puede quitar desde aquí.
+                    <div className="border-t border-border px-5 py-2">
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                            <p className="m-0 text-xs font-semibold text-foreground">Seleccionados ({aAgregar.length})</p>
+                            <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => { setMarcados(new Set()); setPropios({}); }}>Quitar todos</Button>
+                        </div>
+                        <ul className="m-0 flex max-h-24 list-none flex-wrap gap-1.5 overflow-y-auto p-0">
+                            {aAgregar.map((id) => {
+                                const a = resultados.find((x) => String(x.id_referenciaanalisis) === id)!;
+                                const incompleto = faltantes.includes(id) || repetidos.includes(id);
+                                return (
+                                    <li key={id} className={cn('flex max-w-full items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1 text-xs', incompleto ? 'border-warning bg-warning/10' : 'border-primary/40 bg-primary/10')}>
+                                        <span className="truncate" title={incompleto ? `${a.nombre_tecnica}: revise tipo de entrega y laboratorios` : a.nombre_tecnica}>{a.nombre_tecnica}</span>
+                                        <button type="button" onClick={() => alternar(a, false)} aria-label={`Quitar ${a.nombre_tecnica}`} className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground">×</button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                )}
 
                 {variosPuntos && (
                     <div className="border-t border-border bg-warning/10 px-5 py-3">

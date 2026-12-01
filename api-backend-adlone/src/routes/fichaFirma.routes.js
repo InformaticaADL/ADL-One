@@ -28,6 +28,10 @@ const permisoPreparar = verifyPermission(['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP']);
 router.post('/', permisoPreparar, manejar(async (req, res) =>
     successResponse(res, await fichaFirmaService.crear(req.body, req.user), 'Ficha enviada a firmar'), 'No se pudo enviar la ficha a firmar'));
 
+// Antes de enviar una ficha: motivos para revisar el equipo (vencido, deshabilitado, asignado a otro).
+router.get('/advertencias', permisoPreparar, manejar(async (req, res) =>
+    successResponse(res, await fichaFirmaService.advertencias(req.query.id_equipo, req.query.responsable)), 'No se pudo revisar el equipo'));
+
 router.get('/pendientes', manejar(async (req, res) =>
     successResponse(res, await fichaFirmaService.pendientes(req.user)), 'No se pudieron leer las firmas pendientes'));
 router.get('/pendientes/contar', manejar(async (req, res) =>

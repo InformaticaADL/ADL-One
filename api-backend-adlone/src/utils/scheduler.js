@@ -11,6 +11,7 @@ import facturacionService from '../services/facturacion.service.js';
 import { runAnalysis as runKpiAnalyst } from '../services/kpi-analyst.service.js';
 import kpiAnalystConfig from '../config/kpi-analyst.config.js';
 import logger from './logger.js';
+import { idMuestreadorDeApp, nombreComoMuestreador } from './solicitanteApp.js';
 
 export const initScheduler = () => {
     logger.info('Initializing Scheduler (ADL ONE V3.0)...');
@@ -139,6 +140,16 @@ export const initScheduler = () => {
                         if (nombreTecnico === 'Sistema' || !nombreTecnico) {
                             nombreTecnico = 'Técnico en Terreno (App)';
                         }
+                    }
+
+                    // Creada desde ADL SAMPLING: el solicitante es el muestreador (ver utils/solicitanteApp.js)
+                    const idDeApp = idMuestreadorDeApp(req, datosJSONObj);
+                    if (idDeApp) {
+                        try {
+                            const r = await pool.request().input('sid', sql.Int, idDeApp)
+                                .query('SELECT nombre_muestreador FROM mae_muestreador WHERE id_muestreador = @sid');
+                            nombreTecnico = nombreComoMuestreador(r.recordset[0]?.nombre_muestreador) || 'Técnico en Terreno (App)';
+                        } catch (idErr) { logger.error('[Vigilante] Error resolving sampler:', idErr); }
                     }
 
                     let displayReferencia = 'en terreno';

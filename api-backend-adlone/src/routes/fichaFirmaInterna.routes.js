@@ -30,6 +30,11 @@ router.get('/muestreador/:idMuestreador/pendientes', manejar(async (req, res, m)
     verificaciones: await verificacionMuestreadorService.pendientes(m),
 }), 'No se pudieron leer los documentos por firmar'));
 
+router.get('/muestreador/:idMuestreador/historial', manejar(async (req, res, m) => successResponse(res, {
+    fichas: await fichaFirmaService.historialMuestreador(m),
+    verificaciones: await verificacionMuestreadorService.historial(m),
+}), 'No se pudo leer el historial de documentos'));
+
 const enviarPdf = (res, buffer) => {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline');
