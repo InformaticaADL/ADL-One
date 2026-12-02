@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { IconArrowLeft, IconEye, IconFileText, IconLock, IconMinus, IconPlus, IconShieldLock } from '@tabler/icons-react';
+import { IconArrowLeft, IconEye, IconFileText, IconFileUpload, IconLock, IconMinus, IconPlus, IconShieldLock, IconTrash, IconUpload } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext';
-import { documentosProtegidosService as api, type DocumentoProtegido } from '../services/documentosProtegidos.service';
+import { documentosProtegidosService as api, FORMATOS_DOCUMENTO, type DocumentoProtegido } from '../services/documentosProtegidos.service';
 
 interface Props { onBack: () => void }
 
@@ -22,18 +24,34 @@ const fechaCorta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateStri
 export const GcDocumentosProtegidosPage: React.FC<Props> = ({ onBack }) => {
     const { showToast } = useToast();
     const [docs, setDocs] = useState<DocumentoProtegido[] | null>(null);
+    const [puedePublicar, setPuedePublicar] = useState(false);
     const [abierto, setAbierto] = useState<DocumentoProtegido | null>(null);
+    const [agregando, setAgregando] = useState(false);
+    const [quitando, setQuitando] = useState<DocumentoProtegido | null>(null);
 
-    useEffect(() => {
-        api.listar().then(setDocs).catch((e) => {
+    const cargar = useCallback(() => {
+        api.listar().then((r) => { setDocs(r.documentos); setPuedePublicar(r.puede_publicar); }).catch((e) => {
             setDocs([]);
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron leer los documentos' });
         });
     }, [showToast]);
+    useEffect(() => { cargar(); }, [cargar]);
 
     const abrir = async (d: DocumentoProtegido) => {
         try { setAbierto(await api.abrir(d.id)); } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo abrir el documento' });
+        }
+    };
+
+    const quitar = async () => {
+        if (!quitando) return;
+        try {
+            await api.eliminar(quitando.id);
+            showToast({ type: 'success', message: 'Documento quitado' });
+            setQuitando(null);
+            cargar();
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo quitar el documento' });
         }
     };
 
@@ -46,32 +64,135 @@ export const GcDocumentosProtegidosPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Documentos de consulta del área. Solo se pueden ver: no se descargan, guardan ni imprimen."
                 onBack={onBack}
                 breadcrumbItems={[{ label: 'Calidad', onClick: onBack }, { label: 'Documentos' }]}
+                rightSection={puedePublicar ? <Button onClick={() => setAgregando(true)}><IconUpload size={16} /> Agregar documento</Button> : undefined}
             />
             {docs === null ? (
                 <p className="py-10 text-center text-sm text-muted-foreground">Cargando…</p>
             ) : docs.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">Todavía no hay documentos publicados.</p>
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+                    Todavía no hay documentos publicados.
+                    {puedePublicar && <Button variant="outline" onClick={() => setAgregando(true)}><IconUpload size={16} /> Agregar el primero</Button>}
+                </div>
             ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {docs.map((d) => (
-                        <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => abrir(d)}
-                            className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-primary/[0.03]"
-                        >
+                        <div key={d.id} className="group relative flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-primary/[0.03]">
                             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><IconFileText size={22} /></span>
-                            <span className="min-w-0 flex-1">
+                            {/* Toda la tarjeta abre el documento; el botón de quitar queda por encima. */}
+                            <button type="button" onClick={() => abrir(d)} className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-xl after:content-['']">
                                 <span className="block font-semibold leading-snug">{d.titulo}</span>
-                                <span className="mt-0.5 block text-xs text-muted-foreground">{d.paginas} páginas{d.publicado ? ` · publicado el ${fechaCorta(d.publicado)}` : ''}</span>
+                                <span className="mt-0.5 block text-xs text-muted-foreground">
+                                    {d.paginas} {d.paginas === 1 ? 'página' : 'páginas'}{d.publicado ? ` · publicado el ${fechaCorta(d.publicado)}` : ''}{puedePublicar && d.publicado_por ? ` por ${d.publicado_por}` : ''}
+                                </span>
                                 <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"><IconLock size={11} /> Solo lectura</span>
+                            </button>
+                            <span className="flex flex-col items-end gap-2">
+                                <span className="inline-flex items-center gap-1 text-sm font-medium text-primary opacity-80 group-hover:opacity-100"><IconEye size={16} /> Ver</span>
+                                {puedePublicar && (
+                                    <Button size="icon" variant="ghost" className="relative z-10 h-8 w-8 text-muted-foreground hover:text-destructive" title="Quitar documento" onClick={() => setQuitando(d)}>
+                                        <IconTrash size={15} />
+                                    </Button>
+                                )}
                             </span>
-                            <span className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary opacity-80 group-hover:opacity-100"><IconEye size={16} /> Ver</span>
-                        </button>
+                        </div>
                     ))}
                 </div>
             )}
+
+            {agregando && (
+                <AgregarDocumentoDialog
+                    onClose={() => setAgregando(false)}
+                    onPublicado={(d) => {
+                        setAgregando(false);
+                        cargar();
+                        showToast({ type: 'success', message: `«${d.titulo}» publicado (${d.paginas} ${d.paginas === 1 ? 'página' : 'páginas'})` });
+                    }}
+                />
+            )}
+            {quitando && (
+                <Dialog open onOpenChange={(o) => { if (!o) setQuitando(null); }}>
+                    <DialogContent className="shadcn-scope max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Quitar documento</DialogTitle>
+                            <DialogDescription>«{quitando.titulo}» deja de estar disponible para el área. Queda registrado quién lo quitó.</DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="ghost" onClick={() => setQuitando(null)}>Cancelar</Button>
+                            <Button variant="destructive" onClick={quitar}><IconTrash size={15} /> Quitar</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
         </div>
+    );
+};
+
+/** Subir un documento: título y archivo. El servidor lo convierte en imágenes de página; el original no se guarda. */
+const AgregarDocumentoDialog: React.FC<{ onClose: () => void; onPublicado: (d: DocumentoProtegido) => void }> = ({ onClose, onPublicado }) => {
+    const { showToast } = useToast();
+    const [titulo, setTitulo] = useState('');
+    const [archivo, setArchivo] = useState<File | null>(null);
+    const [avance, setAvance] = useState<number | null>(null);
+    const subiendo = avance !== null;
+
+    const elegir = (f: File | null) => {
+        setArchivo(f);
+        // El título se propone desde el nombre del archivo, si todavía no se escribió.
+        if (f && !titulo.trim()) setTitulo(f.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim());
+    };
+
+    const publicar = async () => {
+        if (!archivo || !titulo.trim()) return;
+        setAvance(0);
+        try {
+            onPublicado(await api.publicar(titulo.trim(), archivo, setAvance));
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo publicar el documento' });
+            setAvance(null);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(o) => { if (!o && !subiendo) onClose(); }}>
+            <DialogContent className="shadcn-scope max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Agregar documento</DialogTitle>
+                    <DialogDescription>Queda disponible para el área solo para ver: sin descargar, guardar ni imprimir.</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5 text-sm font-medium">
+                        Archivo
+                        <label className={cn('flex cursor-pointer items-center gap-3 rounded-lg border border-dashed p-4 text-sm font-normal transition-colors', archivo ? 'border-primary/50 bg-primary/[0.04]' : 'border-border hover:bg-muted/50', subiendo && 'pointer-events-none opacity-60')}>
+                            <IconFileUpload size={24} className="shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1">
+                                {archivo
+                                    ? <><span className="block truncate font-medium">{archivo.name}</span><span className="block text-xs text-muted-foreground">{(archivo.size / 1024 / 1024).toFixed(2)} MB</span></>
+                                    : <><span className="block">Seleccione el archivo</span><span className="block text-xs text-muted-foreground">PDF (recomendado), ODT o DOCX · hasta 50 MB</span></>}
+                            </span>
+                            <input type="file" className="sr-only" accept={FORMATOS_DOCUMENTO} disabled={subiendo} onChange={(e) => elegir(e.target.files?.[0] ?? null)} />
+                        </label>
+                    </div>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                        Título
+                        <Input value={titulo} maxLength={150} disabled={subiendo} placeholder="Ej. OI-FoGe-02 Acción Correctiva v02" onChange={(e) => setTitulo(e.target.value)} />
+                    </label>
+                    <p className="flex gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                        <IconShieldLock size={16} className="mt-0.5 shrink-0" />
+                        El servidor convierte cada página en una imagen y no guarda el archivo original. Un ODT o DOCX se puede subir si el servidor tiene LibreOffice; si no, guárdelo antes como PDF.
+                    </p>
+                    {subiendo && (
+                        <div className="flex flex-col gap-1.5">
+                            <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${avance}%` }} /></div>
+                            <p className="text-xs text-muted-foreground">{(avance ?? 0) < 100 ? `Subiendo… ${avance}%` : 'Convirtiendo las páginas…'}</p>
+                        </div>
+                    )}
+                </div>
+                <DialogFooter>
+                    <Button variant="ghost" disabled={subiendo} onClick={onClose}>Cancelar</Button>
+                    <Button disabled={!archivo || !titulo.trim() || subiendo} onClick={publicar}><IconUpload size={16} /> Publicar</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 };
 
@@ -167,7 +288,7 @@ const VisorProtegido: React.FC<{ doc: DocumentoProtegido; onCerrar: () => void }
                 onDragStart={(e) => e.preventDefault()}
                 onCopy={(e) => { e.preventDefault(); avisar(); }}
             >
-                <div className="mx-auto flex flex-col gap-5 transition-[width] duration-150" style={{ width: `min(100%, ${Math.round(12 * zoom)}px)` }}>
+                <div className="mx-auto flex flex-col gap-5 transition-[width] duration-150" style={{ width: `min(100%, ${Math.round((doc.alto > doc.ancho ? 8.5 : 12) * zoom)}px)` }}>
                     {Array.from({ length: doc.paginas }, (_, i) => (
                         <PaginaProtegida key={i} doc={doc} n={i + 1} marca={marca} oculto={oculto} />
                     ))}

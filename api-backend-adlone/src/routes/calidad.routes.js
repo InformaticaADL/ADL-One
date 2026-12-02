@@ -6,9 +6,11 @@ import calidadArchivoService from '../services/calidadArchivo.service.js';
 import calidadProgramaService from '../services/calidadPrograma.service.js';
 import calidadAuditoriaService from '../services/calidadAuditoria.service.js';
 import calidadAccionCorrectivaService from '../services/calidadAccionCorrectiva.service.js';
-import documentosProtegidosService from '../services/documentosProtegidos.service.js';
+import multer from 'multer';
+import path from 'path';
+import documentosProtegidosService, { EXTENSIONES as EXT_DOCUMENTOS } from '../services/documentosProtegidos.service.js';
 import { getConnection } from '../config/database.js';
-import { esSistemaCalidad } from '../utils/permisosCalidad.js';
+import { esSistemaCalidad, esInformatica } from '../utils/permisosCalidad.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
@@ -160,8 +162,36 @@ const soloCalidad = async (req, res, next) => {
         return errorResponse(res, 'No se pudo validar el acceso', 500);
     }
 };
+// Publican y quitan documentos: Informática y los administradores (permiso AI_MA_ADMIN_ACCESO).
+const puedePublicar = async (req) => (req.user?.permissions || []).includes('AI_MA_ADMIN_ACCESO')
+    || esInformatica(await getConnection(), req.user?.id);
+const soloPublicador = async (req, res, next) => {
+    try {
+        if (await puedePublicar(req)) return next();
+        return errorResponse(res, 'Solo Informática o un administrador puede agregar o quitar documentos.', 403);
+    } catch (e) {
+        logger.error('Documentos protegidos: no se pudo validar quién publica:', e);
+        return errorResponse(res, 'No se pudo validar el acceso', 500);
+    }
+};
+// El archivo queda solo en memoria mientras se convierte: no se guarda en el disco del servidor.
+const subirDocumento = (req, res, next) => multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024, files: 1 },
+    fileFilter: (r, file, cb) => (EXT_DOCUMENTOS.includes(path.extname(file.originalname || '').toLowerCase())
+        ? cb(null, true) : cb(new Error('Formato no permitido: suba un PDF, ODT o DOCX.'))),
+}).single('archivo')(req, res, (err) => {
+    if (!err) return next();
+    return errorResponse(res, err.code === 'LIMIT_FILE_SIZE' ? 'El archivo supera el máximo de 50 MB.' : (err.message || 'No se pudo recibir el archivo.'), 400);
+});
+
 router.get('/documentos-protegidos', soloCalidad, manejar(async (req, res) =>
-    successResponse(res, documentosProtegidosService.listar()), 'No se pudieron leer los documentos'));
+    successResponse(res, { documentos: documentosProtegidosService.listar(), puede_publicar: await puedePublicar(req) }), 'No se pudieron leer los documentos'));
+router.post('/documentos-protegidos', soloCalidad, soloPublicador, subirDocumento, manejar(async (req, res) =>
+    successResponse(res, await documentosProtegidosService.publicar({ titulo: req.body?.titulo, archivo: req.file }, req.user), 'Documento publicado'),
+'No se pudo publicar el documento'));
+router.delete('/documentos-protegidos/:id', soloCalidad, soloPublicador, manejar(async (req, res) =>
+    successResponse(res, documentosProtegidosService.eliminar(req.params.id, req.user), 'Documento quitado'), 'No se pudo quitar el documento'));
 router.get('/documentos-protegidos/:id', soloCalidad, manejar(async (req, res) =>
     successResponse(res, documentosProtegidosService.abrir(req.params.id, req.user)), 'No se pudo abrir el documento'));
 router.get('/documentos-protegidos/:id/paginas/:n', soloCalidad, manejar(async (req, res) => {
