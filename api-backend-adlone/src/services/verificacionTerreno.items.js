@@ -80,6 +80,8 @@ export const ITEMS_MATERIALES = [
         ['crema_uv', 'Crema con protección UV'],
         ['antiparras', 'Antiparras con protección UV'],
         ['cuerda_vida', 'Cuerda de vida'],
+        ['pantalon', 'Pantalón seguridad'],
+        ['otro_seguridad', 'Otro'],
     ] },
     { grupo: 'RILES', items: [
         ['envases', 'Set de envases de recambio'],
@@ -94,6 +96,7 @@ export const ITEMS_MATERIALES = [
         ['guantes_cuero', 'Guantes cuero'],
         ['cadena', 'Cadena y sellos para equipo'],
         ['guantes_goma', 'Guantes goma o PVC'],
+        ['otro_riles', 'Otro'],
     ] },
     { grupo: 'IMPLEMENTOS GENERALES MUESTREO', items: [
         ['planillas', 'Planillas de muestreo OI-FoMa-01'],
@@ -109,7 +112,62 @@ export const ITEMS_MATERIALES = [
         ['guantes_quirurgicos', 'Guantes quirúrgicos'],
         ['otro', 'Otro'],
     ] },
+    { grupo: 'AGUAS', items: [
+        ['agua_jarro', 'Jarro'],
+        ['agua_guantes', 'Guantes'],
+        ['agua_toalla', 'Toalla nova'],
+        ['agua_envases_esteriles', 'Envases estériles'],
+        ['agua_envases_quimicos', 'Set envases químicos'],
+        ['agua_destilada', 'Agua Destilada'],
+        ['otro_aguas', 'Otro'],
+    ] },
+    { grupo: 'OTROS', items: [
+        ['cinta', 'Cinta embalaje'],
+        ['bolsa_residuos', 'Bolsa para residuos'],
+        ['otro_otros', 'Otro'],
+    ] },
+    { grupo: 'EQUIPOS E INSTRUMENTOS TERRENO', items: [
+        ['eq_mau', 'Muestreador Automático'],
+        ['eq_cloro', 'Medidor de Cloro'],
+        ['eq_oxigeno', 'Medidor de oxígeno'],
+        ['eq_molinete', 'Molinete'],
+        ['eq_phmetro', 'pH metro'],
+        ['eq_botella', 'Botella oceanográfica'],
+        ['eq_manguera', 'Manguera'],
+        ['eq_sonda_ph', 'Sonda pH y Temperatura'],
+        ['eq_sonda_av', 'Sonda de área velocidad'],
+        ['eq_multiparametro', 'Medidor multiparámetro'],
+        ['eq_linea_succion', 'Línea de succión y filtro'],
+        ['eq_gps', 'GPS'],
+        ['eq_bidon', 'Bidón'],
+        ['eq_bateria', 'Batería equipo muestreador'],
+        ['eq_jarro', 'Jarro muestra manual'],
+        ['eq_draga', 'Draga'],
+        ['eq_otro', 'Otro'],
+    ] },
 ];
+
+/**
+ * Dónde va cada ítem del OI-FoMa-19 en la hoja impresa: tres columnas por tabla, fila por fila, como el Word.
+ * Una clave es un ítem; { titulo } es un subtítulo en negrita; { texto } es una línea impresa sin dato; null es una fila en blanco.
+ */
+export const DISPOSICION_MATERIALES = {
+    principal: [
+        ['zapato', 'casco', 'mascarilla_gases', 'chaleco_reflectante', 'chaleco_salvavidas', 'arnes', 'tapones', 'parka', 'botas', 'crema_uv', 'antiparras',
+            'cuerda_vida', 'pantalon', 'otro_seguridad', null, null, { titulo: 'AGUAS' }, 'agua_jarro', 'agua_guantes', 'agua_toalla', 'agua_envases_esteriles',
+            'agua_envases_quimicos', 'agua_destilada', 'otro_aguas'],
+        ['envases', 'balde', 'bidon', 'cuchillo', 'probeta', 'regleta', 'herramientas', 'huincha', 'atornillador', 'guantes_cuero', 'cadena', 'guantes_goma',
+            null, 'otro_riles', null, null, null, null, null, null, null, null, null, null],
+        ['planillas', 'alcohol', 'delantal', 'buzo', 'buzo_termico', 'traje_pvc', 'hielo', 'nevera', 'cofia', 'buffer', 'guantes_quirurgicos', 'otro',
+            { titulo: 'OTROS' }, 'cinta', 'bolsa_residuos', null, null, 'otro_otros', null, null, null, null, null, null],
+    ],
+    equipos: [
+        ['eq_mau', 'eq_cloro', 'eq_oxigeno', 'eq_molinete', 'eq_phmetro', 'eq_botella', 'eq_manguera', 'eq_otro'],
+        // Las líneas «Otro…» de la 2.ª y 3.ª columna se imprimen vacías: el formulario registra un solo «Otro» de equipos.
+        ['eq_sonda_ph', 'eq_sonda_av', 'eq_multiparametro', 'eq_linea_succion', 'eq_gps', 'eq_bidon', null, { texto: 'Otro' }],
+        ['eq_bateria', 'eq_jarro', 'eq_draga', null, null, null, null, { texto: 'Otro' }],
+    ],
+};
 
 export const CARACTERISTICAS = [
     ['AS', 'Aguas servidas A.S.'],
@@ -119,4 +177,4 @@ export const CARACTERISTICAS = [
     ['OTROS', 'Otros'],
 ];
 
-export default { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS };
+export default { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, DISPOSICION_MATERIALES, CARACTERISTICAS };

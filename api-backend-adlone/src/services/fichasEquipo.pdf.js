@@ -42,11 +42,11 @@ export const FORMATOS = {
     informe: { codigo: 'OI-FoGe-11', nombre: 'Informe de Auditorías Internas', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
     // G.C. Medio Ambiente: verificaciones que se llenan en terreno a partir de un muestreo. Las dos OI-FoMa
     // llevan el encabezado «FORMULARIO OPERACIONAL» del área de Medio Ambiente, no el general de gestión.
-    verif_equipos: { codigo: 'OI-FoGe-26', nombre: 'Lista de Verificación intermedia de equipo pH, Temperatura oxígeno y cloro', version: 'Versión 07', vigencia: '13/08/2021', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
-    verif_mau: { codigo: 'OI-FoMa-03', nombre: 'Lista de Verificación Muestreador Automático', version: 'Versión 06', vigencia: '18/07/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente' },
+    verif_equipos: { codigo: 'OI-FoGe-26', nombre: 'Lista de Verificación intermedia de equipo pH, Temperatura oxígeno y cloro', version: 'Versión 07', vigencia: '13/08/2021', revision: '12/01/2026', colorTitulo: AZUL_TITULO, pie: true, terreno: true },
+    verif_mau: { codigo: 'OI-FoMa-03', nombre: 'Lista de Verificación Muestreador Automático', version: 'Versión 06', vigencia: '18/07/2016', revision: '12/01/2026', colorTitulo: AZUL_TITULO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente', terreno: true },
     // Programa de mantención (programaMantencion.pdf.js): área Medio Ambiente, como el Word.
     programa_mantencion: { codigo: 'OI-FoGe-23', nombre: 'Programa Mantención y Calibración Externa de Equipos', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: false, area: 'Medio Ambiente' },
-    lista_materiales: { codigo: 'OI-FoMa-19', nombre: 'Lista de Verificación Materiales y equipos de muestreo', version: 'Versión 00', vigencia: '18/07/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente' },
+    lista_materiales: { codigo: 'OI-FoMa-19', nombre: 'Lista de Verificación Materiales y equipos de muestreo', version: 'Versión 00', vigencia: '02/05/2023', revision: '12/01/2026', colorTitulo: AZUL_TITULO, pie: true, titulo: 'FORMULARIO\nOPERACIONAL', area: 'Medio Ambiente', terreno: true },
 };
 
 // Ítems del OI-FoGe-42 con sus tres opciones, en el orden del formato.
@@ -131,29 +131,30 @@ const encabezado = (doc, formato, x, y, w, enc) => {
     const wLogo = w * 0.245;
     const wTit = w * 0.34;
     const wCol = (w - wLogo - wTit) / 2;
-    const h = 72;
+    // Los de terreno tienen el encabezado más bajo, como su Word (21 + 16 + 21 pt).
+    const h = f.terreno ? 58 : 72;
     const xTit = x + wLogo;
     const xA = xTit + wTit;
     const xB = xA + wCol;
     // Doble línea exterior, como las tablas del Word.
     rect(doc, x - 2, y - 2, w + 4, h + 26 + 4, 0.6);
     rect(doc, x, y, wLogo, h);
-    if (logoBuffer) doc.image(logoBuffer, x + 8, y + 10, { fit: [wLogo - 16, h - 20], align: 'center', valign: 'center' });
+    if (logoBuffer) doc.image(logoBuffer, x + 8, y + (f.terreno ? 6 : 10), { fit: [wLogo - 16, h - (f.terreno ? 12 : 20)], align: 'center', valign: 'center' });
     rect(doc, xTit, y, wTit, h);
-    textoEnCaja(doc, xTit, y, wTit, h, f.titulo || 'FORMULARIO\nGENERAL DE GESTIÓN', { size: 12, color: f.colorTitulo });
-    const h1 = 28;
-    const h2 = 18;
+    textoEnCaja(doc, xTit, y, wTit, h, f.titulo || 'FORMULARIO\nGENERAL DE GESTIÓN', { size: f.terreno ? 12.5 : 12, color: f.colorTitulo });
+    const h1 = f.terreno ? 21 : 28;
+    const h2 = f.terreno ? 16 : 18;
     const h3 = h - h1 - h2;
     rect(doc, xA, y, wCol, h1);
     rect(doc, xB, y, wCol, h1);
     const encCampo = (xx, yy, ww, hh, titulo, valor, negritaTitulo = true) => {
         doc.font(negritaTitulo ? 'Helvetica-Bold' : 'Helvetica').fontSize(7).fillColor(NEGRO).text(titulo, xx + 3, yy + 3, { width: ww - 6, lineBreak: false });
-        doc.font('Helvetica').fontSize(7).text(conGuiones(valor), xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
+        doc.font('Helvetica').fontSize(7).text(f.terreno ? String(valor ?? '') : conGuiones(valor), xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
     };
     encCampo(xA, y, wCol, h1, 'Área', f.area || 'Gestión de Calidad');
-    encCampo(xB, y, wCol, h1, 'Unidad', 'No Aplica');
+    encCampo(xB, y, wCol, h1, 'Unidad', f.terreno ? 'No aplica' : 'No Aplica');
     rect(doc, xA, y + h1, wCol * 2, h2);
-    textoEnCaja(doc, xA, y + h1, wCol * 2, h2, e.version || f.version, { size: 10 });
+    textoEnCaja(doc, xA, y + h1, wCol * 2, h2, e.version || f.version, { size: f.terreno ? 9 : 10, bold: !!f.terreno });
     rect(doc, xA, y + h1 + h2, wCol, h3);
     rect(doc, xB, y + h1 + h2, wCol, h3);
     encCampo(xA, y + h1 + h2, wCol, h3, 'Fecha Vigencia', e.vigencia || f.vigencia, formato === 'tecnica');
@@ -166,6 +167,9 @@ const encabezado = (doc, formato, x, y, w, enc) => {
     if (formato === 'entrega') {
         doc.text('CÓDIGO:', x, yc + 6, { width: w * 0.3, align: 'center', lineBreak: false });
         doc.text(`${f.codigo} (${nombreDoc})`, x + w * 0.3, yc + 6, { width: w * 0.7, align: 'center', lineBreak: false });
+    } else if (f.terreno) {
+        // Los formularios de terreno (OI-FoGe-26, OI-FoMa-03 y OI-FoMa-19) escriben «CODIGO:» junto al código.
+        doc.text(`CODIGO:  ${f.codigo} (${nombreDoc})`, x + 8, yc + 6, { width: w - 16, height: 10, align: 'center', lineBreak: false, ellipsis: true });
     } else if (formato === 'recepcion') {
         doc.text('CÓDIGO:', x + 3, yc + 6, { lineBreak: false });
         doc.text(`${f.codigo}(${nombreDoc})`, x + 52, yc + 6, { width: w - 56, height: 10, lineBreak: false, ellipsis: true });
@@ -177,11 +181,13 @@ const encabezado = (doc, formato, x, y, w, enc) => {
 };
 
 const pie = (doc, formato) => {
-    if (!FORMATOS[formato].pie) return;
-    const w = doc.page.width * 0.78;
+    const f = FORMATOS[formato];
+    if (!f.pie) return;
+    // Los de terreno llevan el pie más grande, como su Word.
+    const w = doc.page.width * (f.terreno ? 0.72 : 0.78);
     const x = (doc.page.width - w) / 2;
-    doc.font('Helvetica').fontSize(7).fillColor(NEGRO)
-        .text(PIE_CONTROLADO, x, doc.page.height - 58, { width: w, align: 'center', lineGap: 0.5 });
+    doc.font('Helvetica').fontSize(f.terreno ? 8.5 : 7).fillColor(NEGRO)
+        .text(PIE_CONTROLADO, x, doc.page.height - (f.terreno ? 76 : 58), { width: w, align: 'center', lineGap: 0.5 });
 };
 
 /**

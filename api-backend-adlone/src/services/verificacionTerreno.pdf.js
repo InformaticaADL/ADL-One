@@ -1,196 +1,255 @@
-import { nuevoDoc, rect, textoEnCaja, encabezado, pie, fechaCorta, texto, NEGRO, imagenFirma, dibujarFirma } from './fichasEquipo.pdf.js';
-import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
+import fs from 'fs';
+import path from 'path';
+import { nuevoDoc, rect, textoEnCaja, encabezado, pie, texto, NEGRO, imagenFirma, dibujarFirma } from './fichasEquipo.pdf.js';
+import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, DISPOSICION_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
 
-// Los tres formularios de terreno de G.C. Medio Ambiente, en tamaño carta como sus documentos:
-//   OI-FoGe-26 (pH/oxígeno/cloro) · OI-FoMa-03 (muestreador automático) · OI-FoMa-19 (materiales y EPP)
+// Los tres formularios de terreno de G.C. Medio Ambiente, réplica de sus Word (carta vertical):
+//   OI-FoGe-26 v07 (pH/oxígeno/cloro) · OI-FoMa-03 v06 (muestreador automático) · OI-FoMa-19 v00 (materiales y EPP)
+// Medidas tomadas de los .doc impresos a PDF (en puntos). Los Word están en Verdana: si el servidor la tiene, se usa
+// en lugar de Helvetica en todo el documento (también en el encabezado común).
 
 const CARTA = 'LETTER';
-const MARGEN_X = 60;
-// Estos formularios de terreno no llevan la tabla Elaborado / Revisado / Aprobado de los de Gestión de Calidad.
+const HX = 64;            // encabezado
+const HW = 484;
+const HY = 22;
+const X = 79;             // cuerpo
+const W = 488;
+const LIMITE = 792 - 90;  // no escribir sobre el pie de documento controlado
 
-/** Casilla cuadrada; marcada cuando corresponde. */
-const casilla = (doc, x, y, marcada, lado = 9) => {
-    rect(doc, x, y, lado, lado, 0.6);
-    if (marcada) textoEnCaja(doc, x, y, lado, lado, 'X', { size: lado - 1.5, bold: true, pad: 0 });
-};
-
-/** Fila «etiqueta | valor» del encabezado de los formularios. */
-const campoFila = (doc, x, y, wEt, wVal, etiqueta, valor, alto = 18) => {
-    rect(doc, x, y, wEt, alto);
-    textoEnCaja(doc, x, y, wEt, alto, etiqueta, { size: 7.5, bold: true, align: 'left', pad: 5 });
-    rect(doc, x + wEt, y, wVal, alto);
-    textoEnCaja(doc, x + wEt, y, wVal, alto, texto(valor), { size: 8, align: 'left', pad: 5 });
-};
-
-/** Lista cumple / no cumple / N/A, como la imprime el formato. */
-const tablaItems = (doc, x, y, w, items, marcas, { titulo = 'Parámetros a verificar' } = {}) => {
-    const wCol = 42;
-    const wNombre = w - wCol * 3;
-    const h = 16;
-    rect(doc, x, y, wNombre, h);
-    textoEnCaja(doc, x, y, wNombre, h, titulo, { size: 8, bold: true, align: 'left', pad: 5 });
-    ['Cumple', 'No Cumple', 'N/A'].forEach((t, i) => {
-        rect(doc, x + wNombre + wCol * i, y, wCol, h);
-        textoEnCaja(doc, x + wNombre + wCol * i, y, wCol, h, t, { size: 7, bold: true });
-    });
-    let yy = y + h;
-    for (const [clave, etiqueta] of items) {
-        rect(doc, x, yy, wNombre, h);
-        textoEnCaja(doc, x, yy, wNombre, h, etiqueta, { size: 7.5, align: 'left', pad: 5 });
-        ['C', 'NC', 'NA'].forEach((v, i) => {
-            const xx = x + wNombre + wCol * i;
-            rect(doc, xx, yy, wCol, h);
-            if (marcas?.[clave] === v) textoEnCaja(doc, xx, yy, wCol, h, 'X', { size: 8, bold: true });
-        });
-        yy += h;
+const DIR_FUENTES = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+const VERDANA = { Helvetica: 'verdana.ttf', 'Helvetica-Bold': 'verdanab.ttf', 'Helvetica-Oblique': 'verdanai.ttf', 'Helvetica-BoldOblique': 'verdanaz.ttf' };
+// pdfkit ya trae Helvetica cargada y registrar otra fuente con ese nombre no la reemplaza: se traduce el nombre en
+// cada doc.font() de este documento (también los del encabezado común, que piden 'Helvetica').
+const usarVerdana = (doc) => {
+    const mapa = {};
+    for (const [nombre, archivo] of Object.entries(VERDANA)) {
+        const ruta = path.join(DIR_FUENTES, archivo);
+        if (fs.existsSync(ruta)) { doc.registerFont(`V-${nombre}`, ruta); mapa[nombre] = `V-${nombre}`; }
     }
-    return yy;
+    if (!Object.keys(mapa).length) return;
+    const original = doc.font.bind(doc);
+    doc.font = (src, ...resto) => original(typeof src === 'string' && mapa[src] ? mapa[src] : src, ...resto);
+    doc.font('Helvetica');
 };
 
-const NOTA_NO_CUMPLE = 'NOTA: Si uno de los puntos de la lista de verificación NO CUMPLE, el equipo NO se encuentra apto para su uso.';
+const fechaBarra = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v instanceof Date ? v.toISOString() : String(v ?? ''));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : texto(v);
+};
 
-const bloqueFirma = (doc, x, y, w, d, formato, encabezadoDoc) => {
-    const h = 44;
-    // No puede quedar encima del pie de documento controlado.
-    if (y + h > doc.page.height - 80) {
-        pie(doc, formato);
-        doc.addPage();
-        y = encabezado(doc, formato, x, 34, w, encabezadoDoc) + 14;
+const linea = (doc, x1, x2, y, grosor = 0.6) => {
+    doc.save().lineWidth(grosor).strokeColor(NEGRO).moveTo(x1, y).lineTo(x2, y).stroke().restore();
+};
+const celda = (doc, x, y, w, h, str, opciones = {}) => {
+    rect(doc, x, y, w, h, opciones.grosor ?? 0.6);
+    if (str !== null && str !== undefined && str !== '') textoEnCaja(doc, x, y, w, h, String(str), { size: 7.5, pad: 3, ...opciones });
+};
+/** Fila de celdas: columnas = bordes x (n+1 valores), textos = n valores. */
+const filaCeldas = (doc, y, h, columnas, textos, opciones = {}) => {
+    for (let i = 0; i < columnas.length - 1; i++) {
+        const o = typeof opciones === 'function' ? opciones(i) : opciones;
+        celda(doc, columnas[i], y, columnas[i + 1] - columnas[i], h, textos[i], o);
     }
-    rect(doc, x, y, w, h);
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(NEGRO).text('Nombre y firma:', x + 5, y + 4, { lineBreak: false });
-    doc.font('Helvetica').fontSize(8).text(texto(d.nombre_firma), x + 5, y + h - 12, { width: w / 2 - 10, lineBreak: false });
-    const img = imagenFirma(d.firma);
-    if (img) dibujarFirma(doc, img, x + w / 2, y + 4, w / 2 - 8, h - 10);
     return y + h;
 };
+const escribir = (doc, str, x, y, { size = 7, bold = false, oblique = false, width, align = 'left' } = {}) => {
+    const f = bold ? (oblique ? 'Helvetica-BoldOblique' : 'Helvetica-Bold') : (oblique ? 'Helvetica-Oblique' : 'Helvetica');
+    doc.font(f).fontSize(size).fillColor(NEGRO).text(str, x, y, { width, align, lineBreak: !!width });
+};
+/** Valor escrito sobre una línea, como un campo del formulario impreso. */
+const campoLinea = (doc, x1, x2, y, valor) => {
+    linea(doc, x1, x2, y);
+    if (texto(valor)) escribir(doc, texto(valor), x1 + 2, y - 10, { size: 8, width: x2 - x1 - 4 });
+};
+
+/** Casilla con ✓ o ✗ dibujados (para la nota «Marcar con una … si cumple»). */
+const casillaSimbolo = (doc, x, y, lado, tipo) => {
+    rect(doc, x, y, lado, lado, 0.8);
+    doc.save().lineWidth(1.1).strokeColor(NEGRO);
+    if (tipo === 'C') doc.moveTo(x + lado * 0.2, y + lado * 0.55).lineTo(x + lado * 0.42, y + lado * 0.8).lineTo(x + lado * 0.95, y - lado * 0.05).stroke();
+    else { doc.moveTo(x + lado * 0.25, y + lado * 0.25).lineTo(x + lado * 0.75, y + lado * 0.75).stroke(); doc.moveTo(x + lado * 0.75, y + lado * 0.25).lineTo(x + lado * 0.25, y + lado * 0.75).stroke(); }
+    doc.restore();
+};
+/** Marca de una celda cumple/no cumple/N/A: ✓, ✗ o «N/A». */
+const marca = (doc, x, y, w, h, valor) => {
+    const lado = Math.min(w, h) - 5;
+    const cx = x + (w - lado) / 2;
+    const cy = y + (h - lado) / 2;
+    doc.save().lineWidth(1.1).strokeColor(NEGRO);
+    if (valor === 'C') doc.moveTo(cx + lado * 0.1, cy + lado * 0.55).lineTo(cx + lado * 0.4, cy + lado * 0.9).lineTo(cx + lado, cy + lado * 0.05).stroke();
+    else if (valor === 'NC') { doc.moveTo(cx, cy).lineTo(cx + lado, cy + lado).stroke(); doc.moveTo(cx + lado, cy).lineTo(cx, cy + lado).stroke(); }
+    doc.restore();
+    if (valor === 'NA') textoEnCaja(doc, x, y, w, h, 'N/A', { size: 5, bold: true, pad: 0 });
+};
+const notaMarcar = (doc, y) => {
+    doc.font('Helvetica-Bold').fontSize(6.5);
+    const partes = ['Nota:  Marcar con una “', '” si cumple, “', '” no cumple, “N/A” no aplica'];
+    const lado = 11;
+    const ancho = partes.reduce((s, p) => s + doc.widthOfString(p), 0) + lado * 2 + 2;
+    let x = 306 - ancho / 2;
+    escribir(doc, partes[0], x, y + 3, { size: 6.5, bold: true }); x += doc.widthOfString(partes[0]);
+    casillaSimbolo(doc, x, y - 1, lado, 'C'); x += lado + 1;
+    escribir(doc, partes[1], x, y + 3, { size: 6.5, bold: true }); x += doc.widthOfString(partes[1]);
+    casillaSimbolo(doc, x, y - 1, lado, 'NC'); x += lado + 1;
+    escribir(doc, partes[2], x, y + 3, { size: 6.5, bold: true });
+};
+/** NOTA: “Si uno de los puntos… el equipo NO se encuentra apto para su uso.” (el NO subrayado). */
+/** Escribe trozos seguidos en una línea (pdfkit falla al encadenar texto subrayado con `continued`). */
+const enLinea = (doc, x, y, trozos, size) => {
+    for (const { t, bold = false, subrayado = false } of trozos) {
+        escribir(doc, t, x, y, { size, bold });
+        const ancho = doc.widthOfString(t);
+        if (subrayado) linea(doc, x, x + ancho, y + size + 0.5, 0.5);
+        x += ancho;
+    }
+    return x;
+};
+const notaNoCumple = (doc, x, y) => enLinea(doc, x, y, [
+    { t: 'NOTA: “Si uno de los puntos de la lista de verificación NO CUMPLE, el equipo ', bold: true },
+    { t: 'NO', bold: true, subrayado: true },
+    { t: ' se encuentra apto para su uso.', bold: true },
+], 5.6);
+const copiaOriginal = (doc, y, size = 7.5) => {
+    escribir(doc, 'La copia original administrada por Gestión de Calidad posee las firmas correspondientes.', 0, y, { size, oblique: true, width: 612, align: 'center' });
+};
+/** Línea de firma centrada con «NOMBRE Y FIRMA / Responsable de verificación», como el Word. */
+const firmaFinal = (doc, y, d, x1 = 196, x2 = 422) => {
+    const img = imagenFirma(d.firma);
+    if (img) dibujarFirma(doc, img, x1 + 30, y - 46, x2 - x1 - 60, 34);
+    if (texto(d.nombre_firma)) escribir(doc, texto(d.nombre_firma), x1, y - 11, { size: 7.5, width: x2 - x1, align: 'center' });
+    linea(doc, x1, x2, y, 0.6);
+    escribir(doc, 'NOMBRE Y FIRMA', x1, y + 4, { size: 5, bold: true, width: x2 - x1, align: 'center' });
+    escribir(doc, 'Responsable de  verificación', x1, y + 11, { size: 5, bold: true, width: x2 - x1, align: 'center' });
+};
+const nuevaHoja = (doc, formato, enc) => {
+    pie(doc, formato);
+    doc.addPage();
+    encabezado(doc, formato, HX, HY, HW, enc);
+    return 124;
+};
+const tituloSeccion = (doc, str, codigo, y) => enLinea(doc, 85, y, [
+    { t: `${str} `, bold: true },
+    texto(codigo) ? { t: texto(codigo), bold: true, subrayado: true } : { t: '___________________', bold: true },
+], 9.5);
 
 // ─── OI-FoGe-26 · pH / oxígeno / cloro ───────────────────────────────────────
+
+/** Lista de parámetros en dos columnas, cada ítem con una casilla (✓ / ✗ / N/A), como el OI-FoGe-26. */
+const parametrosDosColumnas = (doc, y, items, marcas, centrado) => {
+    const col = [79, 319, 335, 554, 567];
+    celda(doc, col[0], y, col[1] - col[0], 12, 'Parámetros  a verificar', { size: 8, bold: true });
+    y += 12;
+    for (let i = 0; i < items.length; i += 2) {
+        [items[i], items[i + 1]].forEach((item, k) => {
+            const xL = col[k * 2];
+            const xC = col[k * 2 + 1];
+            const xF = col[k * 2 + 2];
+            celda(doc, xL, y, xC - xL, 13.5, item?.[1], { size: 8, align: centrado ? 'center' : 'left' });
+            rect(doc, xC, y, xF - xC, 13.5, 0.6);
+            if (item) marca(doc, xC, y, xF - xC, 13.5, marcas?.[item[0]]);
+        });
+        y += 13.5;
+    }
+    notaNoCumple(doc, 85, y + 1.5);
+    return y + 10;
+};
 
 /** @param d { encabezado, v: <fila de mae_ma_verif_equipos con los JSON ya parseados> } */
 export const pdfVerifEquipos = (d = {}) => {
     const v = d.v || {};
+    const F = 'verif_equipos';
     const { doc, listo } = nuevoDoc(`OI-FoGe-26 Verificación de equipos ${v.folio_foma || ''}`.trim(), false, CARTA);
-    const X = MARGEN_X;
-    const W = doc.page.width - X * 2;
-    let y = encabezado(doc, 'verif_equipos', X, 34, W, d.encabezado) + 5;
-    y += 10;
+    usarVerdana(doc);
+    encabezado(doc, F, HX, HY, HW, d.encabezado);
+    copiaOriginal(doc, 134, 7.5);
 
-    const wEt = W * 0.3;
-    campoFila(doc, X, y, wEt, W - wEt, 'Fecha y Hora Verificación :', `${fechaCorta(v.fecha_verificacion, '-')}${v.hora_verificacion ? `  ${v.hora_verificacion}` : ''}`); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Folio OI-FoMa-01', v.folio_foma); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Responsable Muestreo:', v.responsable_muestreo); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Lugar de muestreo:', v.lugar_muestreo); y += 22;
+    // Datos del muestreo, sobre líneas.
+    escribir(doc, 'Fecha y Hora Verificación :', 85, 166, { size: 6.5, bold: true });
+    campoLinea(doc, 206, 314, 175, `${fechaBarra(v.fecha_verificacion)}${v.hora_verificacion ? `  ${v.hora_verificacion}` : ''}`);
+    escribir(doc, 'Folio OI-FoMa-01', 342, 158, { size: 6.5, bold: true });
+    campoLinea(doc, 422, 525, 175, v.folio_foma);
+    escribir(doc, 'Responsable Muestreo:', 85, 185, { size: 6.5, bold: true });
+    campoLinea(doc, 225, 525, 194, v.responsable_muestreo);
+    escribir(doc, 'Lugar de muestreo:', 85, 205, { size: 6.5, bold: true });
+    campoLinea(doc, 225, 525, 215, v.lugar_muestreo);
 
-    // 1 y 2: equipo de pH con su error de temperatura (viene del muestreo).
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(NEGRO)
-        .text(`1.- IDENTIFICACIÓN EQUIPO MEDIDOR DE PH/T°:  ${texto(v.codigo_equipo_ph) || '______________'}`, X, y, { width: W });
-    y += 16;
-    doc.font('Helvetica-Bold').fontSize(9).text('2.- ERROR T°:', X, y, { width: W });
-    y += 14;
-    const wErr = W / 3;
-    [['Error 0,0', v.error_t0], ['Error 15,0', v.error_t15], ['Error 30,0', v.error_t30]].forEach(([et, val], i) => {
-        rect(doc, X + wErr * i, y, wErr, 16);
-        textoEnCaja(doc, X + wErr * i, y, wErr, 16, et, { size: 7.5, bold: true });
-        rect(doc, X + wErr * i, y + 16, wErr, 16);
-        textoEnCaja(doc, X + wErr * i, y + 16, wErr, 16, val === null || val === undefined ? '' : String(val), { size: 8.5 });
-    });
-    y += 34;
-    y = tablaItems(doc, X, y, W, ITEMS_VERIF_EQUIPOS.ph, v.items_ph);
-    doc.font('Helvetica').fontSize(6.5).text(NOTA_NO_CUMPLE, X, y + 2, { width: W });
-    y += 14;
+    // 1 y 2: equipo de pH y su error de temperatura.
+    tituloSeccion(doc, '1.- IDENTIFICACIÓN EQUIPO MEDIDOR DE PH/T°:', v.codigo_equipo_ph, 236);
+    escribir(doc, '2.- ERROR T°:', 85, 249, { size: 9.5, bold: true });
+    const colErr = [178, 249, 341, 433];
+    filaCeldas(doc, 264, 10.5, colErr, ['Error 0,0', 'Error 15,0', 'Error 30,0'], { size: 6.8, bold: true });
+    const err = (x) => (x === null || x === undefined ? '' : String(x).replace('.', ','));
+    filaCeldas(doc, 274.5, 17.5, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)], { size: 8 });
 
-    // Las dos tablas de buffers (ajuste y verificación).
+    notaMarcar(doc, 311);
+    let y = parametrosDosColumnas(doc, 325, ITEMS_VERIF_EQUIPOS.ph, v.items_ph, false);
+
+    // Control de los buffers de pH (ajuste y verificación).
+    const colBuf = [81, 148, 184, 218, 246, 317, 379, 460, 569];
     const tablaBuffer = (titulo, datos) => {
-        const cols = ['Buffer pH', 'pH', 'T°', 'T°C', 'N° Lote', 'Marca', 'Vencimiento', 'Desviación Permitida'];
-        const anchos = [0.11, 0.08, 0.07, 0.07, 0.12, 0.14, 0.14, 0.27].map((p) => p * W);
-        rect(doc, X, y, W, 14);
-        textoEnCaja(doc, X, y, W, 14, titulo, { size: 8, bold: true });
-        y += 14;
-        let x = X;
-        cols.forEach((c, i) => { rect(doc, x, y, anchos[i], 15); textoEnCaja(doc, x, y, anchos[i], 15, c, { size: 6.8, bold: true }); x += anchos[i]; });
-        y += 15;
+        celda(doc, 81, y, 488, 15, titulo, { size: 8.5, bold: true, grosor: 1.2 });
+        y += 15 + 10;
+        y = filaCeldas(doc, y, 12, colBuf, ['Buffer pH', 'pH', 'T°', 'T°C', 'N° Lote', 'Marca', 'Vencimiento', 'Desviación Permitida'], { size: 7 });
         BUFFERS_PH.forEach(([buffer, desviacion], fila) => {
             const f = datos?.[fila] || {};
-            const vals = [buffer, f.ph, f.t, f.tc, f.lote, f.marca, f.vencimiento, desviacion];
-            x = X;
-            vals.forEach((val, i) => {
-                rect(doc, x, y, anchos[i], 15);
-                textoEnCaja(doc, x, y, anchos[i], 15, texto(val), { size: 7, bold: i === 0 || i === 7 });
-                x += anchos[i];
-            });
-            y += 15;
+            const desv = desviacion.replace(' - ', '-').replace(' (', '(');
+            y = filaCeldas(doc, y, 18.5, colBuf, [buffer, f.ph, f.t, f.tc, f.lote, f.marca, f.vencimiento, desv],
+                (i) => ({ size: 7.5, align: i === 0 ? 'left' : i === 7 ? 'right' : 'center', valign: i === 7 ? 'top' : 'center', pad: i === 7 ? 2 : 4 }));
         });
-        y += 6;
     };
+    y += 6;
     tablaBuffer('Control Medición Ajuste', v.ajuste_ph);
     tablaBuffer('Control Medición Verificación', v.verificacion_ph);
 
-    // 3 y 4: oxígeno y cloro, cada uno en hoja nueva si no cabe.
-    const seccion = (titulo, codigo, items, marcas, extra) => {
-        if (y + 150 > doc.page.height - 80) { pie(doc, 'verif_equipos'); doc.addPage(); y = encabezado(doc, 'verif_equipos', X, 34, W, d.encabezado) + 14; }
-        doc.font('Helvetica-Bold').fontSize(9).fillColor(NEGRO).text(`${titulo}  ${texto(codigo) || '______________'}`, X, y, { width: W });
-        y += 16;
-        y = tablaItems(doc, X, y, W, items, marcas);
-        doc.font('Helvetica').fontSize(6.5).text(NOTA_NO_CUMPLE, X, y + 2, { width: W });
-        y += 14;
-        if (extra) extra();
-    };
+    // 3.- Oxígeno.
+    if (y + 215 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 22;
+    tituloSeccion(doc, '3.- IDENTIFICACIÓN EQUIPO MEDIDOR DE OXIGENO:', v.codigo_equipo_oxigeno, y);
+    notaMarcar(doc, y + 17);
+    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.oxigeno, v.items_oxigeno, true);
+    const refO = v.referencia_oxigeno || {};
+    const colRefO = [79, 275, 356, 467, 567];
+    y = filaCeldas(doc, y, 12, [79, 567], ['Material de referencia Buffer oxigeno (Calibración)'], { size: 8, bold: true });
+    y = filaCeldas(doc, y, 12, colRefO, ['', 'Lote', 'Fecha caducidad', 'Marca'], { size: 8, bold: true });
+    y = filaCeldas(doc, y, 12, colRefO, ['Solución 0% oxigeno', refO.lote, refO.caducidad, refO.marca], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
+    const medO = v.mediciones_oxigeno || {};
+    y = filaCeldas(doc, y, 15, [79, 567], ['Control Medición'], { size: 8, bold: true, grosor: 1.2 });
+    y = filaCeldas(doc, y, 14, [79, 356, 567], ['Verificación', 'Ajuste'], { size: 8, bold: true, grosor: 1.2 });
+    const colMedO = [79, 121, 221, 356, 467, 567];
+    y = filaCeldas(doc, y, 14, colMedO, ['Hora', '0% oxigeno', '100% oxigeno', '0% oxigeno', '100% oxigeno'], { size: 8, bold: true, grosor: 1.2 });
+    const vO = medO.verificacion || {};
+    const aO = medO.ajuste || {};
+    y = filaCeldas(doc, y, 12.5, colMedO, [vO.hora || aO.hora, vO.cero, vO.cien, aO.cero, aO.cien], { size: 7.5 });
+    y = filaCeldas(doc, y, 12.5, colMedO, ['', '', '', '', ''], { size: 7.5 });
 
-    seccion('3.- IDENTIFICACIÓN EQUIPO MEDIDOR DE OXIGENO:', v.codigo_equipo_oxigeno, ITEMS_VERIF_EQUIPOS.oxigeno, v.items_oxigeno, () => {
-        const r = v.referencia_oxigeno || {};
-        const med = v.mediciones_oxigeno || {};
-        const w3 = W / 3;
-        ['Lote', 'Fecha caducidad', 'Marca'].forEach((c, i) => { rect(doc, X + w3 * i, y, w3, 14); textoEnCaja(doc, X + w3 * i, y, w3, 14, c, { size: 7, bold: true }); });
-        y += 14;
-        [r.lote, r.caducidad, r.marca].forEach((val, i) => { rect(doc, X + w3 * i, y, w3, 15); textoEnCaja(doc, X + w3 * i, y, w3, 15, texto(val), { size: 7.5 }); });
-        y += 21;
-        const w4 = W / 4;
-        ['', 'Hora', '0% oxígeno', '100% oxígeno'].forEach((c, i) => { rect(doc, X + w4 * i, y, w4, 14); textoEnCaja(doc, X + w4 * i, y, w4, 14, c, { size: 7, bold: true }); });
-        y += 14;
-        [['Verificación', med.verificacion], ['Ajuste', med.ajuste]].forEach(([et, fila]) => {
-            const f = fila || {};
-            [et, f.hora, f.cero, f.cien].forEach((val, i) => {
-                rect(doc, X + w4 * i, y, w4, 15);
-                textoEnCaja(doc, X + w4 * i, y, w4, 15, texto(val), { size: 7.5, bold: i === 0 });
-            });
-            y += 15;
-        });
-        y += 6;
+    // 4.- Cloro.
+    if (y + 200 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 16;
+    tituloSeccion(doc, '4.- IDENTIFICACIÓN EQUIPO MEDIDOR DE CLORO:', v.codigo_equipo_cloro, y);
+    notaMarcar(doc, y + 17);
+    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.cloro, v.items_cloro, true);
+    const refC = v.referencia_cloro || {};
+    const colRefC = [79, 232, 324, 427, 567];
+    y = filaCeldas(doc, y, 12, [79, 567], ['Material de referencia verificación equipo cloro'], { size: 8, bold: true });
+    y = filaCeldas(doc, y, 24, colRefC, ['', 'Lote', 'Fecha\ncaducidad', 'Rango'], { size: 8, bold: true, valign: 'top', pad: 2 });
+    [['Estándar 0,00', refC.estandar0], ['Estándar 1,00', refC.estandar1]].forEach(([et, f = {}]) => {
+        y = filaCeldas(doc, y, 12, colRefC, [et, f.lote, f.caducidad, f.rango], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
     });
+    const medC = v.mediciones_cloro || {};
+    y = filaCeldas(doc, y, 15, [79, 567], ['Verificación'], { size: 8, bold: true, grosor: 1.2 });
+    const colVerC = [79, 194, 318, 443, 567];
+    y = filaCeldas(doc, y, 13.5, colVerC, ['Estándar 0,00', 'Estándar 1,00', '-', '-'], { size: 8, align: 'left', grosor: 1.2 });
+    y = filaCeldas(doc, y, 12.5, colVerC, [medC.estandar0, medC.estandar1, '', ''], { size: 8 });
 
-    seccion('4.- IDENTIFICACIÓN EQUIPO MEDIDOR DE CLORO:', v.codigo_equipo_cloro, ITEMS_VERIF_EQUIPOS.cloro, v.items_cloro, () => {
-        const r = v.referencia_cloro || {};
-        const med = v.mediciones_cloro || {};
-        const w4 = W / 4;
-        ['Material de referencia', 'Lote', 'Fecha caducidad', 'Rango'].forEach((c, i) => { rect(doc, X + w4 * i, y, w4, 14); textoEnCaja(doc, X + w4 * i, y, w4, 14, c, { size: 7, bold: true }); });
-        y += 14;
-        [['Estándar 0,00', r.estandar0], ['Estándar 1,00', r.estandar1]].forEach(([et, fila]) => {
-            const f = fila || {};
-            [et, f.lote, f.caducidad, f.rango].forEach((val, i) => {
-                rect(doc, X + w4 * i, y, w4, 15);
-                textoEnCaja(doc, X + w4 * i, y, w4, 15, texto(val), { size: 7.5, bold: i === 0 });
-            });
-            y += 15;
-        });
-        y += 6;
-        const w2 = W / 2;
-        ['Verificación Estándar 0,00', 'Verificación Estándar 1,00'].forEach((c, i) => { rect(doc, X + w2 * i, y, w2, 14); textoEnCaja(doc, X + w2 * i, y, w2, 14, c, { size: 7, bold: true }); });
-        y += 14;
-        [med.estandar0, med.estandar1].forEach((val, i) => { rect(doc, X + w2 * i, y, w2, 15); textoEnCaja(doc, X + w2 * i, y, w2, 15, texto(val), { size: 7.5 }); });
-        y += 21;
-    });
+    // Observaciones y firma.
+    const obs = texto(v.observaciones);
+    doc.font('Helvetica').fontSize(8);
+    const hObs = Math.max(54, doc.heightOfString(obs || ' ', { width: 480 }) + 10);
+    if (y + 16 + 15 + hObs + 52 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 16;
+    celda(doc, 79, y, 490, 15, 'OBSERVACIONES', { size: 7.5, bold: true });
+    celda(doc, 79, y + 15, 490, hObs, obs, { size: 8, align: 'left', valign: 'top', pad: 5 });
+    y += 15 + hObs;
+    firmaFinal(doc, Math.min(Math.max(y + 52, 610), LIMITE - 14), v);
 
-    if (y + 70 > doc.page.height - 80) { pie(doc, 'verif_equipos'); doc.addPage(); y = encabezado(doc, 'verif_equipos', X, 34, W, d.encabezado) + 14; }
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(NEGRO).text('OBSERVACIONES', X, y, { width: W });
-    y += 12;
-    const hObs = Math.max(30, doc.heightOfString(texto(v.observaciones) || ' ', { width: W - 10 }) + 10);
-    rect(doc, X, y, W, hObs);
-    textoEnCaja(doc, X, y, W, hObs, texto(v.observaciones), { size: 8, align: 'left', pad: 5, valign: 'top' });
-    y += hObs + 8;
-    bloqueFirma(doc, X, y, W, v, 'verif_equipos', d.encabezado);
-
-    pie(doc, 'verif_equipos');
+    pie(doc, F);
     doc.end();
     return listo;
 };
@@ -200,137 +259,180 @@ export const pdfVerifEquipos = (d = {}) => {
 /** @param d { encabezado, v: <fila de mae_ma_verif_mau con items ya parseado> } */
 export const pdfVerifMau = (d = {}) => {
     const v = d.v || {};
+    const F = 'verif_mau';
     const { doc, listo } = nuevoDoc(`OI-FoMa-03 Muestreador automático ${v.folio_foma || ''}`.trim(), false, CARTA);
-    const X = MARGEN_X;
-    const W = doc.page.width - X * 2;
-    let y = encabezado(doc, 'verif_mau', X, 34, W, d.encabezado) + 5;
-    y += 10;
+    usarVerdana(doc);
+    encabezado(doc, F, HX, HY, HW, d.encabezado);
 
-    const wEt = W * 0.3;
-    campoFila(doc, X, y, wEt, W - wEt, 'Fecha Verificación :', fechaCorta(v.fecha_verificacion, '-')); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Hora Verificación:', v.hora_verificacion); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Folio OI-FoMa-01', v.folio_foma); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Código Equipo :', v.codigo_equipo); y += 18;
-    campoFila(doc, X, y, wEt, W - wEt, 'Cód. Sonda Caudal', v.codigo_sonda_caudal); y += 22;
+    const etiqueta = (str, y) => { escribir(doc, str, 85, y, { size: 6.5, bold: true }); escribir(doc, ':', 191, y, { size: 6.5, bold: true }); };
+    escribir(doc, 'Hora Verificación:', 329, 138, { size: 6.5, bold: true });
+    campoLinea(doc, 416, 519, 162, v.hora_verificacion);
+    etiqueta('Fecha Verificación', 147);
+    campoLinea(doc, 206, 311, 162, fechaBarra(v.fecha_verificacion));
 
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(NEGRO).text('Error T°', X, y, { width: W });
-    y += 12;
-    const wErr = W / 3;
-    [['Error 0,0', v.error_t0], ['Error 15,0', v.error_t15], ['Error 30,0', v.error_t30]].forEach(([et, val], i) => {
-        rect(doc, X + wErr * i, y, wErr, 15);
-        textoEnCaja(doc, X + wErr * i, y, wErr, 15, et, { size: 7.5, bold: true });
-        rect(doc, X + wErr * i, y + 15, wErr, 15);
-        textoEnCaja(doc, X + wErr * i, y + 15, wErr, 15, val === null || val === undefined ? '' : String(val), { size: 8.5 });
+    etiqueta('Código Equipo', 180);
+    const mau = texto(v.codigo_equipo) || 'MAU._______/MA.______';
+    const sonda = texto(v.codigo_sonda_caudal) || 'MCA.______/MA.______';
+    escribir(doc, `${mau}  /  Cód. Sonda Caudal  ${sonda}`, 215, 178, { size: 6.8 });
+
+    etiqueta('Error T°', 203);
+    escribir(doc, 'Cód. Sonda pH pHs ._______/MA._______/', 215, 202, { size: 6.8 });
+    const colErr = [215, 274, 333, 395];
+    filaCeldas(doc, 221, 15, colErr, ['Error 0,0', 'Error 15,0', 'Error 30,0'], { size: 7.5, bold: true });
+    const err = (x) => (x === null || x === undefined ? '' : String(x).replace('.', ','));
+    filaCeldas(doc, 236, 19, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)], { size: 8.5 });
+
+    etiqueta('Folio Muestreo', 279);
+    campoLinea(doc, 209, 519, 286, v.folio_foma);
+
+    // Lista de parámetros, con sus tres grupos.
+    escribir(doc, 'Nota:  Marcar con una “x” en el casillero que corresponda', 85, 326, { size: 7, bold: true });
+    const col = [79, 282, 375, 458, 533];
+    let y = 336;
+    filaCeldas(doc, y, 11, col, ['Parámetros  a verificar', 'Cumple', 'No Cumple', 'N/A'], (i) => ({ size: i === 0 ? 6 : 7.5, bold: true }));
+    y += 11;
+    const letras = ['a)', 'b)', 'c)'];
+    ITEMS_MAU.forEach(({ grupo, items }, g) => {
+        filaCeldas(doc, y, 11.5, col, [`${letras[g]} ${grupo}`, '', '', ''], (i) => ({ size: 8, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
+        y += 11.5;
+        for (const [clave, etq] of items) {
+            const ultimo = clave === 'estado_equipo';
+            doc.font(ultimo ? 'Helvetica-Bold' : 'Helvetica').fontSize(ultimo ? 8 : 7.5);
+            const h = Math.max(11.5, doc.heightOfString(etq, { width: col[1] - col[0] - 4 }) + 2);
+            const grosor = ultimo ? 1.5 : 0.6;
+            celda(doc, col[0], y, col[1] - col[0], h, etq, { size: ultimo ? 8 : 7.5, bold: ultimo, align: 'left', pad: 2, grosor });
+            ['C', 'NC', 'NA'].forEach((op, i) => {
+                rect(doc, col[i + 1], y, col[i + 2] - col[i + 1], h, grosor);
+                if (v.items?.[clave] === op) textoEnCaja(doc, col[i + 1], y, col[i + 2] - col[i + 1], h, 'X', { size: 8, bold: true, pad: 0 });
+            });
+            y += h;
+        }
     });
-    y += 36;
+    notaNoCumple(doc, 85, y + 4);
+    linea(doc, 79, 518, y + 14, 0.4);
 
-    doc.font('Helvetica').fontSize(7).text('Nota: Marcar con una x en el casillero que corresponda', X, y, { width: W });
-    y += 12;
-    for (const { grupo, items } of ITEMS_MAU) {
-        if (y + 20 + items.length * 16 > doc.page.height - 80) { pie(doc, 'verif_mau'); doc.addPage(); y = encabezado(doc, 'verif_mau', X, 34, W, d.encabezado) + 14; }
-        y = tablaItems(doc, X, y, W, items, v.items, { titulo: grupo });
-        y += 4;
-    }
-    doc.font('Helvetica').fontSize(6.5).text(NOTA_NO_CUMPLE, X, y, { width: W });
-    y += 14;
+    // Segunda hoja: ajuste de pH, nivel, volumen, observaciones y firma.
+    y = nuevaHoja(doc, F, d.encabezado);
+    const marco = { x: 79, y: 115, w: 459, h: 297 };
+    rect(doc, marco.x, marco.y, marco.w, marco.h, 0.6);
+    celda(doc, 85, 123, 442, 21, 'Ajuste/Verificación pH', { size: 9, bold: true });
+    const colPh = [85, 118, 163, 199, 234, 269, 298, 333, 373, 446, 536];
+    filaCeldas(doc, 148, 37, colPh, ['Buffer\npH', 'pH\nInicio', 'T°\nInicio', 'T° C\nInicio', 'Ph\nTérmino', 'T°\nTérmino', 'T° C\nTérmino', 'N°\nLote', 'Marca', 'Desviación'],
+        { size: 5.6, bold: true, valign: 'top', pad: 2 });
+    [['4,01', '3,90 - 4,10 pH'], ['7,01', '6,90 – 7,10 pH'], ['10,01', '9,90 – 10,10 pH']].forEach(([b, desv], i) => {
+        filaCeldas(doc, 185 + i * 14.5, 14.5, colPh, [b, '', '', '', '', '', '', '', '', desv],
+            (k) => ({ size: k === 9 ? 6.5 : 6, bold: k === 0, align: 'left', pad: 2 }));
+    });
 
-    if (y + 90 > doc.page.height - 80) { pie(doc, 'verif_mau'); doc.addPage(); y = encabezado(doc, 'verif_mau', X, 34, W, d.encabezado) + 14; }
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(NEGRO).text('Verificación', X, y, { width: W });
-    y += 12;
-    const w3 = W / 3;
-    const filaVerif = (etiquetas, valores) => {
-        etiquetas.forEach((c, i) => { rect(doc, X + w3 * i, y, w3, 14); textoEnCaja(doc, X + w3 * i, y, w3, 14, c, { size: 7, bold: true }); });
-        y += 14;
-        valores.forEach((val, i) => { rect(doc, X + w3 * i, y, w3, 15); textoEnCaja(doc, X + w3 * i, y, w3, 15, texto(val), { size: 7.5 }); });
-        y += 19;
-    };
+    celda(doc, 85, 239, 271, 20, 'Verificación Nivel (±5%)', { size: 8.5, bold: true });
+    celda(doc, 359, 239, 169, 20, 'Verificación Volumen (±5%)', { size: 8.5, bold: true });
+    const colNv = [85, 148, 226, 312, 362, 418, 475, 532];
+    filaCeldas(doc, 264, 21, colNv, ['Verificación', 'Nivel Real +/-5%', 'Nivel Equipo +/-5%', 'Acepta\nmedición', 'Volumen\nObtenido', 'Volumen Real', 'Acepta\nmedición'],
+        (i) => ({ size: i === 0 ? 7.5 : 5.6, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
     const siNo = (b) => (b === true ? 'SI' : b === false ? 'NO' : '');
-    filaVerif(['Nivel Real +/-5%', 'Nivel Equipo +/-5%', 'Acepta medición'], [v.nivel_real, v.nivel_equipo, siNo(v.acepta_nivel)]);
-    filaVerif(['Volumen Obtenido', 'Volumen Real', 'Acepta medición'], [v.volumen_obtenido, v.volumen_real, siNo(v.acepta_volumen)]);
-    const w2 = W / 2;
-    ['Inicio', 'Término'].forEach((c, i) => { rect(doc, X + w2 * i, y, w2, 14); textoEnCaja(doc, X + w2 * i, y, w2, 14, c, { size: 7, bold: true }); });
-    y += 14;
-    [v.hora_inicio, v.hora_termino].forEach((val, i) => { rect(doc, X + w2 * i, y, w2, 15); textoEnCaja(doc, X + w2 * i, y, w2, 15, texto(val), { size: 7.5 }); });
-    y += 21;
+    const conHora = (et, hora) => (texto(hora) ? `${et}  ${texto(hora)}` : et);
+    filaCeldas(doc, 285, 17, colNv, [conHora('Inicio', v.hora_inicio), v.nivel_real, v.nivel_equipo, siNo(v.acepta_nivel), v.volumen_obtenido, v.volumen_real, siNo(v.acepta_volumen)],
+        (i) => ({ size: i === 0 ? 6 : 7.5, bold: i === 0, align: i === 0 ? 'left' : 'center', pad: 2, valign: i === 0 ? 'top' : 'center' }));
+    filaCeldas(doc, 302, 17, colNv, [conHora('Término', v.hora_termino), '', '', '', '', '', ''],
+        (i) => ({ size: 6, bold: true, align: 'left', pad: 2, valign: 'top' }));
 
-    doc.font('Helvetica-Bold').fontSize(8).text('Observaciones:', X, y, { width: W });
-    y += 12;
-    const hObs = Math.max(30, doc.heightOfString(texto(v.observaciones) || ' ', { width: W - 10 }) + 10);
-    rect(doc, X, y, W, hObs);
-    textoEnCaja(doc, X, y, W, hObs, texto(v.observaciones), { size: 8, align: 'left', pad: 5, valign: 'top' });
-    y += hObs + 8;
-    bloqueFirma(doc, X, y, W, v, 'verif_mau', d.encabezado);
+    escribir(doc, 'Observaciones:', 85, 343, { size: 7.5, bold: true });
+    escribir(doc, texto(v.observaciones), 85, 357, { size: 8, width: 440 });
 
-    pie(doc, 'verif_mau');
+    firmaFinal(doc, 577, v, 191, 419);
+    pie(doc, F);
     doc.end();
     return listo;
 };
 
 // ─── OI-FoMa-19 · Materiales y EPP ───────────────────────────────────────────
 
+const ETIQUETAS_MATERIALES = new Map(ITEMS_MATERIALES.flatMap(({ items }) => items));
+const PUNTOS = '……………………………………';
+
+/**
+ * Tabla de tres columnas (ítem + casilla), fila por fila según DISPOSICION_MATERIALES.
+ * `titulos` = encabezados en negrita de las tres columnas (o null para no dibujar fila de encabezado).
+ */
+const tablaMateriales = (doc, y, columnas, marcados, { titulos = null, hFila = 10.25 } = {}) => {
+    const col = [72, 214, 228, 388, 402, 546, 565];
+    if (titulos) {
+        titulos.forEach((t, k) => {
+            celda(doc, col[k * 2], y, col[k * 2 + 1] - col[k * 2], 21, t, { size: 6.8, bold: true, align: 'left', valign: 'top', pad: 3 });
+            rect(doc, col[k * 2 + 1], y, col[k * 2 + 2] - col[k * 2 + 1], 21, 0.6);
+        });
+        y += 21;
+    }
+    const filas = Math.max(...columnas.map((c) => c.length));
+    for (let f = 0; f < filas; f++) {
+        columnas.forEach((lista, k) => {
+            const e = lista[f];
+            const xL = col[k * 2];
+            const xC = col[k * 2 + 1];
+            const xF = col[k * 2 + 2];
+            rect(doc, xL, y, xC - xL, hFila, 0.5);
+            rect(doc, xC, y, xF - xC, hFila, 0.5);
+            if (!e) return;
+            if (e.titulo) { textoEnCaja(doc, xL, y, xC - xL, hFila, e.titulo, { size: 6.8, bold: true, align: 'left', pad: 2 }); return; }
+            const etq = e.texto || ETIQUETAS_MATERIALES.get(e) || e;
+            textoEnCaja(doc, xL, y, xC - xL, hFila, etq === 'Otro' ? `Otro${PUNTOS}` : etq, { size: 6.8, align: 'left', pad: 2 });
+            if (typeof e === 'string' && marcados?.[e]) textoEnCaja(doc, xC, y, xF - xC, hFila, 'X', { size: 7, bold: true, pad: 0 });
+        });
+        y += hFila;
+    }
+    return y;
+};
+
 /** @param d { encabezado, v: <fila de mae_ma_lista_materiales con items ya parseado> } */
 export const pdfListaMateriales = (d = {}) => {
     const v = d.v || {};
-    const { doc, listo } = nuevoDoc(`OI-FoMa-19 Materiales y EPP ${v.folio_foma || ''}`.trim(), true, CARTA);
-    const X = 50;
-    const W = doc.page.width - X * 2;
-    let y = encabezado(doc, 'lista_materiales', X, 30, W, d.encabezado) + 5;
-    y += 10;
+    const F = 'lista_materiales';
+    const { doc, listo } = nuevoDoc(`OI-FoMa-19 Materiales y EPP ${v.folio_foma || ''}`.trim(), false, CARTA);
+    usarVerdana(doc);
+    encabezado(doc, F, HX, HY, HW, d.encabezado);
+    copiaOriginal(doc, 114, 8);
+    escribir(doc, 'Lista de chequeo materiales y EEPP', 0, 126, { size: 8.5, bold: true, width: 612, align: 'center' });
 
-    doc.font('Helvetica-Bold').fontSize(10).fillColor(NEGRO).text('Lista de chequeo materiales y EEPP', X, y, { width: W, align: 'center' });
-    y += 18;
+    // Datos generales: Empresa (con Fecha a la derecha), muestreador, observaciones y lote de lavado.
+    const xs = [79, 202, 425, 479, 565];
+    let y = 145;
+    const hF = 10.4;
+    const fila = (et, valor, h = hF) => {
+        celda(doc, xs[0], y, xs[1] - xs[0], h, et, { size: 6.8, align: 'left', pad: 2, valign: 'top' });
+        celda(doc, xs[1], y, xs[4] - xs[1], h, texto(valor), { size: 6.8, align: 'left', pad: 2, valign: 'top' });
+        y += h;
+    };
+    celda(doc, xs[0], y, xs[1] - xs[0], hF, 'Empresa:', { size: 6.8, align: 'left', pad: 2 });
+    celda(doc, xs[1], y, xs[2] - xs[1], hF, texto(v.empresa), { size: 6.8, align: 'left', pad: 2 });
+    celda(doc, xs[2], y, xs[3] - xs[2], hF, 'Fecha:', { size: 6.8, align: 'left', pad: 2 });
+    celda(doc, xs[3], y, xs[4] - xs[3], hF, fechaBarra(v.fecha), { size: 6.8, align: 'left', pad: 2 });
+    y += hF;
+    fila('Nombre Muestreador:', v.muestreador);
+    doc.font('Helvetica').fontSize(6.8);
+    const obs = texto(v.observaciones);
+    fila('Observaciones:', obs, Math.max(hF, doc.heightOfString(obs || ' ', { width: xs[4] - xs[1] - 4 }) + 3));
+    fila('Lote de lavado de material:', v.lote_lavado);
 
-    const w4 = W / 4;
-    [['Empresa:', v.empresa], ['Fecha:', fechaCorta(v.fecha, '-')], ['Nombre Muestreador:', v.muestreador], ['Lote de lavado de material:', v.lote_lavado]]
-        .forEach(([et, val], i) => {
-            rect(doc, X + w4 * i, y, w4, 28);
-            doc.font('Helvetica-Bold').fontSize(7).fillColor(NEGRO).text(et, X + w4 * i + 4, y + 3, { width: w4 - 8, lineBreak: false });
-            doc.font('Helvetica').fontSize(8).text(texto(val), X + w4 * i + 4, y + 14, { width: w4 - 8, lineBreak: false });
-        });
-    y += 34;
-
-    doc.font('Helvetica-Bold').fontSize(7.5).text('Características de la muestra (indicar con x, en el casillero respectivo)', X, y, { width: W });
-    y += 12;
-    const wCar = W / CARACTERISTICAS.length;
+    // Características de la muestra.
+    y += 14;
+    enLinea(doc, 85, y, [{ t: 'Características de la muestra ', bold: true }, { t: '(indicar con x, en el casillero respectivo)' }], 6.8);
+    y += 9;
+    const colCar = [79, 182, 202, 254, 269, 346, 362, 432, 454, 537, 565];
     CARACTERISTICAS.forEach(([clave, etiqueta], i) => {
-        const xx = X + wCar * i;
-        rect(doc, xx, y, wCar, 18);
-        casilla(doc, xx + 5, y + 4.5, v.caracteristica === clave);
-        doc.font('Helvetica').fontSize(7.5).fillColor(NEGRO)
-            .text(clave === 'OTROS' && v.caracteristica_otro ? `Otros: ${v.caracteristica_otro}` : etiqueta, xx + 18, y + 5.5, { width: wCar - 22, lineBreak: false });
+        const txt = clave === 'OTROS' && v.caracteristica === 'OTROS' && texto(v.caracteristica_otro) ? `Otros: ${texto(v.caracteristica_otro)}` : etiqueta;
+        celda(doc, colCar[i * 2], y, colCar[i * 2 + 1] - colCar[i * 2], 9.5, txt, { size: 6.8, align: 'left', pad: 2 });
+        rect(doc, colCar[i * 2 + 1], y, colCar[i * 2 + 2] - colCar[i * 2 + 1], 9.5, 0.6);
+        if (v.caracteristica === clave) textoEnCaja(doc, colCar[i * 2 + 1], y, colCar[i * 2 + 2] - colCar[i * 2 + 1], 9.5, 'X', { size: 7, bold: true, pad: 0 });
     });
-    y += 26;
+    y += 9.5 + 14;
 
-    // Las tres columnas del formato, una al lado de la otra.
-    const wCol = W / 3;
-    const hItem = 15;
-    const yTop = y;
-    let yMax = y;
-    ITEMS_MATERIALES.forEach(({ grupo, items }, col) => {
-        const xx = X + wCol * col;
-        let yy = yTop;
-        rect(doc, xx, yy, wCol, 16);
-        textoEnCaja(doc, xx, yy, wCol, 16, grupo, { size: 7.5, bold: true });
-        yy += 16;
-        for (const [clave, etiqueta] of items) {
-            rect(doc, xx, yy, wCol, hItem);
-            casilla(doc, xx + 4, yy + 3, !!v.items?.[clave], 8);
-            doc.font('Helvetica').fontSize(7).fillColor(NEGRO).text(etiqueta, xx + 16, yy + 4, { width: wCol - 20, lineBreak: false });
-            yy += hItem;
-        }
-        yMax = Math.max(yMax, yy);
-    });
-    y = yMax + 10;
+    // Las tres columnas de materiales y, debajo, los equipos e instrumentos.
+    y = tablaMateriales(doc, y, DISPOSICION_MATERIALES.principal, v.items, { titulos: ['SEGURIDAD', 'RILES', 'IMPLEMENTOS GENERALES\nMUESTREO'] });
+    escribir(doc, 'EQUIPOS E INSTRUMENTOS TERRENO', 0, y + 10, { size: 6.8, bold: true, width: 612, align: 'center' });
+    y = tablaMateriales(doc, y + 20, DISPOSICION_MATERIALES.equipos, v.items);
 
-    doc.font('Helvetica-Bold').fontSize(8).text('Observaciones:', X, y, { width: W });
-    y += 12;
-    const hObs = Math.max(26, doc.heightOfString(texto(v.observaciones) || ' ', { width: W - 10 }) + 10);
-    rect(doc, X, y, W, hObs);
-    textoEnCaja(doc, X, y, W, hObs, texto(v.observaciones), { size: 8, align: 'left', pad: 5, valign: 'top' });
-    y += hObs + 8;
-    bloqueFirma(doc, X, y, W, v, 'lista_materiales', d.encabezado);
-
-    pie(doc, 'lista_materiales');
+    firmaFinal(doc, Math.max(y + 28, 625), v, 202, 409);
+    pie(doc, F);
     doc.end();
     return listo;
 };
