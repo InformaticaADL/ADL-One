@@ -4,6 +4,7 @@ import equipoService, { siglaDisponible, habilitarVerifTemp } from '../services/
 import { getConnection } from '../config/database.js';
 import equipoExcelImportService from '../services/equipo-excel-import.service.js';
 import equipoTemperaturaImportService from '../services/equipo-temperatura-import.service.js';
+import { generarInventarioExcel, generarTemperaturasExcel } from '../services/equipo-excel-export.service.js';
 import logger from '../utils/logger.js';
 import { catalogoReglas } from '../utils/reglasControlEquipo.js';
 
@@ -18,6 +19,21 @@ const enviarDocumento = (res, doc) => {
     const nombre = doc.documento_nombre || path.basename(abs);
     const nombreDescarga = path.extname(nombre) ? nombre : `${nombre}${path.extname(abs)}`;
     return res.download(abs, nombreDescarga);
+};
+
+// El nombre del archivo lleva tildes y "°": va codificado en filename* y con una versión ASCII de respaldo.
+const enviarExcelFormato = async (res, generar, que) => {
+    try {
+        const { buffer, nombre } = await generar();
+        const ascii = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+        res.send(Buffer.from(buffer));
+    } catch (error) {
+        logger.error(`Controller export ${que} error:`, error);
+        res.status(500).json({ success: false, message: `Error al exportar ${que} a Excel` });
+    }
 };
 
 export const equipoController = {
@@ -52,6 +68,10 @@ export const equipoController = {
             res.status(500).json({ success: false, message: 'Error al exportar a Excel' });
         }
     },
+
+    // Inventario y resumen de T° en el mismo formato que se sube para analizar (se pueden volver a subir).
+    exportInventarioFormato: async (req, res) => enviarExcelFormato(res, generarInventarioExcel, 'inventario'),
+    exportTemperaturasFormato: async (req, res) => enviarExcelFormato(res, generarTemperaturasExcel, 'temperaturas'),
 
     getNextCorrelativo: async (req, res) => {
         try {

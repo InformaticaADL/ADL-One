@@ -105,7 +105,9 @@ class EquipoTemperaturaImportService {
 
         const rows = [];
         const rowErrors = [];
-        const lastRow = worksheet.actualRowCount || worksheet.rowCount;
+        // rowCount es el número de la última fila; actualRowCount es solo cuántas filas tienen datos
+        // (las vacías del membrete lo achican y se perdían los últimos equipos del archivo).
+        const lastRow = worksheet.rowCount;
 
         for (let rowNumber = headerRowIndex + 1; rowNumber <= lastRow; rowNumber++) {
             const row = worksheet.getRow(rowNumber);

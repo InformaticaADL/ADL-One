@@ -233,6 +233,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     // El documento de la revisión vigente viene en la misma fila del listado
     // (mae_equipo.documento_*), así que la columna no necesita pedir nada extra.
     const [docDescargando, setDocDescargando] = useState<number | null>(null);
+    const [exportandoFormato, setExportandoFormato] = useState<'inventario' | 'temperaturas' | null>(null);
     // Formularios del equipo en PDF (OI-FoGe-22 / 24 / 36).
     const [fichaEquipo, setFichaEquipo] = useState<{ tipo: TipoFichaEquipo; equipo: Equipo; traspaso?: boolean } | null>(null);
     // Recepción y puesta en marcha: se registra en el módulo Puesta en Marcha (con validación y paso al historial).
@@ -1302,6 +1303,25 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
 
     const isExpiredOrSoon = (equipo: Equipo) => isDateExpiringSoon(equipo.vigencia) || isDateExpired(equipo.vigencia);
 
+    const exportarFormato = async (formato: 'inventario' | 'temperaturas') => {
+        setExportandoFormato(formato);
+        try {
+            const { blob, nombre } = await equipoService.exportarFormatoExcel(formato);
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', nombre);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+        } catch {
+            showToast({ type: 'error', message: formato === 'inventario' ? 'No se pudo exportar el inventario' : 'No se pudo exportar las temperaturas' });
+        } finally {
+            setExportandoFormato(null);
+        }
+    };
+
     const descargarDoc = async (equipo: Equipo) => {
         setDocDescargando(equipo.id_equipo);
         try {
@@ -1839,6 +1859,24 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     </ProtectedContent>
 
                     <ProtectedContent permission="EQ_EXP">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={exportandoFormato !== null}
+                            title="Descarga el inventario OI-FoGe-21 con el mismo formato que se sube para analizar"
+                            onClick={() => exportarFormato('inventario')}
+                        >
+                            <IconFileSpreadsheet size={15} /> {exportandoFormato === 'inventario' ? 'Exportando…' : 'Exportar inventario'}
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={exportandoFormato !== null}
+                            title="Descarga el resumen de verificaciones intermedias de T° con el mismo formato que se sube para analizar"
+                            onClick={() => exportarFormato('temperaturas')}
+                        >
+                            <IconTemperature size={15} /> {exportandoFormato === 'temperaturas' ? 'Exportando…' : 'Exportar temperaturas'}
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => setShowExportModal(true)}>
                             <IconDownload size={15} /> Exportar
                         </Button>

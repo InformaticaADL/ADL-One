@@ -357,6 +357,17 @@ export const equipoService = {
         return response.data;
     },
 
+    // Inventario OI-FoGe-21 o resumen de verificaciones de T°, en el mismo formato que se sube
+    // para analizar. El nombre del archivo lo arma el backend (lleva la fecha).
+    exportarFormatoExcel: async (formato: 'inventario' | 'temperaturas'): Promise<{ blob: Blob; nombre: string }> => {
+        const response = await apiClient.get(`/api/admin/equipos/export/${formato}`, { responseType: 'blob' });
+        const disposicion = String(response.headers['content-disposition'] || '');
+        const codificado = /filename\*=UTF-8''([^;]+)/i.exec(disposicion)?.[1];
+        const simple = /filename="?([^";]+)"?/i.exec(disposicion)?.[1];
+        const respaldo = formato === 'inventario' ? 'OI-FoGe-21 (Inventario de equipos Medio Ambiente).xlsx' : 'Resumen Verificaciones Intermedias T° MAM.xlsx';
+        return { blob: response.data, nombre: codificado ? decodeURIComponent(codificado) : simple || respaldo };
+    },
+
     // --- DOCUMENTO DE LA REVISIÓN / MANTENCIÓN ---
 
     // Sube el archivo y devuelve su ruta. Todavía no queda asociado a nada: la
