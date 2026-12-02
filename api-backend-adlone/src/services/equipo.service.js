@@ -1484,6 +1484,18 @@ export const equipoService = {
             if (current.pendiente_pm && data.pendiente_pm !== false && String(data.estado_equipo || '').toLowerCase() === 'operativo') {
                 throw Object.assign(new Error('El equipo está pendiente de su Puesta en Marcha: queda Fuera de Servicio hasta que se apruebe (firmas del Área Técnica y de Gestión de Calidad).'), { statusCode: 409 });
             }
+            // Una ficha de entrega en firma lo dejó Fuera de Servicio: vuelve a Operativo solo con la firma de quien
+            // recibe y la del responsable de entrega (services/fichaFirmaHabilitacion.js), no a mano.
+            if (String(data.estado_equipo || '').toLowerCase() === 'operativo' && !/operativo/i.test(current.Estado || '')) {
+                const bloqueo = (await new sql.Request(transaction).input('eq', sql.Numeric(10, 0), Number(id)).query(`
+                    IF OBJECT_ID('mae_ficha_firma', 'U') IS NOT NULL
+                        SELECT TOP 1 id_ficha_firma FROM mae_ficha_firma
+                        WHERE id_equipo = @eq AND tipo_ficha = 'ENTREGA' AND estado = 'PENDIENTE'
+                          AND JSON_VALUE(datos, '$.estado_equipo_previo') IS NOT NULL AND JSON_VALUE(datos, '$.habilitado_en') IS NULL`)).recordset?.[0];
+                if (bloqueo) {
+                    throw Object.assign(new Error(`El equipo tiene una ficha de entrega en firma (N° ${bloqueo.id_ficha_firma}): queda Fuera de Servicio hasta que firmen quien lo recibe y el responsable de entrega.`), { statusCode: 409 });
+                }
+            }
 
             // --- REFINED DATE VALIDATION ---
             // Only validate if a NEW date is provided and it's different from the current one

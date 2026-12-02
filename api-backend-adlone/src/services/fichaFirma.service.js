@@ -7,6 +7,7 @@ import firmaDigitalService from './firmaDigital.service.js';
 import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { esImagen, firmaDeMuestreador } from './firmaMuestreador.js';
 import { avisarEnLaApp, comoFirmante, hayTablaRecibe, insertarRecibe, leerRecibe, receptorDe, recibePorFichas, resolverRecibe } from './fichaFirmaRecibe.js';
+import { aplicarHabilitacion } from './fichaFirmaHabilitacion.js';
 import { FIRMO_EN_PERSONA, advertenciasDeEquipo, estadoParaQuienRecibe, faltanPorFirmar, fechaDeArea, pasosDeEntrega, puedeVerQuienRecibe } from './fichaFirmaHistorial.js';
 
 // Fichas de equipo que se envían a firmar (migrations/add_firmas_pendientes_fichas.sql).
@@ -234,6 +235,8 @@ const fichaFirmaService = {
         // El muestreador ya firmó la recepción al preparar la ficha (en persona o por QR): se le habilita su Puesta en
         // Marcha. Si todavía la tiene que aceptar en ADL SAMPLING, se le habilita cuando acepte (ver `aceptar`).
         if (datos.firma_equipo) await pedirPuestaEnMarcha(pool, idFicha, usuario);
+        // Sin la firma de quien recibe y la del responsable de entrega, el equipo queda Fuera de Servicio (fichaFirmaHabilitacion.js).
+        await aplicarHabilitacion(pool, idFicha, Number(usuario.id));
         return { id_ficha_firma: idFicha, pide_en_app: receptor?.nombre || null };
     },
 
@@ -268,23 +271,37 @@ const fichaFirmaService = {
         try { return (await this.pendientes(usuario)).length; } catch (e) { if (e.statusCode === 503) return 0; throw e; }
     },
 
-    /** Las que esta persona preparó y envió, con el estado de cada firma. */
+    /**
+     * Enviadas: las fichas que esta persona preparó y las que ya firmó (su firma ya va enviada), con el estado de cada
+     * firma para ver quién falta. `mi_parte` dice qué hizo en cada una.
+     */
     async enviadas(usuario) {
         const pool = await getConnection();
         await exigirTablas(pool);
         const fichas = (await pool.request().input('u', sql.Numeric(10, 0), Number(usuario.id)).query(`
             SELECT TOP 100 id_ficha_firma, tipo_ficha, codigo_equipo, nombre_equipo, estado, fecha_creacion, fecha_completa, id_documento, motivo_cancelacion,
+                   nombre_crea, CAST(CASE WHEN id_usuario_crea = @u THEN 1 ELSE 0 END AS BIT) AS la_preparo,
                    ${COLS_RECIBE}
-            FROM mae_ficha_firma WHERE id_usuario_crea = @u ORDER BY fecha_creacion DESC`)).recordset;
+            FROM mae_ficha_firma f
+            WHERE id_usuario_crea = @u
+               OR EXISTS (SELECT 1 FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = f.id_ficha_firma AND x.id_usuario = @u AND x.estado = 'FIRMADA')
+            ORDER BY fecha_creacion DESC`)).recordset;
         if (!fichas.length) return [];
         const ids = fichas.map((f) => Number(f.id_ficha_firma)).join(',');
         const firmantes = (await pool.request().query(`
-            SELECT id_ficha_firma, rol, nombre, cargo, estado, fecha_firma FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
+            SELECT id_ficha_firma, rol, nombre, cargo, estado, fecha_firma, id_usuario FROM mae_ficha_firma_firmante WHERE id_ficha_firma IN (${ids}) ORDER BY id_firmante`)).recordset;
         const reciben = await recibePorFichas(pool, fichas.map((f) => f.id_ficha_firma));
-        return fichas.map(({ recibe, recibe_firmo, ...f }) => ({
-            ...f,
-            firmantes: conRecibe({ ...f, recibe, recibe_firmo }, firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma), reciben.get(f.id_ficha_firma)),
-        }));
+        return fichas.map(({ recibe, recibe_firmo, la_preparo, ...f }) => {
+            const suyos = firmantes.filter((x) => x.id_ficha_firma === f.id_ficha_firma);
+            return {
+                ...f,
+                mi_parte: {
+                    preparo: !!la_preparo,
+                    firmo_como: suyos.filter((x) => Number(x.id_usuario) === Number(usuario.id) && x.estado === 'FIRMADA').map((x) => x.rol),
+                },
+                firmantes: conRecibe({ ...f, recibe, recibe_firmo }, suyos.map(({ id_usuario, ...x }) => x), reciben.get(f.id_ficha_firma)),
+            };
+        });
     },
 
     /**
@@ -473,6 +490,8 @@ const fichaFirmaService = {
                         WHERE id_firmante = @id AND estado = 'PENDIENTE'`);
         }
 
+        // Con la firma de quien recibe y la del responsable de entrega, el equipo vuelve a estar habilitado.
+        await aplicarHabilitacion(pool, Number(id), Number(usuario.id));
         const idsMios = new Set(mios.map((m) => m.id_firmante));
         const faltaRecibe = (await leerRecibe(pool, id))?.estado === 'PENDIENTE' ? 1 : 0;
         const faltan = f.firmantes.filter((x) => x.estado === 'PENDIENTE' && !idsMios.has(x.id_firmante)).length + faltaRecibe;
@@ -513,6 +532,7 @@ const fichaFirmaService = {
         });
         await pool.request().input('id', sql.Int, Number(id)).input('doc', sql.Int, guardada.id_ficha)
             .query("UPDATE mae_ficha_firma SET estado = 'COMPLETA', fecha_completa = GETDATE(), id_documento = @doc WHERE id_ficha_firma = @id");
+        await aplicarHabilitacion(pool, Number(id), creador.id || null);
         await notificar(creador.id, 'Ficha de entrega firmada',
             `Todos firmaron la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}. Quedó guardada en el archivo de fichas del equipo.`, Number(id));
         // Recepción en el historial. La Puesta en Marcha de esta entrega ya se pidió al enviarla (ver `crear`).
@@ -553,6 +573,7 @@ const fichaFirmaService = {
             await avisarEnLaApp(recibe.id_muestreador, 'Entrega cancelada', `Se canceló la ficha de entrega de ${f.codigo_equipo || f.nombre_equipo}: ya no debe aceptarla.`);
         }
         await anularPuestaDeLaEntrega(Number(id), `Entrega anulada. ${m}`, usuario);
+        await aplicarHabilitacion(pool, Number(id), Number(usuario.id)); // la entrega no se hizo: el equipo vuelve
     },
 
     /** Equipos que este muestreador tiene por aceptar (desde ADL SAMPLING). */
@@ -592,6 +613,7 @@ const fichaFirmaService = {
             `${recibe.nombre} aceptó la entrega de ${f.codigo_equipo || f.nombre_equipo} desde ADL SAMPLING.`, Number(id));
         // Firmó la recepción: se le habilita su Puesta en Marcha, que rellena desde ADL SAMPLING.
         await pedirPuestaEnMarcha(pool, Number(id), { id: Number(f.id_usuario_crea), name: f.nombre_crea });
+        await aplicarHabilitacion(pool, Number(id), Number(f.id_usuario_crea) || null);
         const faltan = faltanPorFirmar(f.firmantes);
         if (faltan.length) return { completa: false, faltan };
         try {
@@ -618,6 +640,7 @@ const fichaFirmaService = {
             await notificar(idUsuario, 'Entrega de equipo rechazada', `${f.codigo_equipo || f.nombre_equipo}. ${texto}`, Number(id));
         }
         await anularPuestaDeLaEntrega(Number(id), `Entrega rechazada. ${texto}`, { id: Number(f.id_usuario_crea), name: recibe.nombre });
+        await aplicarHabilitacion(pool, Number(id), Number(f.id_usuario_crea) || null); // la entrega no se hizo: el equipo vuelve
     },
 
     /** Las fichas que este muestreador ya respondió (o que se cancelaron), con quién firmó, cuándo y quién falta. */

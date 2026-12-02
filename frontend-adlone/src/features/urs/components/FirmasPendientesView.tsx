@@ -125,6 +125,16 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                                 className={cn('mb-1 flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
                                 <span className="text-sm font-semibold">Ficha de entrega · {f.codigo_equipo}</span>
                                 <span className="truncate text-xs text-muted-foreground">{f.nombre_equipo}</span>
+                                {/* Qué hizo quien mira: la preparó, la firmó o ambas. */}
+                                <span className="text-[11px] text-muted-foreground">
+                                    {[
+                                        f.mi_parte?.preparo ? 'La preparó usted' : f.nombre_crea ? `De ${f.nombre_crea}` : '',
+                                        f.mi_parte?.firmo_como.length ? `firmó como ${f.mi_parte.firmo_como.map((r) => (TEXTO_ROL[r as keyof typeof TEXTO_ROL] || r).toLowerCase()).join(' y ')}` : '',
+                                    ].filter(Boolean).join(' · ')}
+                                </span>
+                                {f.estado === 'PENDIENTE' && f.firmantes.some((x) => x.estado === 'PENDIENTE') && (
+                                    <span className="truncate text-[11px] text-warning">Falta: {f.firmantes.filter((x) => x.estado === 'PENDIENTE').map((x) => x.nombre).filter(Boolean).join(', ')}</span>
+                                )}
                                 <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
                                     <Badge variant={f.estado === 'COMPLETA' ? 'success' : f.estado === 'CANCELADA' ? 'destructive' : 'warning'}>
                                         {f.estado === 'COMPLETA' ? 'Firmada por todos' : f.estado === 'CANCELADA' ? 'Cancelada' : `Faltan ${f.firmantes.filter((x) => x.estado === 'PENDIENTE').length} firma(s)`}
@@ -132,7 +142,7 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                                     {fechaHora(f.fecha_creacion)}
                                 </span>
                             </button>
-                        )) : <p className="px-4 py-12 text-center text-sm text-muted-foreground">No ha enviado fichas a firmar.</p>
+                        )) : <p className="px-4 py-12 text-center text-sm text-muted-foreground">No ha preparado ni firmado fichas todavía.</p>
                     )}
                 </div>
                 )}

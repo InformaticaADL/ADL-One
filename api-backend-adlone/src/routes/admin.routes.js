@@ -108,7 +108,8 @@ router.get('/muestreadores/:id/agenda', verifyToken, verifyPermission('MU_PERFIL
 router.get('/muestreadores/export-pdf', verifyToken, verifyPermission('MU_EXP'), adminController.downloadMuestreadoresPdf);
 
 // --- ENTRENAMIENTO & DOCUMENTOS ---
-router.patch('/muestreadores/:id/entrenamiento', verifyToken, verifyPermission('AI_MA_EDITAR_MUESTREADOR'), adminController.setEntrenamiento);
+// En entrenamiento / Operativo: quien edita al muestreador, o quien tiene solo este permiso (Gestión de Calidad).
+router.patch('/muestreadores/:id/entrenamiento', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_ENTRENAMIENTO']), adminController.setEntrenamiento);
 // Documentos de muestreador: compartido entre Jefe Técnico (AI_MA_EDITAR_MUESTREADOR,
 // desde el formulario completo) y Calidad (MU_COMPETENCIAS, desde el modal de
 // competencias) — mismo listado para ambos, sin importar quién subió qué.

@@ -2177,7 +2177,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                 </div>
                                     </>
                                 )}
-                                <div className="col-span-12" data-campo="observacion">
+                                <div className="col-span-12 min-w-0" data-campo="observacion">
                                     <div className="mb-1"><FieldLabel label={esCreacion ? 'Observación *' : 'Observación'} help="Comentarios adicionales, historial de fallas, reparaciones o detalles relevantes del equipo." /></div>
                                     <textarea
                                         placeholder="Detalles sobre el equipo..."
@@ -2203,7 +2203,9 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                         }}
                                         rows={3}
                                         className={cn(
-                                            'flex min-h-[72px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+                                            // Se agranda solo hacia abajo: a lo ancho queda dentro de la tarjeta (!w-full gana
+                                            // también a un ancho que quede fijado en la página).
+                                            'flex min-h-[72px] !w-full max-w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                                             mostrarErrores && esCreacion && !formData.observacion && 'border-destructive'
                                         )}
                                     />

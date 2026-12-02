@@ -30,7 +30,19 @@ const NOMBRE_ROL = { RECIBE: 'Recibe', ENTREGA: 'Entrega', RESPONSABLE_AREA: 'Á
 const EstadoTraspaso: React.FC<{ t: TraspasoEquipo }> = ({ t }) => {
     if (t.estado === 'COMPLETA') return <Badge variant="success" className="gap-1"><IconCircleCheck size={12} /> Completado</Badge>;
     if (t.estado === 'CANCELADA') return <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Cancelado</Badge>;
-    return <Badge variant="warning" className="gap-1"><IconClock size={12} /> En proceso</Badge>;
+    // El equipo no se usa hasta que firmen quien lo recibe y el responsable de entrega (el de área no lo bloquea).
+    const firmoEntrega = t.firmantes.some((f) => f.rol === 'ENTREGA' && f.estado === 'FIRMADA');
+    const sinUso = !t.recibe_firmo || !firmoEntrega;
+    return (
+        <span className="inline-flex flex-col items-start gap-1">
+            <Badge variant="warning" className="gap-1"><IconClock size={12} /> En proceso</Badge>
+            {sinUso && (
+                <span className="text-[11px] leading-tight text-destructive" title="Vuelve a estar habilitado cuando firmen quien recibe y el responsable de entrega">
+                    Equipo fuera de servicio hasta la firma de {[!t.recibe_firmo && 'quien recibe', !firmoEntrega && 'entrega'].filter(Boolean).join(' y ')}
+                </span>
+            )}
+        </span>
+    );
 };
 
 /** Las tres firmas de la ficha: quien recibe (la pone junto al responsable de entrega), entrega y área. */

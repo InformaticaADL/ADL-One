@@ -243,12 +243,16 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         }
     };
 
+    // Cambiar En entrenamiento / Operativo: quien edita al muestreador o quien tiene solo ese permiso (Gestión de Calidad).
+    const puedeCambiarEntrenamiento = hasPermission('AI_MA_EDITAR_MUESTREADOR') || hasPermission('MU_ENTRENAMIENTO');
     const trainingBadge = (m: any) => (
         <Badge
             variant={m.en_entrenamiento === 'S' ? 'warning' : 'success'}
-            className="cursor-pointer"
-            title={m.en_entrenamiento === 'S' ? 'En entrenamiento — clic para marcar Operativo' : 'Operativo — clic para marcar En entrenamiento'}
-            onClick={() => handleToggleEntrenamiento(m)}
+            className={puedeCambiarEntrenamiento ? 'cursor-pointer' : undefined}
+            title={puedeCambiarEntrenamiento
+                ? (m.en_entrenamiento === 'S' ? 'En entrenamiento — clic para marcar Operativo' : 'Operativo — clic para marcar En entrenamiento')
+                : (m.en_entrenamiento === 'S' ? 'En entrenamiento' : 'Operativo')}
+            onClick={puedeCambiarEntrenamiento ? () => handleToggleEntrenamiento(m) : undefined}
         >
             <IconSchool size={10} className="mr-1" /> {m.en_entrenamiento === 'S' ? 'En entrenamiento' : 'Operativo'}
         </Badge>

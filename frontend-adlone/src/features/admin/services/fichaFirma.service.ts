@@ -38,6 +38,10 @@ export interface FichaFirmaEnviada {
     id_documento: number | null;
     motivo_cancelacion: string | null;
     firmantes: FirmanteFicha[];
+    /** Quién la preparó (si no fue quien mira). */
+    nombre_crea?: string | null;
+    /** Lo que hizo quien mira: la preparó y/o la firmó (con qué cargos). */
+    mi_parte?: { preparo: boolean; firmo_como: string[] };
 }
 
 /** Gestión de Calidad Medio Ambiente > Traspaso de Equipos: ficha de entrega con quien recibe y sus firmas. */
