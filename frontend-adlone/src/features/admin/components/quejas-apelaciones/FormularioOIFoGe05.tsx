@@ -132,17 +132,7 @@ export function FormularioOIFoGe05({ v, resaltar = null, borrador = false, class
             <div className="mt-10 flex justify-end">
                 <div className="w-56 border-t border-neutral-800 pt-1 text-center">Jefe de Gestión de Calidad</div>
             </div>
-            <table className="mt-6 w-full border-collapse text-[10px]">
-                <tbody>
-                    <tr>
-                        <td className={cn(BORDE, 'px-1.5 py-1')}>Elaborado por: Alejandra Poblete</td>
-                        <td className={cn(BORDE, 'px-1.5 py-1')}>Revisado por: Patricio Bustos</td>
-                        <td className={cn(BORDE, 'px-1.5 py-1')}>Aprobado por: Patricio Bustos</td>
-                    </tr>
-                    <tr><td className={cn(BORDE, 'h-6 px-1.5 py-1')}>Firma:</td><td className={cn(BORDE, 'px-1.5 py-1')}>Firma:</td><td className={cn(BORDE, 'px-1.5 py-1')}>Firma:</td></tr>
-                </tbody>
-            </table>
-            <p className="mt-1 text-[9px] text-neutral-600">La copia original administrada por Gestión de Calidad posee las firmas correspondientes.</p>
+            <p className="mt-6 text-[9px] text-neutral-600">La copia original administrada por Gestión de Calidad posee las firmas correspondientes.</p>
         </div>
     );
 }

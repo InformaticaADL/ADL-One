@@ -10,35 +10,16 @@ import { nuevoDoc, rect, textoEnCaja, encabezado, pie, fechaCorta, texto, NEGRO,
 const CARTA = 'LETTER';
 const MARGEN_X = 85;
 const MARGEN_INF = 80; // espacio del pie de documento controlado
-const AZUL = '#1f3a93';
-
-// Quienes elaboran, revisan y aprueban los formularios de Gestión de Calidad; igual en los ocho documentos.
-const CONTROL = [
-    ['Elaborado por:', 'Alejandra Poblete'],
-    ['Revisado por:', 'Patricio Bustos'],
-    ['Aprobado por:', 'Patricio Bustos'],
-];
 const NOTA_COPIA = 'La copia original administrada por Gestión de Calidad posee las firmas correspondientes.';
 
 /**
- * Tabla de Elaborado / Revisado / Aprobado con sus casillas de firma, tal como viene en el formato:
- * va bajo el encabezado y solo en la primera hoja. Devuelve la y donde termina.
+ * Bajo el encabezado, solo en la primera hoja: la nota de la copia original. La tabla Elaborado / Revisado /
+ * Aprobado del Word no se imprime en ninguna ficha (pedido de Gestión de Calidad, 02-12-2026): la aprobación
+ * del documento queda en Revisión documental. Devuelve la y donde termina.
  */
 const firmasControl = (doc, x, y, w) => {
-    const wCol = w / 3;
-    const hNombre = 31; // alturas del formato: 0,4333 in y 0,5354 in
-    const hFirma = 38;
-    CONTROL.forEach(([etiqueta, nombre], i) => {
-        const xx = x + wCol * i;
-        rect(doc, xx, y, wCol, hNombre);
-        doc.font('Helvetica-Bold').fontSize(8).fillColor(AZUL).text(etiqueta, xx + 5, y + 4, { width: wCol - 10, lineBreak: false });
-        doc.font('Helvetica-BoldOblique').fontSize(8.5).text(nombre, xx + 5, y + 14, { width: wCol - 10, lineBreak: false });
-        rect(doc, xx, y + hNombre, wCol, hFirma);
-        doc.font('Helvetica-Bold').fontSize(8).text('Firma:', xx + 5, y + hNombre + 4, { width: wCol - 10, lineBreak: false });
-    });
-    const yNota = y + hNombre + hFirma + 2;
-    doc.font('Helvetica-Oblique').fontSize(7).fillColor(NEGRO).text(NOTA_COPIA, x, yNota, { width: w, align: 'center' });
-    return yNota + 11;
+    doc.font('Helvetica-Oblique').fontSize(7).fillColor(NEGRO).text(NOTA_COPIA, x, y + 6, { width: w, align: 'center' });
+    return y + 19;
 };
 
 /**

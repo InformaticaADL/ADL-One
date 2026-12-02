@@ -24,13 +24,13 @@ try {
 
 const NEGRO = '#000';
 const AZUL_TITULO = '#1f3a93';
-const PIE_CONTROLADO = 'Este documento es válido sólo si es observado desde del sistema informático ADL Soft o si es la copia impresa timbrada como “Documento Controlado”. Copias en otros medios u observadas desde otras fuentes no serán documentos controlados.';
+const PIE_CONTROLADO = 'Este documento es válido sólo si es observado desde del sistema informático ADL ONE o si es la copia impresa timbrada como “Documento Controlado”. Copias en otros medios u observadas desde otras fuentes no serán documentos controlados.';
 
 export const FORMATOS = {
     tecnica: { codigo: 'OI-FoGe-22', nombre: 'Ficha Técnica de Equipos', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: AZUL_TITULO, pie: true },
     historial: { codigo: 'OI-FoGe-24', nombre: 'Historial de equipo', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
     entrega: { codigo: 'OI-FoGe-36', nombre: 'Ficha Entrega de Equipo', version: 'Versión 01', vigencia: '10/03/2013', revision: '12/01/2026', colorTitulo: NEGRO, pie: false },
-    caudal: { codigo: 'OI-FoGe-30', nombre: 'Verificación Intermedia Sonda Caudal', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
+    caudal: { codigo: 'OI-FoGe-30', nombre: 'Verificación Intermedia Sonda Caudal', version: 'Versión 01', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true, barras: true },
     recepcion: { codigo: 'OI-FoGe-42', nombre: 'Recepción, Puesta en Marcha y Verificación de Equipo', version: 'Versión 01', vigencia: '28/12/2020', revision: '12/01/2026', colorTitulo: NEGRO, pie: false, titulo: 'FORMULARIO\nDE\nGENERAL DE GESTIÓN' },
     // G. Calidad → Calidad (calidad.pdf.js): quejas, auditorías internas y acciones correctivas.
     accion: { codigo: 'OI-FoGe-02', nombre: 'Acción Correctiva', version: 'Versión 02', vigencia: '20/06/2016', revision: '12/01/2026', colorTitulo: NEGRO, pie: true },
@@ -149,7 +149,7 @@ const encabezado = (doc, formato, x, y, w, enc) => {
     rect(doc, xB, y, wCol, h1);
     const encCampo = (xx, yy, ww, hh, titulo, valor, negritaTitulo = true) => {
         doc.font(negritaTitulo ? 'Helvetica-Bold' : 'Helvetica').fontSize(7).fillColor(NEGRO).text(titulo, xx + 3, yy + 3, { width: ww - 6, lineBreak: false });
-        doc.font('Helvetica').fontSize(7).text(f.terreno ? String(valor ?? '') : conGuiones(valor), xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
+        doc.font('Helvetica').fontSize(7).text(f.terreno || f.barras ? String(valor ?? '') : conGuiones(valor), xx + 3, yy + 11, { width: ww - 6, lineGap: 0 });
     };
     encCampo(xA, y, wCol, h1, 'Área', f.area || 'Gestión de Calidad');
     encCampo(xB, y, wCol, h1, 'Unidad', f.terreno ? 'No aplica' : 'No Aplica');
@@ -167,6 +167,9 @@ const encabezado = (doc, formato, x, y, w, enc) => {
     if (formato === 'entrega') {
         doc.text('CÓDIGO:', x, yc + 6, { width: w * 0.3, align: 'center', lineBreak: false });
         doc.text(`${f.codigo} (${nombreDoc})`, x + w * 0.3, yc + 6, { width: w * 0.7, align: 'center', lineBreak: false });
+    } else if (formato === 'caudal') {
+        doc.text('CODIGO', x + 25, yc + 6, { lineBreak: false });
+        doc.text(`${f.codigo} (${nombreDoc})`, x + 149, yc + 6, { width: w - 155, height: 10, lineBreak: false, ellipsis: true });
     } else if (f.terreno) {
         // Los formularios de terreno (OI-FoGe-26, OI-FoMa-03 y OI-FoMa-19) escriben «CODIGO:» junto al código.
         doc.text(`CODIGO:  ${f.codigo} (${nombreDoc})`, x + 8, yc + 6, { width: w - 16, height: 10, align: 'center', lineBreak: false, ellipsis: true });
@@ -711,95 +714,108 @@ const numero = (v, dec = 2) => (v === null || v === undefined || v === '' || Num
  *   lecturas: number[], caudal_promedio, desviacion_pct, indice, grado, cumple, observacion,
  *   nombre_vobo, firma_vobo (data URL), encabezado }
  */
-export const pdfCaudal = (d) => {
-    const { doc, listo } = nuevoDoc(`OI-FoGe-30 ${d.codigo || ''}`);
-    const X = 60;
-    const W = doc.page.width - 120;
-    let y = encabezado(doc, 'caudal', 50, 34, doc.page.width - 100, d.encabezado) + 22;
-
-    doc.font('Helvetica-Bold').fontSize(10).fillColor(NEGRO)
-        .text('VERIFICACIÓN INTERMEDIA SONDA CAUDAL', X, y, { width: W, align: 'center' });
-    y += 22;
-
-    // Sonda verificada (el formulario se llena por equipo).
-    const unidad = texto(d.unidad);
-    rect(doc, X, y, W, 20);
-    textoEnCaja(doc, X, y, W * 0.22, 20, 'Sonda verificada', { size: 8.5, bold: true, align: 'left' });
-    textoEnCaja(doc, X + W * 0.22, y, W * 0.78, 20, [texto(d.codigo), texto(d.nombre), d.sede ? `Sede ${d.sede}` : ''].filter(Boolean).join(' · '), { size: 8.5, align: 'left' });
-    y += 32;
-
-    // Tabla del índice de correlación (se marca el grado obtenido).
-    const wI = W * 0.62;
-    const wG = W - wI;
-    const hF = 17;
-    rect(doc, X, y, wI, 26); rect(doc, X + wI, y, wG, 26);
-    textoEnCaja(doc, X, y, wI, 26, 'Índice = Caudal menor obtenido / Caudal mayor obtenido', { size: 8.5, bold: true });
-    textoEnCaja(doc, X + wI, y, wG, 26, 'Grado Correlación', { size: 8.5, bold: true });
-    y += 26;
-    for (const [rango, grado] of [['1', 'Perfecto'], ['0.90 a 0.99', 'Excelente'], ['0.80 a 0.89', 'Buena'], ['0.50 a 0.79', 'Regular'], ['< a 0.50', 'Mala']]) {
-        const marcado = d.grado === grado;
-        if (marcado) doc.save().rect(X, y, W, hF).fill('#e5e7eb').restore();
-        rect(doc, X, y, wI, hF); rect(doc, X + wI, y, wG, hF);
-        textoEnCaja(doc, X, y, wI, hF, rango, { size: 8.5, bold: marcado });
-        textoEnCaja(doc, X + wI, y, wG, hF, marcado ? `${grado} (obtenido)` : grado, { size: 8.5, bold: marcado });
-        y += hF;
+// Calibri, la fuente del cuerpo del Word del OI-FoGe-30; si el servidor no la tiene, Helvetica.
+const DIR_FUENTES = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+const registrarCalibri = (doc) => {
+    const nombres = {};
+    for (const [estilo, archivo, respaldo] of [['normal', 'calibri.ttf', 'Helvetica'], ['bold', 'calibrib.ttf', 'Helvetica-Bold'], ['italic', 'calibrii.ttf', 'Helvetica-Oblique']]) {
+        const ruta = path.join(DIR_FUENTES, archivo);
+        if (fs.existsSync(ruta)) { doc.registerFont(`Cal-${estilo}`, ruta); nombres[estilo] = `Cal-${estilo}`; } else nombres[estilo] = respaldo;
     }
-    rect(doc, X, y, W, hF);
-    textoEnCaja(doc, X, y, W, hF, 'Se acepta un índice > a 0.90 (10% de desviación)', { size: 8.5, oblique: true });
-    y += hF + 16;
+    return nombres;
+};
+
+/**
+ * Réplica del Word OI-FoGe-30 v01 (carta horizontal): recuadro «Verificación Caudal Semestral (+/- 10%)» con los
+ * campos sobre líneas, tabla de lecturas «Caudal equipo», tabla del índice de correlación y V°B°.
+ * @param d { codigo, nombre, sede, fecha_verificacion, fecha_proxima, equipo_referencia, caudal_referencia, unidad,
+ *   lecturas: number[], caudal_promedio, desviacion_pct, indice, grado, cumple, observacion,
+ *   nombre_vobo, firma_vobo (data URL), encabezado }
+ */
+export const pdfCaudal = (d) => {
+    const { doc, listo } = nuevoDoc(`OI-FoGe-30 ${d.codigo || ''}`, true, 'LETTER');
+    const cal = registrarCalibri(doc);
+    const esc = (str, x, y, { size = 9.5, estilo = 'normal', width, align = 'left', subrayado = false } = {}) => {
+        doc.font(cal[estilo]).fontSize(size).fillColor(NEGRO).text(String(str ?? ''), x, y, { width, align, lineBreak: !!width });
+        // Subrayado a mano: la opción underline de pdfkit falla sin ancho de línea.
+        if (subrayado) doc.save().lineWidth(0.5).strokeColor(NEGRO).moveTo(x, y + size + 0.5).lineTo(x + doc.widthOfString(String(str ?? '')), y + size + 0.5).stroke().restore();
+    };
+    const linea = (x1, x2, y) => doc.save().lineWidth(0.6).strokeColor(NEGRO).moveTo(x1, y).lineTo(x2, y).stroke().restore();
+    /** «Etiqueta :____» con el valor escrito sobre la línea. */
+    const campo = (etiqueta, valor, x, y, xFin) => {
+        esc(etiqueta, x, y);
+        const xIni = x + doc.widthOfString(etiqueta) + 1;
+        linea(xIni, xFin, y + 10);
+        if (texto(valor)) esc(texto(valor), xIni + 3, y, { width: xFin - xIni - 3 });
+    };
+    const celdaC = (x, y, w, h, str, { size = 9.5, estilo = 'normal', align = 'center', valign = 'center' } = {}) => {
+        rect(doc, x, y, w, h, 0.6);
+        if (!texto(str)) return;
+        doc.font(cal[estilo]).fontSize(size);
+        const alto = doc.heightOfString(String(str), { width: w - 6, align });
+        const yy = valign === 'bottom' ? y + h - alto - 2 : valign === 'top' ? y + 2 : y + (h - alto) / 2 + 0.5;
+        esc(str, x + 3, yy, { size, estilo, width: w - 6, align });
+    };
+    const unidad = texto(d.unidad);
+    const conUnidad = (v, dec) => (v === null || v === undefined || v === '' ? '' : `${numero(v, dec)}${unidad ? ` ${unidad}` : ''}`);
+
+    encabezado(doc, 'caudal', 146, 14, 500, d.encabezado);
+    doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(NEGRO)
+        .text('La copia original administrada por Gestión de Calidad posee las firmas correspondientes.', 0, 134, { width: doc.page.width, align: 'center' });
 
     // Verificación Caudal Semestral (+/- 10%).
-    const h = 20;
-    rect(doc, X, y, W, h);
-    textoEnCaja(doc, X, y, W, h, 'Verificación Caudal Semestral (+/- 10%)', { size: 9, bold: true });
-    y += h;
-    const fila2 = (a, va, b, vb) => {
-        rect(doc, X, y, W / 2, h); rect(doc, X + W / 2, y, W / 2, h);
-        textoEnCaja(doc, X, y, W / 2, h, `${a} ${va || ''}`, { size: 8.5, align: 'left' });
-        textoEnCaja(doc, X + W / 2, y, W / 2, h, `${b} ${vb || ''}`, { size: 8.5, align: 'left' });
-        y += h;
-    };
-    const fila1 = (a, va) => {
-        rect(doc, X, y, W, h);
-        textoEnCaja(doc, X, y, W, h, `${a} ${va || ''}`, { size: 8.5, align: 'left' });
-        y += h;
-    };
-    fila2('Fecha Verificación :', fechaCorta(d.fecha_verificacion), 'Fecha Próxima Verificación:', fechaCorta(d.fecha_proxima));
-    fila1('Caudal referencia :', d.caudal_referencia !== null && d.caudal_referencia !== undefined && d.caudal_referencia !== '' ? `${numero(d.caudal_referencia, 4)} ${unidad}` : '');
-    fila1('Equipo referencia :', texto(d.equipo_referencia));
+    doc.font('Helvetica-Bold').fontSize(8.5).text('Verificación Caudal  Semestral (+/- 10%)', 114, 172, { lineBreak: false });
+    rect(doc, 71, 185, 595, 58, 0.6);
+    const fechaBarra = (v) => fechaCorta(v).replace(/-/g, '/');
+    campo('Fecha Verificación :', fechaBarra(d.fecha_verificacion), 75, 189, 304);
+    campo('Fecha Próxima Verificación:', fechaBarra(d.fecha_proxima), 365, 189, 614);
+    campo('Caudal referencia :', conUnidad(d.caudal_referencia, 4), 75, 208, 306);
+    campo('Equipo referencia :', texto(d.equipo_referencia), 75, 227, 306);
+    // El Word no trae dónde anotar la sonda; va en el espacio libre del recuadro para que la hoja la identifique.
+    campo('Sonda verificada :', [texto(d.codigo), d.sede ? `Sede ${d.sede}` : ''].filter(Boolean).join(' · '), 365, 208, 614);
 
-    // Caudal equipo: una casilla por lectura (10, como el formulario).
+    // Caudal equipo (10 lecturas) y caudal promedio / % desviación.
+    const cols = [71, 175, 237, 298, 361, 409, 478, 522, 569, 618, 666, 715];
     const lect = Array.isArray(d.lecturas) ? d.lecturas : [];
-    const wEt = W * 0.2;
-    const wC = (W - wEt) / 10;
-    rect(doc, X, y, wEt, h * 1.4);
-    textoEnCaja(doc, X, y, wEt, h * 1.4, `Caudal equipo${unidad ? `\n(${unidad})` : ''}`, { size: 8, bold: true });
+    celdaC(cols[0], 254, cols[1] - cols[0], 20, `Caudal equipo${unidad ? ` (${unidad})` : ''}`, { estilo: 'bold', size: 9, valign: 'bottom' });
     for (let i = 0; i < 10; i++) {
-        rect(doc, X + wEt + wC * i, y, wC, h * 1.4);
-        textoEnCaja(doc, X + wEt + wC * i, y, wC, h * 1.4, lect[i] !== undefined ? numero(lect[i], 3) : '', { size: 8, pad: 1 });
+        celdaC(cols[i + 1], 254, cols[i + 2] - cols[i + 1], 20, lect[i] !== undefined && lect[i] !== null ? numero(lect[i], 3) : '', { size: 9 });
     }
-    y += h * 1.4;
-    fila2('Caudal promedio :', d.caudal_promedio !== null && d.caudal_promedio !== undefined ? `${numero(d.caudal_promedio, 3)} ${unidad}` : '',
-        '% Desviación:', d.desviacion_pct !== null && d.desviacion_pct !== undefined ? `${numero(d.desviacion_pct, 2)} %` : '');
-    fila2('Índice :', d.indice !== null && d.indice !== undefined ? numero(d.indice, 3) : '',
-        'Resultado:', d.cumple === true ? `Cumple (${d.grado})` : d.cumple === false ? `No cumple (${d.grado})` : '');
-    y += 12;
+    celdaC(71, 274, 104, 20, 'Caudal promedio');
+    celdaC(175, 274, 186, 20, conUnidad(d.caudal_promedio, 3));
+    celdaC(361, 274, 48, 20, '');
+    celdaC(409, 274, 69, 20, '% Desviación:', { align: 'left' });
+    celdaC(478, 274, 237, 20, d.desviacion_pct !== null && d.desviacion_pct !== undefined ? `${numero(d.desviacion_pct, 2)} %` : '');
 
-    // Observación.
-    if (texto(d.observacion)) {
-        doc.font('Helvetica').fontSize(8.5);
-        const alto = Math.max(34, doc.heightOfString(texto(d.observacion), { width: W - 10 }) + 18);
-        rect(doc, X, y, W, alto);
-        textoEnCaja(doc, X, y, W, 14, 'Observación', { size: 8.5, bold: true, align: 'left', valign: 'top' });
-        doc.font('Helvetica').fontSize(8.5).text(texto(d.observacion), X + 5, y + 16, { width: W - 10 });
-        y += alto + 12;
+    // Índice de correlación: se resalta la fila del grado obtenido.
+    const xI = 223;
+    const xG = 382;
+    const xF = 569;
+    let y = 314;
+    rect(doc, xI, y, xG - xI, 28, 0.6);
+    rect(doc, xG, y, xF - xG, 28, 0.6);
+    esc('Índice= ', xI + 3, y + 2, { size: 9.5 });
+    esc('Caudal menor obtenido', xI + 3 + doc.widthOfString('Índice= '), y + 2, { size: 9.5, subrayado: true });
+    esc('Caudal mayor obtenido', xI, y + 15, { size: 9.5, width: xG - xI - 6, align: 'right' });
+    esc('Grado Correlación', xG, y + 15, { size: 9.5, width: xF - xG, align: 'center' });
+    y += 28;
+    for (const [rango, grado] of [['1', 'Perfecto'], ['0.90 a 0.99', 'Excelente'], ['0.80 a 0.89', 'Buena'], ['0.50 a 0.79', 'Regular'], ['< a 0.50', 'Mala']]) {
+        const marcado = d.grado === grado;
+        if (marcado) doc.save().rect(xI, y, xF - xI, 13.8).fill('#e5e7eb').restore();
+        const estilo = marcado ? 'bold' : 'normal';
+        celdaC(xI, y, xG - xI, 13.8, marcado && d.indice !== null && d.indice !== undefined ? `${rango}   (índice ${numero(d.indice, 3)})` : rango, { align: 'left', estilo });
+        celdaC(xG, y, xF - xG, 13.8, marcado ? `${grado}${d.cumple === true ? ' · Cumple' : d.cumple === false ? ' · No cumple' : ''}` : grado, { align: 'left', estilo });
+        y += 13.8;
     }
+    celdaC(xI, y, xF - xI, 13.8, 'Se acepta un índice > a 0.90 (10% de desviación)');
+    y += 13.8;
 
-    // V°B°.
-    const yFirma = Math.max(y + 10, doc.page.height - 190);
-    dibujarFirma(doc, imagenFirma(d.firma_vobo), X + W * 0.1, yFirma, W * 0.4, 50);
-    doc.font('Helvetica').fontSize(9).fillColor(NEGRO).text('V°B°_______________________', X, yFirma + 52, { width: W * 0.6, align: 'left' });
-    if (texto(d.nombre_vobo)) doc.fontSize(8).text(texto(d.nombre_vobo), X + 28, yFirma + 66, { width: W * 0.55 });
+    // V°B° y, si hay, la observación.
+    dibujarFirma(doc, imagenFirma(d.firma_vobo), 92, 398, 130, 32);
+    esc('V°B°', 71, 433);
+    linea(71 + doc.widthOfString('V°B°'), 216, 443);
+    if (texto(d.nombre_vobo)) esc(texto(d.nombre_vobo), 92, 446, { size: 8.5 });
+    if (texto(d.observacion)) esc(`Observación: ${texto(d.observacion)}`, 260, 446, { size: 8.5, width: 455 });
 
     pie(doc, 'caudal');
     doc.end();
