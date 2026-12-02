@@ -6,8 +6,8 @@ import { SelectorMarca } from '../components/SelectorMarca';
 import { EquipoDelMuestreo } from '../components/EquipoDelMuestreo';
 import type { Marca } from '../services/verificacionTerreno.service';
 
-// OI-FoMa-03 · Lista de verificación del muestreador automático. Del muestreo llegan el código del MAU y de
-// la sonda de caudal con su error de temperatura: la app del muestreador ya los registra.
+// OI-FoMa-03 · Lista de verificación del muestreador automático. Del muestreo llegan el código del MAU, el de
+// la sonda de caudal y el de la sonda de pH, que es la que aporta el error de temperatura.
 
 const SiNo: React.FC<{ valor: boolean | null | undefined; editable: boolean; onChange: (v: boolean) => void }> =
     ({ valor, editable, onChange }) => (
@@ -43,7 +43,6 @@ export const GcVerifMauPage: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     <EquipoDelMuestreo
                         titulo="Muestreador automático"
                         codigo={datos.codigo_equipo}
-                        errores={[datos.error_t0, datos.error_t15, datos.error_t30]}
                         muestreo={muestreo}
                         sinEquipo="Este muestreo no registra un muestreador automático en uso: no hay equipo que verificar."
                     />
@@ -52,6 +51,14 @@ export const GcVerifMauPage: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                         codigo={datos.codigo_sonda_caudal}
                         muestreo={muestreo}
                         sinEquipo="Este muestreo no registra una sonda de caudal en uso."
+                    />
+
+                    <EquipoDelMuestreo
+                        titulo="Sonda de pH"
+                        codigo={datos.codigo_sonda_ph}
+                        errores={[datos.error_t0, datos.error_t15, datos.error_t30]}
+                        muestreo={muestreo}
+                        sinEquipo="Este muestreo no registra una sonda de pH en uso."
                     />
 
                     {items.mau.map(({ grupo, items: lista }) => (

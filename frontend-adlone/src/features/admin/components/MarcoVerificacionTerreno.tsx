@@ -258,10 +258,15 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                                         elegido === f.id && 'bg-muted')}
                                 >
                                     <span className="flex items-center justify-between gap-2 text-xs font-semibold">
-                                        Folio {f.folio_foma ?? '—'}
+                                        <span className="truncate">{f.centro || `Folio ${f.folio_foma ?? '—'}`}</span>
                                         <Badge variant={ESTADO_VARIANT[f.estado]} className="text-[10px]">{f.estado}</Badge>
                                     </span>
-                                    <span className="truncate text-[11px] text-muted-foreground">{f.empresa || 'Sin empresa'} · {f.fecha}</span>
+                                    <span className="truncate text-[11px] text-muted-foreground">{f.empresa || 'Sin empresa'}</span>
+                                    <span className="truncate text-[11px] text-muted-foreground">
+                                        {f.fecha_visita
+                                            ? `Visita ${f.fecha_visita.split('-').reverse().join('-')}${f.nombre_firma ? `, ${f.nombre_firma}` : ''}`
+                                            : f.fecha?.split('-').reverse().join('-')}
+                                    </span>
                                 </button>
                             ))}
                         </div>

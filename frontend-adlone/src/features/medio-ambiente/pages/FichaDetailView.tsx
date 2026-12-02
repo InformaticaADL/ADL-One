@@ -41,6 +41,7 @@ import apiClient from '../../../config/axios.config';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
+import DocumentosPrevios from '../components/DocumentosPrevios';
 
 // El backend (mssql) devuelve los datetime guardados con GETDATE() (hora local del servidor)
 // como si fueran UTC. Usamos los componentes UTC para evitar que el navegador
@@ -1123,6 +1124,8 @@ export const FichaDetailView = () => {
                                     </div>
                                 </div>
                             )}
+
+                            <DocumentosPrevios documentos={media?.previos} />
 
                             {media?.documentos && media.documentos.length > 0 ? (
                                 <div className="flex flex-col gap-6">
