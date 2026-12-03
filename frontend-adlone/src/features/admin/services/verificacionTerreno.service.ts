@@ -55,6 +55,8 @@ export interface MuestreoListado {
 export interface FilaListado {
     id: number; folio_foma: number | null; empresa: string | null; fecha: string | null;
     estado: EstadoFormulario; nombre_crea: string | null; nombre_firma: string | null; fecha_creacion: string;
+    /** Documentos que el muestreador rellena antes de una visita (sin folio). */
+    centro: string | null; fecha_visita: string | null;
 }
 
 /** Una fila cualquiera de los tres formularios; cada página usa los campos que le tocan. */
@@ -69,7 +71,7 @@ export interface Formulario {
     ajuste_ph?: Record<string, string>[] | null; verificacion_ph?: Record<string, string>[] | null;
     referencia_oxigeno?: Record<string, string> | null; mediciones_oxigeno?: Record<string, Record<string, string>> | null;
     referencia_cloro?: Record<string, Record<string, string>> | null; mediciones_cloro?: Record<string, string> | null;
-    codigo_equipo?: string | null; codigo_sonda_caudal?: string | null;
+    codigo_equipo?: string | null; codigo_sonda_caudal?: string | null; codigo_sonda_ph?: string | null;
     items?: Record<string, Marca | boolean> | null;
     nivel_real?: number | null; nivel_equipo?: number | null; acepta_nivel?: boolean | null;
     volumen_obtenido?: number | null; volumen_real?: number | null; acepta_volumen?: boolean | null;

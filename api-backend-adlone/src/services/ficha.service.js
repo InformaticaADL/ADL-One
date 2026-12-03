@@ -6380,6 +6380,14 @@ class FichaIngresoService {
             // ✅ FIX FIRMAS-VACÍAS: firmas antiguas se guardaron sin sufijo "_instalacion"/"_retiro"
             // (quedan con tipo:'desconocido'); sin este fallback nunca aparecen en ninguno de los
             // dos procesos. Mismo criterio aplicado en api-app-mam (getDetalleGeneral).
+            // Documentos que el muestreador rellenó antes de la visita (materiales, muestreador automático, verificación de equipos)
+            try {
+                const { default: documentosPreviosService } = await import('./documentosPrevios.service.js');
+                media.previos = await documentosPreviosService.deFicha(id, frecuenciaReal);
+            } catch (previosErr) {
+                logger.warn('No se pudieron leer los documentos previos a la visita: ' + previosErr.message);
+            }
+
             const signaturesParaProceso = (tipo) => {
                 const propias = signaturesRaw.filter(fi => fi.tipo === tipo);
                 const rolesCubiertos = new Set(propias.map(fi => fi.rol));

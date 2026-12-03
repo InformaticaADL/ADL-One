@@ -154,6 +154,9 @@ const parametrosDosColumnas = (doc, y, items, marcas, centrado) => {
     return y + 10;
 };
 
+/** Valores medidos con coma decimal. No se usa en lotes, marcas ni códigos, donde el punto es parte del dato. */
+const conComa = (x) => (x === null || x === undefined ? x : String(x).replace(/(\d)\.(\d)/g, '$1,$2'));
+
 /** @param d { encabezado, v: <fila de mae_ma_verif_equipos con los JSON ya parseados> } */
 export const pdfVerifEquipos = (d = {}) => {
     const v = d.v || {};
@@ -193,7 +196,7 @@ export const pdfVerifEquipos = (d = {}) => {
         BUFFERS_PH.forEach(([buffer, desviacion], fila) => {
             const f = datos?.[fila] || {};
             const desv = desviacion.replace(' - ', '-').replace(' (', '(');
-            y = filaCeldas(doc, y, 18.5, colBuf, [buffer, f.ph, f.t, f.tc, f.lote, f.marca, f.vencimiento, desv],
+            y = filaCeldas(doc, y, 18.5, colBuf, [buffer, conComa(f.ph), conComa(f.t), conComa(f.tc), f.lote, f.marca, f.vencimiento, desv],
                 (i) => ({ size: 7.5, align: i === 0 ? 'left' : i === 7 ? 'right' : 'center', valign: i === 7 ? 'top' : 'center', pad: i === 7 ? 2 : 4 }));
         });
     };
@@ -218,7 +221,7 @@ export const pdfVerifEquipos = (d = {}) => {
     y = filaCeldas(doc, y, 14, colMedO, ['Hora', '0% oxigeno', '100% oxigeno', '0% oxigeno', '100% oxigeno'], { size: 8, bold: true, grosor: 1.2 });
     const vO = medO.verificacion || {};
     const aO = medO.ajuste || {};
-    y = filaCeldas(doc, y, 12.5, colMedO, [vO.hora || aO.hora, vO.cero, vO.cien, aO.cero, aO.cien], { size: 7.5 });
+    y = filaCeldas(doc, y, 12.5, colMedO, [vO.hora || aO.hora, conComa(vO.cero), conComa(vO.cien), conComa(aO.cero), conComa(aO.cien)], { size: 7.5 });
     y = filaCeldas(doc, y, 12.5, colMedO, ['', '', '', '', ''], { size: 7.5 });
 
     // 4.- Cloro.
@@ -231,13 +234,13 @@ export const pdfVerifEquipos = (d = {}) => {
     y = filaCeldas(doc, y, 12, [79, 567], ['Material de referencia verificación equipo cloro'], { size: 8, bold: true });
     y = filaCeldas(doc, y, 24, colRefC, ['', 'Lote', 'Fecha\ncaducidad', 'Rango'], { size: 8, bold: true, valign: 'top', pad: 2 });
     [['Estándar 0,00', refC.estandar0], ['Estándar 1,00', refC.estandar1]].forEach(([et, f = {}]) => {
-        y = filaCeldas(doc, y, 12, colRefC, [et, f.lote, f.caducidad, f.rango], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
+        y = filaCeldas(doc, y, 12, colRefC, [et, f.lote, f.caducidad, conComa(f.rango)], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
     });
     const medC = v.mediciones_cloro || {};
     y = filaCeldas(doc, y, 15, [79, 567], ['Verificación'], { size: 8, bold: true, grosor: 1.2 });
     const colVerC = [79, 194, 318, 443, 567];
     y = filaCeldas(doc, y, 13.5, colVerC, ['Estándar 0,00', 'Estándar 1,00', '-', '-'], { size: 8, align: 'left', grosor: 1.2 });
-    y = filaCeldas(doc, y, 12.5, colVerC, [medC.estandar0, medC.estandar1, '', ''], { size: 8 });
+    y = filaCeldas(doc, y, 12.5, colVerC, [conComa(medC.estandar0), conComa(medC.estandar1), '', ''], { size: 8 });
 
     // Observaciones y firma.
     const obs = texto(v.observaciones);
@@ -276,7 +279,7 @@ export const pdfVerifMau = (d = {}) => {
     escribir(doc, `${mau}  /  Cód. Sonda Caudal  ${sonda}`, 215, 178, { size: 6.8 });
 
     etiqueta('Error T°', 203);
-    escribir(doc, 'Cód. Sonda pH pHs ._______/MA._______/', 215, 202, { size: 6.8 });
+    escribir(doc, `Cód. Sonda pH  ${texto(v.codigo_sonda_ph) || 'pHs ._______/MA._______/'}`, 215, 202, { size: 6.8 });
     const colErr = [215, 274, 333, 395];
     filaCeldas(doc, 221, 15, colErr, ['Error 0,0', 'Error 15,0', 'Error 30,0'], { size: 7.5, bold: true });
     const err = (x) => (x === null || x === undefined ? '' : String(x).replace('.', ','));
@@ -320,7 +323,8 @@ export const pdfVerifMau = (d = {}) => {
     filaCeldas(doc, 148, 37, colPh, ['Buffer\npH', 'pH\nInicio', 'T°\nInicio', 'T° C\nInicio', 'Ph\nTérmino', 'T°\nTérmino', 'T° C\nTérmino', 'N°\nLote', 'Marca', 'Desviación'],
         { size: 5.6, bold: true, valign: 'top', pad: 2 });
     [['4,01', '3,90 - 4,10 pH'], ['7,01', '6,90 – 7,10 pH'], ['10,01', '9,90 – 10,10 pH']].forEach(([b, desv], i) => {
-        filaCeldas(doc, 185 + i * 14.5, 14.5, colPh, [b, '', '', '', '', '', '', '', '', desv],
+        const f = v.tabla_ph?.[i] || {};
+        filaCeldas(doc, 185 + i * 14.5, 14.5, colPh, [b, ...[f.ph_inicio, f.t_inicio, f.tc_inicio, f.ph_termino, f.t_termino, f.tc_termino].map(conComa), f.lote, f.marca, desv],
             (k) => ({ size: k === 9 ? 6.5 : 6, bold: k === 0, align: 'left', pad: 2 }));
     });
 
@@ -331,10 +335,10 @@ export const pdfVerifMau = (d = {}) => {
         (i) => ({ size: i === 0 ? 7.5 : 5.6, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
     const siNo = (b) => (b === true ? 'SI' : b === false ? 'NO' : '');
     const conHora = (et, hora) => (texto(hora) ? `${et}  ${texto(hora)}` : et);
-    filaCeldas(doc, 285, 17, colNv, [conHora('Inicio', v.hora_inicio), v.nivel_real, v.nivel_equipo, siNo(v.acepta_nivel), v.volumen_obtenido, v.volumen_real, siNo(v.acepta_volumen)],
+    filaCeldas(doc, 285, 17, colNv, [conHora('Inicio', v.hora_inicio), conComa(v.nivel_real), conComa(v.nivel_equipo), siNo(v.acepta_nivel), conComa(v.volumen_obtenido), conComa(v.volumen_real), siNo(v.acepta_volumen)],
         (i) => ({ size: i === 0 ? 6 : 7.5, bold: i === 0, align: i === 0 ? 'left' : 'center', pad: 2, valign: i === 0 ? 'top' : 'center' }));
-    filaCeldas(doc, 302, 17, colNv, [conHora('Término', v.hora_termino), '', '', '', '', '', ''],
-        (i) => ({ size: 6, bold: true, align: 'left', pad: 2, valign: 'top' }));
+    filaCeldas(doc, 302, 17, colNv, [conHora('Término', v.hora_termino), conComa(v.nivel_real_termino), conComa(v.nivel_equipo_termino), siNo(v.acepta_nivel_termino), conComa(v.volumen_obtenido_termino), conComa(v.volumen_real_termino), siNo(v.acepta_volumen_termino)],
+        (i) => ({ size: i === 0 ? 6 : 7.5, bold: i === 0, align: i === 0 ? 'left' : 'center', pad: 2, valign: i === 0 ? 'top' : 'center' }));
 
     escribir(doc, 'Observaciones:', 85, 343, { size: 7.5, bold: true });
     escribir(doc, texto(v.observaciones), 85, 357, { size: 8, width: 440 });
@@ -431,7 +435,8 @@ export const pdfListaMateriales = (d = {}) => {
     escribir(doc, 'EQUIPOS E INSTRUMENTOS TERRENO', 0, y + 10, { size: 6.8, bold: true, width: 612, align: 'center' });
     y = tablaMateriales(doc, y + 20, DISPOSICION_MATERIALES.equipos, v.items);
 
-    firmaFinal(doc, Math.max(y + 28, 625), v, 202, 409);
+    // La imagen de la firma sube 46 pt sobre su línea: con menos separación tapa las últimas filas de la tabla.
+    firmaFinal(doc, Math.max(y + 48, 625), v, 202, 409);
     pie(doc, F);
     doc.end();
     return listo;

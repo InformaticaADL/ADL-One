@@ -13,7 +13,8 @@ const router = express.Router();
 router.use(authenticate);
 
 // Mientras la migración no cree el permiso propio, vale el acceso de G. Calidad o la gestión de equipos.
-const permiso = verifyPermission(['MA_VERIF_TERRENO', 'GC_ACCESO', 'MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP']);
+// Los rellena el muestreador; los ven Calidad y Área Técnica.
+const permiso = verifyPermission(['MA_VERIF_TERRENO', 'GC_ACCESO', 'MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP', 'GC_PM_FIRMA_TECNICA']);
 
 const manejar = (fn, mensaje) => async (req, res) => {
     try {

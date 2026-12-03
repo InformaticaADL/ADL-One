@@ -37,16 +37,18 @@ export const TIPOS = {
         // Las completa el muestreador: desde G.C. MAM sólo se revisan las ya firmadas, no se crean ni se editan.
         soloConsulta: true,
         columnas: [...COMUNES, 'fecha_verificacion', 'hora_verificacion', 'responsable_muestreo', 'lugar_muestreo',
-            'id_equipo', 'codigo_equipo', 'id_sonda_caudal', 'codigo_sonda_caudal', 'error_t0', 'error_t15', 'error_t30',
+            'id_equipo', 'codigo_equipo', 'id_sonda_caudal', 'codigo_sonda_caudal', 'id_sonda_ph', 'codigo_sonda_ph', 'error_t0', 'error_t15', 'error_t30',
             'nivel_real', 'nivel_equipo', 'acepta_nivel', 'volumen_obtenido', 'volumen_real', 'acepta_volumen',
-            'hora_inicio', 'hora_termino'],
-        json: ['items'],
+            'hora_inicio', 'hora_termino', 'nivel_real_termino', 'nivel_equipo_termino', 'acepta_nivel_termino',
+            'volumen_obtenido_termino', 'volumen_real_termino', 'acepta_volumen_termino'],
+        json: ['items', 'tabla_ph'],
         desdeFolio: (m) => ({
             folio_foma: m.folio, id_agendamam: m.id_agendamam, fecha_verificacion: m.fecha, hora_verificacion: m.hora,
             responsable_muestreo: m.muestreador, lugar_muestreo: m.lugar_muestreo, empresa: m.empresa,
             id_equipo: m.sugerencias.mau?.id_equipo ?? null, codigo_equipo: m.sugerencias.mau?.codigo ?? null,
             id_sonda_caudal: m.sugerencias.sonda_caudal?.id_equipo ?? null, codigo_sonda_caudal: m.sugerencias.sonda_caudal?.codigo ?? null,
-            error_t0: m.sugerencias.mau?.error_t0 ?? null, error_t15: m.sugerencias.mau?.error_t15 ?? null, error_t30: m.sugerencias.mau?.error_t30 ?? null,
+            id_sonda_ph: m.sugerencias.sonda_ph?.id_equipo ?? null, codigo_sonda_ph: m.sugerencias.sonda_ph?.codigo ?? null,
+            error_t0: m.sugerencias.sonda_ph?.error_t0 ?? null, error_t15: m.sugerencias.sonda_ph?.error_t15 ?? null, error_t30: m.sugerencias.sonda_ph?.error_t30 ?? null,
             hora_inicio: m.hora, hora_termino: m.hora_termino,
         }),
     },
@@ -62,6 +64,16 @@ export const TIPOS = {
             muestreador: m.muestreador, caracteristica: m.caracteristica,
         }),
     },
+};
+
+/** Folios OI-FoMa-01 de los muestreos que cubre un documento, o null si aún no tienen. */
+const foliosDeSusMuestreos = async (tipo, id) => {
+    const pool = await getConnection();
+    const r = await pool.request().input('t', sql.VarChar(12), tipo).input('d', sql.Int, Number(id)).query(`
+        SELECT DISTINCT a.Folio AS folio FROM mae_ma_documento_servicio l
+        JOIN App_Ma_Agenda_MUESTREOS a ON a.id_agendamam = l.id_agendamam
+        WHERE l.tipo = @t AND l.id_documento = @d AND a.Folio IS NOT NULL ORDER BY a.Folio`);
+    return r.recordset.map((x) => String(x.folio).trim()).filter((f) => f && f !== '0').join(', ') || null;
 };
 
 const tipoDe = (nombre) => TIPOS[nombre] || (() => { throw error('Formulario desconocido.', 404); })();
@@ -141,6 +153,8 @@ const servicio = {
         if (estado) { req.input('estado', sql.VarChar(15), String(estado)); where.push('estado = @estado'); }
         const r = await req.query(`
             SELECT ${t.pk} AS id, folio_foma, empresa, CONVERT(VARCHAR(10), ${t.fecha}, 23) AS fecha,
+                   (SELECT LTRIM(RTRIM(c.nombre_centro)) FROM mae_centro c WHERE c.id_centro = ${t.tabla}.id_centro) AS centro,
+                   CONVERT(VARCHAR(10), fecha_visita, 23) AS fecha_visita,
                    estado, nombre_crea, nombre_firma, fecha_creacion
             FROM ${t.tabla} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
             ORDER BY ${t.fecha} DESC, ${t.pk} DESC`);
@@ -158,6 +172,12 @@ const servicio = {
         const fila = r.recordset[0];
         if (!fila) throw error('No se encontró el formulario.', 404);
         if (fila[t.fecha] instanceof Date) fila[t.fecha] = fila[t.fecha].toISOString().slice(0, 10);
+        // Documentos de visita: centro y día para mostrarlos
+        if (fila.id_centro) {
+            fila.centro = (await pool.request().input('c', sql.Numeric(10, 0), Number(fila.id_centro))
+                .query('SELECT LTRIM(RTRIM(nombre_centro)) AS n FROM mae_centro WHERE id_centro = @c')).recordset[0]?.n || null;
+            if (fila.fecha_visita instanceof Date) fila.fecha_visita = fila.fecha_visita.toISOString().slice(0, 10);
+        }
         if (fila.estado === 'BORRADOR' && fila.folio_foma && !t.soloConsulta) {
             try {
                 const { campos } = await this.previo(nombre, fila.folio_foma);
@@ -247,7 +267,9 @@ const servicio = {
     async pdf(nombre, id) {
         const t = tipoDe(nombre);
         const v = await this.obtener(nombre, id);
-        const buffer = await t.pdf({ v, encabezado: await revisionDocumentalService.encabezado(t.codigo) });
+        // Los documentos llenados antes de la visita todavía no tienen folio: se toma de sus muestreos al generar el PDF.
+        const folio = v.folio_foma || await foliosDeSusMuestreos(nombre, id);
+        const buffer = await t.pdf({ v: { ...v, folio_foma: folio }, encabezado: await revisionDocumentalService.encabezado(t.codigo) });
         return { buffer, nombre: `${t.codigo} ${v.folio_foma || id}.pdf` };
     },
 
@@ -259,5 +281,5 @@ const servicio = {
     },
 };
 
-export { derivadas };
+export { derivadas, tipoSql };
 export default servicio;

@@ -10,13 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Timeline } from '@/components/ui/timeline';
+import HistorialSolicitud from './HistorialSolicitud';
+import { historialDeSolicitud, presentarCodigo } from '../utils/historialSolicitud';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import {
     IconFileText, IconCalendar, IconUser, IconAlertCircle, IconDownload, IconCheck, IconX,
     IconSearch, IconArrowUpRight, IconLock, IconMapPin, IconDeviceDesktop, IconAlertTriangle,
-    IconArrowsExchange, IconHistory, IconArrowRight, IconChevronDown, IconChevronUp, IconCheckbox, IconBan,
+    IconArrowsExchange, IconHistory, IconChevronDown, IconChevronUp, IconCheckbox, IconBan,
     IconInfoCircle,
 } from '@tabler/icons-react';
 
@@ -32,10 +33,7 @@ const formatCodeValue = (value: string | null | undefined): string => {
     if (!value) return 'N/A';
     const upper = String(value).trim().toUpperCase();
     if (CODE_VALUE_MAP[upper]) return CODE_VALUE_MAP[upper];
-    return String(value)
-        .replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase())
-        .replace(/\bDe\b/g, 'de').replace(/\bDel\b/g, 'del').replace(/\bY\b/g, 'y')
-        .replace(/\bEn\b/g, 'en').replace(/\bA\b/g, 'a');
+    return presentarCodigo(value);
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -55,23 +53,6 @@ const priorityClass = (p?: string) => {
     if (priority === 'ALTA' || priority === 'CRITICO' || priority === 'URGENTE') return 'text-destructive';
     if (priority === 'MEDIA') return 'text-warning';
     return 'text-primary';
-};
-
-const bulletColor = (action: string): string => {
-    const a = action.toUpperCase();
-    if (a.includes('ACEPTADA') || a.includes('APROBAD')) return 'var(--sc-success)';
-    if (a.includes('REALIZADA')) return 'var(--sc-success)';
-    if (a.includes('RECHAZAD')) return 'var(--sc-destructive)';
-    if (a.includes('REVISION')) return 'var(--sc-primary)';
-    if (a.includes('DERIVAD')) return '#722ed1';
-    return 'var(--sc-muted-foreground)';
-};
-const actionBadgeVariant = (action: string): BadgeVariant => {
-    const a = action.toUpperCase();
-    if (a.includes('ACEPTADA') || a.includes('APROBAD') || a.includes('REALIZADA')) return 'success';
-    if (a.includes('RECHAZAD')) return 'destructive';
-    if (a.includes('REVISION')) return 'default';
-    return 'outline';
 };
 
 // Solicitudes que cambian un equipo (_form_type): al aceptarlas se abre el equipo en Gestión de Equipos para aplicarlas.
@@ -134,28 +115,7 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
     const isCreator = Number(request?.id_solicitante) === Number(user?.id);
     const canCancel = !isClosed && request?.estado === 'PENDIENTE' && isCreator;
 
-    const actionHistory = useMemo(() => {
-        if (!request) return [];
-        const items: { date: string; action: string; user: string; observation: string; type: string }[] = [];
-        (request.conversacion || []).forEach((msg: any) => {
-            if (msg.es_sistema) {
-                let action = msg.mensaje || '';
-                let obs = '';
-                const match = action.match(/^Cambio de estado a ([^:]+)(?::\s*(.+))?$/);
-                if (match) { action = match[1].trim(); obs = match[2]?.trim() || ''; }
-                items.push({ date: msg.fecha, action, user: msg.nombre_usuario || 'Sistema', observation: obs, type: 'status' });
-            }
-        });
-        (request.historial_derivaciones || []).forEach((d: any) => {
-            items.push({
-                date: d.fecha,
-                action: `Derivada → ${d.usuario_destino || d.rol_destino || d.area_destino || 'Otro destino'}`,
-                user: d.usuario_origen || 'Sistema', observation: d.motivo || '', type: 'derivation',
-            });
-        });
-        items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        return items;
-    }, [request]);
+    const actionHistory = useMemo(() => historialDeSolicitud(request), [request]);
 
     const openObservationModal = (actionType: string) => { setPendingAction(actionType); setObsText(''); setObsModalOpen(true); };
 
@@ -542,7 +502,7 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
 
             {/* History */}
             <Card ref={historyRef} className="p-4">
-                <button type="button" className="flex w-full items-center justify-between border-none bg-transparent p-0" onClick={() => setHistoryOpen(!historyOpen)}>
+                <button type="button" className="flex w-full items-center justify-between border-none bg-transparent p-0" onClick={() => setHistoryOpen(!historyOpen)} aria-expanded={historyOpen}>
                     <div className="flex items-center gap-2">
                         <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><IconHistory size={17} /></span>
                         <span className="text-base font-semibold text-foreground">Historial de Acciones</span>
@@ -552,25 +512,8 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
                 </button>
                 {historyOpen && (
                     actionHistory.length > 0 ? (
-                        <div className="mt-4 max-h-80 overflow-y-auto">
-                            <Timeline items={actionHistory.map((item, i) => ({
-                                key: i,
-                                color: bulletColor(item.action),
-                                dot: item.type === 'derivation' ? <IconArrowRight size={14} color={bulletColor(item.action)} /> : undefined,
-                                content: (
-                                    <div>
-                                        <div className="mb-0.5 flex flex-wrap items-center gap-2">
-                                            <Badge variant={actionBadgeVariant(item.action)}>{formatCodeValue(item.action)}</Badge>
-                                            <span className="text-[11px] text-muted-foreground">
-                                                {new Date(item.date).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-                                        </div>
-                                        <div className="text-[13px] text-muted-foreground">
-                                            <span className="font-semibold text-foreground">{item.user || 'Sistema'}</span> • {item.observation || 'Sin detalle'}
-                                        </div>
-                                    </div>
-                                ),
-                            }))} />
+                        <div className="mt-4 max-h-96 overflow-y-auto pr-1">
+                            <HistorialSolicitud entradas={actionHistory} />
                         </div>
                     ) : (
                         <span className="block py-4 text-center text-sm text-muted-foreground">Sin movimientos registrados.</span>

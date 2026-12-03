@@ -10,8 +10,10 @@ const error = (message, statusCode = 400) => Object.assign(new Error(message), {
 
 // Prefijo del código del equipo (pHp.71/MA.PM) → para qué sirve en estos formularios.
 const FAMILIA = {
-    pHp: 'ph', MpH: 'ph', pHs: 'ph',
-    MOD: 'oxigeno', SOD: 'oxigeno',
+    // Cada campo pide un medidor o una sonda: no se mezclan en las listas.
+    pHp: 'ph', MpH: 'ph',
+    pHs: 'sonda_ph',
+    MOD: 'oxigeno',
     MCL: 'cloro',
     MAU: 'mau',
     MCA: 'sonda_caudal',
@@ -132,6 +134,7 @@ const datosDeFolio = async (folio) => {
             cloro: usados.find((x) => x.familia === 'cloro') || null,
             mau: usados.find((x) => x.familia === 'mau') || null,
             sonda_caudal: usados.find((x) => x.familia === 'sonda_caudal') || null,
+            sonda_ph: usados.find((x) => x.familia === 'sonda_ph') || null,
         },
     };
 };

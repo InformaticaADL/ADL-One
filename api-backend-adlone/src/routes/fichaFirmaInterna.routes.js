@@ -2,6 +2,7 @@ import express from 'express';
 import { protectInternalService } from '../middlewares/protectInternalService.js';
 import fichaFirmaService from '../services/fichaFirma.service.js';
 import puestaMarchaService from '../services/puestaMarcha.service.js';
+import documentosPreviosService from '../services/documentosPrevios.service.js';
 import verificacionMuestreadorService from '../services/verificacionTemperaturaMuestreador.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
@@ -33,6 +34,30 @@ router.get('/muestreador/:idMuestreador/pendientes', manejar(async (req, res, m)
     // Puestas en marcha por rellenar: se habilitan cuando el muestreador firma la recepción del equipo.
     puestas_marcha: await puestaMarchaService.pendientesMuestreador(m),
 }), 'No se pudieron leer los documentos por firmar'));
+
+// ── Documentos previos a la visita (OI-FoMa-19, OI-FoMa-03, OI-FoGe-26). Antes de /:idFicha para que no tome «previos» como una ficha.
+router.get('/muestreador/:idMuestreador/previos', manejar(async (req, res, m) => successResponse(res, {
+    visitas: await documentosPreviosService.visitas(m),
+    firma_registrada: await verificacionMuestreadorService.tieneFirma(m),
+}), 'No se pudieron leer los documentos de las visitas'));
+
+router.get('/muestreador/:idMuestreador/previos/opciones', manejar(async (req, res, m) =>
+    successResponse(res, await documentosPreviosService.opciones(m)), 'No se pudieron leer las opciones de los formularios'));
+
+router.get('/muestreador/:idMuestreador/previos/agenda/:idAgenda', manejar(async (req, res, m) => {
+    const idAgenda = Number(req.params.idAgenda);
+    if (!Number.isInteger(idAgenda) || idAgenda <= 0) return errorResponse(res, 'Solicitud no válida', 400);
+    return successResponse(res, { documentos: await documentosPreviosService.deAgenda(m, idAgenda) });
+}, 'No se pudieron leer los documentos del muestreo'));
+
+router.get('/muestreador/:idMuestreador/previos/:tipo/:idDocumento/pdf', manejar(async (req, res, m) =>
+    enviarPdf(res, (await documentosPreviosService.pdfMuestreador(m, req.params.tipo, Number(req.params.idDocumento) || 0)).buffer), 'No se pudo generar el documento'));
+
+router.post('/muestreador/:idMuestreador/previos/:tipo/vista-previa', manejar(async (req, res, m) =>
+    enviarPdf(res, (await documentosPreviosService.vistaPrevia(m, req.params.tipo, req.body || {})).buffer), 'No se pudo generar la vista previa'));
+
+router.post('/muestreador/:idMuestreador/previos/:tipo', manejar(async (req, res, m) =>
+    successResponse(res, await documentosPreviosService.enviar(m, req.params.tipo, req.body || {}), 'Documento enviado'), 'No se pudo enviar el documento'));
 
 router.get('/muestreador/:idMuestreador/historial', manejar(async (req, res, m) => successResponse(res, {
     fichas: await fichaFirmaService.historialMuestreador(m),
