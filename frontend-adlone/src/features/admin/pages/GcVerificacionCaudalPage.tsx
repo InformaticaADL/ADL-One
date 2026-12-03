@@ -104,7 +104,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                 title="Verificación Sonda Caudal"
                 subtitle="Formulario OI-FoGe-30 · Verificación intermedia semestral (±10 %) contra el equipo de referencia."
                 onBack={onBack}
-                breadcrumbItems={[activeModule === 'medio_ambiente' ? { label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') } : { label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación Sonda Caudal' }]}
+                breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Verificación Sonda Caudal' }]}
                 rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
             />
 

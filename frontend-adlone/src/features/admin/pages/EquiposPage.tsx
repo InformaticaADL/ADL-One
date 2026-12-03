@@ -1532,7 +1532,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     subtitle="Administra y supervisa los equipos de medición del sistema."
                     onBack={onBack}
                     rightSection={<BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />}
-                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
                 />
 
                 {/* Misma botonera segmentada que el resto de los listados (borde, fondo

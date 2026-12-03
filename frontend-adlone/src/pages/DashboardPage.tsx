@@ -28,6 +28,8 @@ import { GcEquiposDashboardPage } from '../features/admin/pages/GcEquiposDashboa
 import { GcCalendarioVencimientosPage } from '../features/admin/pages/GcCalendarioVencimientosPage';
 import { GcVerificacionTemperaturaPage } from '../features/admin/pages/GcVerificacionTemperaturaPage';
 import { GcArchivoFichasPage } from '../features/admin/pages/GcArchivoFichasPage';
+import { GcFichasGestionCalidadPage } from '../features/admin/pages/GcFichasGestionCalidadPage';
+import { temaFichasPorId } from '../features/admin/utils/fichasGestionCalidad';
 import { GcNuevoEquipoPage } from '../features/admin/pages/GcNuevoEquipoPage';
 import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
 import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
@@ -150,6 +152,12 @@ const DashboardPage = () => {
                 <GcArchivoFichasPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
             </ProtectedContent>
         );
+        // Fichas: todas juntas (gc-fichas-gc) o las de un tema (gc-fichas-contratacion, -capacitacion, …).
+        if (activeSubmodule === 'gc-fichas-gc' || temaFichasPorId(activeSubmodule)) return (
+            <ProtectedContent permission={['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']}>
+                <GcFichasGestionCalidadPage key={activeSubmodule} tema={temaFichasPorId(activeSubmodule)} onBack={() => setActiveSubmodule('')} />
+            </ProtectedContent>
+        );
         if (activeSubmodule === 'gc-nuevo-equipo') return (
             <ProtectedContent permission="AI_MA_CREAR_EQUIPO">
                 <GcNuevoEquipoPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
@@ -194,6 +202,7 @@ const DashboardPage = () => {
         // Destino de cada subcategoría del menú de Gestión de Calidad: una pantalla propia con los
         // submódulos como tarjetas, igual que los demás hubs de Admin. Información.
         if (activeSubmodule === 'gc-hub-mam') return <AdminGcHub seccion="mam" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
+        if (activeSubmodule === 'gc-hub-tecnicos') return <AdminGcHub seccion="tec" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
         if (activeSubmodule === 'gc-hub-cal') return <AdminGcHub seccion="cal" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
         // Calidad → Quejas y apelaciones (datos en la base de ADLWeb). El acceso lo valida el backend por rol
         // (Gestión de Calidad e Informática); la página muestra el aviso si el servidor lo rechaza.
@@ -208,7 +217,7 @@ const DashboardPage = () => {
         if (activeSubmodule === 'gc-auditorias') return <GcAuditoriasPage onBack={() => setActiveSubmodule('gc-hub-cal')} />;
         if (activeSubmodule === 'gc-acciones') return <GcAccionesCorrectivasPage onBack={() => setActiveSubmodule('gc-hub-cal')} />;
         if (activeSubmodule === 'gc-hub-lab') return <AdminGcHub seccion="lab" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
-        if (activeSubmodule === 'admin-muestreadores') return <MuestreadoresPage onBack={() => setActiveSubmodule('')} />;
+        if (activeSubmodule === 'admin-muestreadores') return <MuestreadoresPage onBack={() => setActiveSubmodule(activeModule === 'gestion_calidad' ? 'gc-hub-tecnicos' : '')} />;
         if (activeSubmodule === 'admin-usuarios-gem') return <GemUsuariosPage onBack={() => setActiveSubmodule('')} />;
 if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => setActiveSubmodule('')} />;
 

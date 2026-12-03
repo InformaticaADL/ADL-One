@@ -74,7 +74,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
 
     const { showToast } = useToast();
     const { hasPermission } = useAuth();
-    const { pendingRequestId } = useNavStore();
+    const { pendingRequestId, activeModule, setActiveSubmodule } = useNavStore();
 
     const isMobile = useMediaQuery('(max-width: 768px)');
 
@@ -426,7 +426,9 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                     title="Gestión de Muestreadores"
                     subtitle={!isMobile ? 'Administra el personal de muestreo técnico y sus firmas digitales autorizadas.' : undefined}
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'Muestreadores' }]}
+                    breadcrumbItems={activeModule === 'gestion_calidad'
+                        ? [{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Técnicos', onClick: () => setActiveSubmodule('gc-hub-tecnicos') }, { label: 'Muestreadores' }]
+                        : [{ label: 'Muestreadores' }]}
                     rightSection={
                         <div className="flex w-full gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
                             <ProtectedContent permission="MU_EXP">

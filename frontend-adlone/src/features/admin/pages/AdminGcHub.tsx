@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange, IconShieldLock } from '@tabler/icons-react';
+import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange, IconShieldLock, IconUsers } from '@tabler/icons-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
@@ -9,8 +9,8 @@ import { esAreaSistemaCalidad } from '../utils/areasRoles';
 interface Props {
     onNavigate: (view: string) => void;
     onBack: () => void;
-    /** Qué subcategoría de Gestión de Calidad mostrar: Medio Ambiente (con sus submódulos), Calidad (quejas y apelaciones) o Laboratorio (sin los suyos propios todavía). */
-    seccion: 'mam' | 'cal' | 'lab';
+    /** Qué panel de Gestión de Calidad mostrar: Equipos MAM, Técnicos (de Medio Ambiente), Calidad (quejas y apelaciones) o Laboratorio (sin los suyos propios todavía). */
+    seccion: 'mam' | 'tec' | 'cal' | 'lab';
 }
 
 // Calidad: submódulos del sistema de gestión de calidad. Sus datos viven en la base de ADLWeb
@@ -215,6 +215,30 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
         );
     }
 
+    // Técnicos de Gestión de Calidad Medio Ambiente: el personal técnico (hoy, los muestreadores).
+    if (seccion === 'tec') {
+        const opcionesTecnicos: HubOption[] = [
+            {
+                id: 'admin-muestreadores',
+                label: 'Muestreadores',
+                icon: <IconUsers size={20} stroke={1.75} />,
+                description: 'Muestreadores activos, su firma, su estado (en entrenamiento u operativo) y sus datos.',
+                grupo: 'Técnicos',
+            },
+        ].filter(() => hasPermission(['MA_MUESTREADORES', 'GC_ACCESO']));
+        return (
+            <div className="shadcn-scope w-full p-4 md:p-6">
+                <PageHeader
+                    title="Técnicos"
+                    subtitle="Personal técnico de Medio Ambiente."
+                    onBack={onBack}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Técnicos' }]}
+                />
+                <HubGrid options={opcionesTecnicos} onNavigate={onNavigate} emptyText="No tiene permisos para acceder a los técnicos." />
+            </div>
+        );
+    }
+
     if (seccion === 'lab') {
         return (
             <div className="shadcn-scope w-full p-4 md:p-6">
@@ -234,10 +258,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
     return (
         <div className="shadcn-scope w-full p-4 md:p-6">
             <PageHeader
-                title="Gestión de Calidad Medio Ambiente"
-                subtitle="Gestión de inventarios, validación de equipos y control de calidad ADL."
+                title="Equipos MAM"
+                subtitle="Inventario, puesta en marcha y verificaciones de los equipos de Medio Ambiente."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }]}
+                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM' }]}
             />
             <HubGrid options={visibleOptions} onNavigate={onNavigate} emptyText="No tiene permisos para acceder a las funcionalidades de este hub." />
         </div>

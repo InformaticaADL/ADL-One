@@ -80,7 +80,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
 
     // Se publica apenas entra, sin esperar a que carguen los datos.
     useEffect(() => {
-        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]);
+        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]);
         return () => setPageBreadcrumb([]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -156,7 +156,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                     title="Dashboard"
                     subtitle="Indicadores de equipos, verificaciones, puestas en marcha, traspasos y documentación de Gestión de Calidad Medio Ambiente."
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
+                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
                 />
                 <div className="mb-2 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                     {pestanas.map(({ k, label, icon: Icono }) => (

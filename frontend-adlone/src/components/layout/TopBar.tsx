@@ -36,6 +36,13 @@ const STATIC_MODULE_LABELS: Record<string, string> = {
     'gc-dashboard-equipos': 'Dashboard',
     'gc-calendario-vencimientos': 'Calendario de Vencimientos',
     'gc-archivo-fichas': 'Archivo de Fichas',
+    'gc-fichas-gc': 'Fichas',
+    'gc-fichas-contratacion': 'Contratación e Ingreso',
+    'gc-fichas-capacitacion': 'Capacitaciones',
+    'gc-fichas-entrenamiento': 'Planes de Entrenamiento',
+    'gc-fichas-competencias': 'Evaluaciones y Autorización de Competencias',
+    'gc-fichas-supervision': 'Supervisión y Monitoreo',
+    'gc-fichas-seguridad': 'Seguridad',
     'gc-verificacion-caudal': 'Verificación Caudal',
 };
 
@@ -244,8 +251,8 @@ export function RouteBreadcrumb({ scrolled }: { scrolled?: boolean }) {
     const primero = pageBreadcrumb[0];
     // «Gestión de Calidad» (menú) y «Gestión de Calidad» (título de sus páginas) son el MISMO módulo: sin esto la ruta decía «Inicio / Gestión de Calidad / Gestión de Calidad / …».
     const esCalidad = (t: string) => normalizar(t).includes('calidad');
-    // «Gestión de Calidad Medio Ambiente» / «… Laboratorio» son subsecciones, no el módulo repetido: se muestran.
-    const esSubseccionCalidad = (t: string) => /medioambiente|laboratorio/.test(normalizar(t));
+    // «Gestión de Calidad Medio Ambiente», «… Laboratorio» y «Fichas Gestión de Calidad» son subsecciones, no el módulo repetido: se muestran.
+    const esSubseccionCalidad = (t: string) => /medioambiente|laboratorio|fichasgestion/.test(normalizar(t));
     const aliasCalidad = !!primero && !!moduleLabel && esCalidad(primero.label) && esCalidad(moduleLabel) && !esSubseccionCalidad(primero.label);
     // Las páginas de Gestión de Calidad también se abren desde Admin. Info: se muestran siempre bajo «Gestión de Calidad» (donde viven en el menú), para que la
     // ruta sea la misma sin importar por dónde se entró.

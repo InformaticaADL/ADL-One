@@ -228,7 +228,7 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
     // su propia ruta de arriba, igual que las demás pantallas de Medio Ambiente en Gestión de Calidad.
     useEffect(() => {
         if (hideHeader) return;
-        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Calendario de Vencimientos' }]);
+        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Calendario de Vencimientos' }]);
         return () => setPageBreadcrumb([]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hideHeader]);

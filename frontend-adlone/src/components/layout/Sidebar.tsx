@@ -13,6 +13,7 @@ import { getIconComponent } from '../../config/iconRegistry';
 import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
 import { esAreaSistemaCalidad } from '../../features/admin/utils/areasRoles';
+import { TEMAS_FICHAS_GC } from '../../features/admin/utils/fichasGestionCalidad';
 import { CommandMenu } from './CommandMenu';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -111,6 +112,8 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     // «aparezcan» de golpe y empujen todo lo demás.
     const [menuCargando, setMenuCargando] = useState(() => !!token && dynamicModules.length === 0);
     const [openedModule, setOpenedModule] = useState<string | null>(activeModule);
+    // Subcategorías con un nivel más (Gestión de Calidad Medio Ambiente → Equipos MAM) que la persona abrió o cerró a mano.
+    const [subgruposAbiertos, setSubgruposAbiertos] = useState<Record<string, boolean>>({});
 
     // Notebooks con escalado de Windows alto (125-150%) le reportan al
     // navegador un viewport efectivo mucho más angosto que la resolución
@@ -252,15 +255,42 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     // Calidad (e Informática), la misma regla con que el backend protege sus datos.
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
         // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») ve solo Medio Ambiente y Muestreadores.
-        gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : [])],
+        gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : []),
+            // Formularios OI-FoGe-Rhu (solo ver), para quien entra a Gestión de Calidad.
+            ...(hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']) ? ['Fichas Gestión de Calidad'] : [])],
     };
     // Cada subcategoría no lista sus enlaces en el árbol del sidebar: lleva a su propia pantalla con
     // tarjetas (una por submódulo), igual que los demás hubs de Admin. Información.
     const HUB_DESTINO_POR_SUBGRUPO: Record<string, Record<string, string>> = {
-        gestion_calidad: { 'Medio Ambiente': 'gc-hub-mam', Calidad: 'gc-hub-cal', Laboratorio: 'gc-hub-lab' },
+        gestion_calidad: { 'Medio Ambiente': 'gc-hub-mam', Calidad: 'gc-hub-cal', Laboratorio: 'gc-hub-lab', 'Fichas Gestión de Calidad': 'gc-fichas-gc' },
     };
     // Nombre que se muestra en el menú; el subgrupo guardado en mae_menu_link sigue siendo "Medio Ambiente" / "Laboratorio".
-    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'Gestión de Calidad Medio Ambiente', Calidad: 'Calidad', Laboratorio: 'Gestión de Calidad Laboratorio' };
+    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'Gestión de Calidad Medio Ambiente', Calidad: 'Calidad', Laboratorio: 'Gestión de Calidad Laboratorio', 'Fichas Gestión de Calidad': 'Fichas' };
+    // Subcategorías que en vez de abrir su pantalla se despliegan en el menú con sus propias opciones; cada opción abre
+    // su panel de tarjetas. `pantallas` son los submódulos que la marcan como activa (su panel y lo que se abre desde él).
+    // `permiso`: quién ve la opción (sin él, todos los que ven la subcategoría). Un enlace del módulo cuya pantalla está en las
+    // `pantallas` de una opción (ej. Muestreadores dentro de Técnicos) ya no se repite suelto en la lista del módulo.
+    const HIJOS_POR_SUBGRUPO: Record<string, Record<string, { etiqueta: string; destino: string; pantallas: string[]; permiso?: string[] }[]>> = {
+        gestion_calidad: {
+            'Medio Ambiente': [
+                {
+                    etiqueta: 'Equipos MAM',
+                    destino: 'gc-hub-mam',
+                    pantallas: ['gc-hub-mam', 'admin-equipos-gestion', 'gc-nuevo-equipo', 'gc-traspasos', 'gc-dashboard-equipos', 'gc-calendario-vencimientos',
+                        'gc-puesta-marcha', 'gc-verificacion-temperatura', 'gc-verificacion-caudal', 'gc-verif-equipos-campo', 'gc-verif-mau', 'gc-lista-materiales', 'gc-archivo-fichas'],
+                },
+                {
+                    etiqueta: 'Técnicos',
+                    destino: 'gc-hub-tecnicos',
+                    pantallas: ['gc-hub-tecnicos', 'admin-muestreadores'],
+                    permiso: ['MA_MUESTREADORES', 'GC_ACCESO'],
+                },
+            ],
+            // Fichas: un botón por tema; cada uno abre el panel con los formularios de ese tema.
+            'Fichas Gestión de Calidad': TEMAS_FICHAS_GC.map((t) => ({ etiqueta: t.etiqueta, destino: t.id, pantallas: [t.id] })),
+        },
+    };
+    const CLASE_ITEM_SUBMENU = 'relative flex min-h-7 w-full min-w-0 data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:-left-[10px] data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-primary -translate-x-px items-center gap-2 rounded-md px-2 py-1 text-left text-[0.875rem] leading-5 text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:shadow-[inset_2px_0_0_var(--sc-mark)]';
 
     const renderLinkItem = (moduleId: string, link: DynamicModuleLink, isOpen: boolean) => {
         const active = activeSubmodule === link.id && activeModule === moduleId;
@@ -298,11 +328,26 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         // Sin subgrupos, exactamente como antes. Con ellos, el resto de los enlaces (si queda alguno sin
         // subgrupo asignado) se muestra primero, plano; cada subcategoría se muestra como un solo ítem que
         // lleva a su propia pantalla de tarjetas, no a una lista anidada de enlaces.
-        const sinGrupo = subgrupos?.length ? filteredLinks.filter((l) => !l.subgrupo || !subgrupos.includes(l.subgrupo)) : filteredLinks;
+        const pantallasDeHijos = new Set(Object.values(HIJOS_POR_SUBGRUPO[id] ?? {}).flat().flatMap((h) => h.pantallas));
+        const sinGrupo = (subgrupos?.length ? filteredLinks.filter((l) => !l.subgrupo || !subgrupos.includes(l.subgrupo)) : filteredLinks)
+            .filter((l) => !pantallasDeHijos.has(l.id));
         const destinoDe = (nombre: string) => HUB_DESTINO_POR_SUBGRUPO[id]?.[nombre];
         const irASubgrupo = (nombre: string) => {
             const destino = destinoDe(nombre);
             if (destino) { setActiveModule(id); handleLeafClick(destino); }
+        };
+        const hijosDe = (nombre: string) => HIJOS_POR_SUBGRUPO[id]?.[nombre]?.filter((h) => !h.permiso || hasPermission(h.permiso));
+        const hijoActivo = (h: { pantallas: string[] }) => activeModule === id && !!activeSubmodule && h.pantallas.includes(activeSubmodule);
+        const irAHijo = (destino: string) => { setActiveModule(id); handleLeafClick(destino); };
+        // Abierta si la persona la abrió, o si se está en una de sus pantallas (y no la cerró a mano).
+        const subgrupoAbierto = (nombre: string) => {
+            const clave = `${id}/${nombre}`;
+            if (clave in subgruposAbiertos) return subgruposAbiertos[clave];
+            return (hijosDe(nombre) ?? []).some(hijoActivo);
+        };
+        const alternarSubgrupo = (nombre: string) => {
+            const clave = `${id}/${nombre}`;
+            setSubgruposAbiertos((prev) => ({ ...prev, [clave]: !subgrupoAbierto(nombre) }));
         };
 
         // Contraído: no hay espacio para el árbol, así que las subopciones se
@@ -333,15 +378,33 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                                 Inicio de {label}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            {subgrupos?.map((nombre) => (
-                                <DropdownMenuItem
-                                    key={nombre}
-                                    className={activeSubmodule === destinoDe(nombre) ? 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--sc-mark)]' : undefined}
-                                    onSelect={() => irASubgrupo(nombre)}
-                                >
-                                    {ETIQUETA_SUBGRUPO[nombre] ?? nombre}
-                                </DropdownMenuItem>
-                            ))}
+                            {subgrupos?.map((nombre) => {
+                                const hijos = hijosDe(nombre);
+                                // Con opciones propias: el nombre de la subcategoría como título y sus opciones debajo.
+                                if (hijos) return (
+                                    <div key={nombre}>
+                                        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{ETIQUETA_SUBGRUPO[nombre] ?? nombre}</DropdownMenuLabel>
+                                        {hijos.map((h) => (
+                                            <DropdownMenuItem
+                                                key={h.destino}
+                                                className={cn('ps-5', hijoActivo(h) && 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--sc-mark)]')}
+                                                onSelect={() => irAHijo(h.destino)}
+                                            >
+                                                {h.etiqueta}
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </div>
+                                );
+                                return (
+                                    <DropdownMenuItem
+                                        key={nombre}
+                                        className={activeSubmodule === destinoDe(nombre) ? 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--sc-mark)]' : undefined}
+                                        onSelect={() => irASubgrupo(nombre)}
+                                    >
+                                        {ETIQUETA_SUBGRUPO[nombre] ?? nombre}
+                                    </DropdownMenuItem>
+                                );
+                            })}
                             {sinGrupo.map((link) => {
                                 const active = activeSubmodule === link.id;
                                 return (
@@ -383,6 +446,42 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                         <ul className="mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-s border-sidebar-border/60 px-2.5 py-0.5">
                             {!subgrupos?.length && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
                             {subgrupos?.map((nombre) => {
+                                const hijos = hijosDe(nombre);
+                                if (hijos) {
+                                    // Se despliega en el menú; cada opción abre su panel de tarjetas.
+                                    const abierto = subgrupoAbierto(nombre);
+                                    return (
+                                        <li key={nombre}>
+                                            <button
+                                                type="button"
+                                                tabIndex={isOpen ? 0 : -1}
+                                                aria-expanded={abierto}
+                                                onClick={() => alternarSubgrupo(nombre)}
+                                                className={CLASE_ITEM_SUBMENU}
+                                            >
+                                                <span className="flex-1">{ETIQUETA_SUBGRUPO[nombre] ?? nombre}</span>
+                                                <IconChevronRight size={14} className={cn('ms-auto shrink-0 transition-transform duration-200', abierto && 'rotate-90')} />
+                                            </button>
+                                            <Colapsable abierto={abierto}>
+                                                <ul className="ms-2 mt-1 flex min-w-0 flex-col gap-1 border-s border-sidebar-border/60 ps-2.5">
+                                                    {hijos.map((h) => (
+                                                        <li key={h.destino}>
+                                                            <button
+                                                                type="button"
+                                                                tabIndex={isOpen && abierto ? 0 : -1}
+                                                                data-active={hijoActivo(h) ? 'true' : undefined}
+                                                                onClick={() => irAHijo(h.destino)}
+                                                                className={CLASE_ITEM_SUBMENU}
+                                                            >
+                                                                <span>{h.etiqueta}</span>
+                                                            </button>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </Colapsable>
+                                        </li>
+                                    );
+                                }
                                 const active = activeSubmodule === destinoDe(nombre);
                                 return (
                                     <li key={nombre}>
@@ -391,7 +490,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                                             tabIndex={isOpen ? 0 : -1}
                                             data-active={active ? 'true' : undefined}
                                             onClick={() => irASubgrupo(nombre)}
-                                            className="relative flex min-h-7 w-full min-w-0 data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:-left-[10px] data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-primary -translate-x-px items-center gap-2 rounded-md px-2 py-1 text-left text-[0.875rem] leading-5 text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:shadow-[inset_2px_0_0_var(--sc-mark)]"
+                                            className={CLASE_ITEM_SUBMENU}
                                         >
                                             <span>{ETIQUETA_SUBGRUPO[nombre] ?? nombre}</span>
                                         </button>
