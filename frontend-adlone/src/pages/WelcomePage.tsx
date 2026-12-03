@@ -11,6 +11,7 @@ import { useNavStore } from '../store/navStore';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotificationStore } from '../store/notificationStore';
 import { fichaService } from '../features/medio-ambiente/services/ficha.service';
+import { ResumenGcInicio } from '../features/admin/components/ResumenGcInicio';
 import fondoLogin from '../assets/images/fondo-login.png';
 
 interface FilaVisita { id: number; puntos: number; centro: string; empresa: string; programa: string; desde: string; dias: number; motivo?: string | null }
@@ -128,7 +129,9 @@ export const WelcomePage: React.FC = () => {
     const verOperacion = hasPermission(['MA_CALENDARIO_ACCESO', 'MA_COORDINACION_ACCESO', 'FI_ASIG_GRUPO']);
     const cantidadTarjetas = [hasPermission('FI_CREAR'), hasPermission(['FI_APROBAR_TEC', 'FI_RECHAZAR_TEC']), hasPermission(['FI_APROBAR_COO', 'FI_RECHAZAR_COO']), hasPermission('FI_ASIG_GRUPO')].filter(Boolean).length;
     const Relleno = ({ alto }: { alto: number }) => <div aria-hidden="true" className="animate-pulse rounded-xl border border-border bg-muted/40" style={{ height: alto }} />;
-    const sinNada = !cargando && resumen && !resumen.comercial && !resumen.tecnica && !resumen.coordinacion && !resumen.programar && !resumen.operacion;
+    // Gestión de Calidad Medio Ambiente: mismos permisos que su panel de tarjetas.
+    const verGc = hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
+    const sinNada = !verGc && !cargando && resumen && !resumen.comercial && !resumen.tecnica && !resumen.coordinacion && !resumen.programar && !resumen.operacion;
     const novedades = [...notificaciones].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 5);
     const fecha = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -153,6 +156,9 @@ export const WelcomePage: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-8 px-6 py-8 md:px-10">
+                {/* Gestión de Calidad Medio Ambiente: vencimientos, puestas en marcha, solicitudes y firmas */}
+                {verGc && <ResumenGcInicio />}
+
                 {/* La operación de hoy */}
                 {cargando && verOperacion && (
                     <section aria-busy="true">
