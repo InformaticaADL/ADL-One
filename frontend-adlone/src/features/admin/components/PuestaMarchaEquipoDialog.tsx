@@ -68,7 +68,8 @@ export const PuestaMarchaEquipoDialog: React.FC<Props> = ({ equipo, onClose, onF
             )}
             {abierta !== null && (
                 <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); setRecarga((r) => r + 1); }} onCambio={() => setRecarga((r) => r + 1)} verPdf={verPdf}
-                    onRellenar={(d) => { setAbierta(null); setNueva({ rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }} />
+                    onRellenar={(d) => { setAbierta(null); setNueva({ rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }}
+                    onAbrirOtra={(otra) => { setRecarga((r) => r + 1); setAbierta(otra); }} />
             )}
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
         </>

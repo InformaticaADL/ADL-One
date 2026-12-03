@@ -80,3 +80,6 @@ Resumen Verificaciones Intermedias*.xlsx
 create_clean_template.mjs
 run_facturacion_migration.mjs
 
+
+# Salidas de scripts de una vez (respaldos del saneamiento de Puesta en Marcha, etc.)
+api-backend-adlone/scripts/salidas/

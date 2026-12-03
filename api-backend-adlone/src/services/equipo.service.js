@@ -13,6 +13,7 @@ import ExcelJS from 'exceljs';
 import fs from 'fs';
 import path from 'path';
 import { visibilidadParaGuardar } from '../utils/visibilidadMuestreador.js';
+import { SQL_PUESTA_ABIERTA } from '../utils/puestaMarchaAbierta.js';
 
 // Un equipo asignado a un muestreador después de que éste ya tenía muestreos agendados debe aparecerle también en esos muestreos (y en la app ADL SAMPLING).
 // Se hace sin esperar y sin que un error afecte al guardado del equipo; además un proceso periódico (utils/scheduler.js) cubre cualquier otra vía.
@@ -1483,6 +1484,17 @@ export const equipoService = {
             // el mismo cambio) lo deja Operativo. Darlo de baja sí se puede.
             if (current.pendiente_pm && data.pendiente_pm !== false && String(data.estado_equipo || '').toLowerCase() === 'operativo') {
                 throw Object.assign(new Error('El equipo está pendiente de su Puesta en Marcha: queda Fuera de Servicio hasta que se apruebe (firmas del Área Técnica y de Gestión de Calidad).'), { statusCode: 409 });
+            }
+            // Con una Puesta en Marcha abierta (por rellenar, por firmar o rechazada sin reemplazar) el equipo no pasa a
+            // Operativo: solo el visto bueno de Gestión de Calidad lo habilita (la marca APROBADA antes de cambiar el estado).
+            if (String(data.estado_equipo || '').toLowerCase() === 'operativo' && !/operativo/i.test(current.Estado || '')) {
+                const pem = (await new sql.Request(transaction).input('eq', sql.Numeric(10, 0), Number(id)).query(`
+                    IF OBJECT_ID('mae_puesta_marcha', 'U') IS NOT NULL
+                        SELECT TOP 1 id_puesta_marcha, estado FROM mae_puesta_marcha
+                        WHERE id_equipo = @eq AND ${SQL_PUESTA_ABIERTA} ORDER BY id_puesta_marcha DESC`)).recordset?.[0];
+                if (pem) {
+                    throw Object.assign(new Error(`El equipo tiene su Puesta en Marcha N° ${pem.id_puesta_marcha} en curso: queda Fuera de Servicio hasta el visto bueno de Gestión de Calidad.`), { statusCode: 409 });
+                }
             }
             // Una ficha de entrega en firma lo dejó Fuera de Servicio: vuelve a Operativo solo con la firma de quien
             // recibe y la del responsable de entrega (services/fichaFirmaHabilitacion.js), no a mano.

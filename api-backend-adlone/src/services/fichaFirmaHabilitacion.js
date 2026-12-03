@@ -6,9 +6,10 @@ import { leerRecibe } from './fichaFirmaRecibe.js';
 // Habilitación del equipo por la ficha de entrega (OI-FoGe-36).
 //
 // Mientras la ficha de entrega no tenga la firma de quien recibe (el muestreador, en persona, por QR o desde ADL
-// SAMPLING) y la del responsable de entrega, el equipo queda Fuera de Servicio: no se usa hasta que la entrega esté
-// firmada por las dos partes. Con esas dos firmas vuelve al estado que tenía. La firma del responsable de área completa
-// la ficha, pero no bloquea el uso del equipo. Si la entrega se anula o se rechaza, el equipo también vuelve.
+// SAMPLING) y la del responsable de entrega (Área Técnica), el equipo queda Fuera de Servicio. Con esas dos firmas (sin
+// esperar la del responsable de área) se crea su Puesta en Marcha y el equipo SIGUE Fuera de Servicio: pasa a Operativo
+// recién con el visto bueno de Gestión de Calidad en esa Puesta en Marcha (puestaMarcha.service.js). Si la entrega se
+// anula o se rechaza, el equipo vuelve al estado que tenía.
 //
 // El estado anterior queda en los datos de la ficha (estado_equipo_previo) y se marca cuándo se restituyó
 // (habilitado_en), así se sabe qué bloqueó la ficha y no se repite. Solo se bloquea un equipo Operativo: si ya estaba
@@ -53,8 +54,16 @@ export const aplicarHabilitacion = async (pool, idFicha, idUsuario = null) => {
             return 'BLOQUEADO';
         }
 
-        // Restituir: ya están las dos firmas (o la entrega no se hizo) y esta ficha lo había bloqueado.
-        if (terminada && datos.estado_equipo_previo && !datos.habilitado_en) {
+        // Ya están las dos firmas: la ficha deja de retener el equipo, pero NO vuelve a Operativo. Sigue Fuera de Servicio
+        // hasta el visto bueno de Gestión de Calidad en su Puesta en Marcha, que se crea en este momento (fichaFirma.service.js).
+        if (terminada && f.estado !== 'CANCELADA' && datos.estado_equipo_previo && !datos.habilitado_en) {
+            await guardarDatos(pool, idFicha, { ...datos, habilitado_en: new Date().toISOString(), espera_puesta_marcha: true });
+            logger.info(`Ficha de entrega ${idFicha}: ${f.codigo_equipo} tiene las firmas de uso; sigue Fuera de Servicio hasta el visto bueno de su Puesta en Marcha.`);
+            return null;
+        }
+
+        // Restituir: la entrega no se hizo (anulada o rechazada) y esta ficha lo había bloqueado.
+        if (f.estado === 'CANCELADA' && datos.estado_equipo_previo && !datos.habilitado_en) {
             // Primero se marca, así la regla de equipo.service.js ya no lo considera bloqueado por esta ficha.
             await guardarDatos(pool, idFicha, { ...datos, habilitado_en: new Date().toISOString() });
             if (/fuera de servicio/i.test(eq.Estado || '')) {
@@ -67,7 +76,7 @@ export const aplicarHabilitacion = async (pool, idFicha, idUsuario = null) => {
                     return null;
                 }
             }
-            logger.info(`Ficha de entrega ${idFicha}: ${f.codigo_equipo} habilitado de nuevo (${f.estado === 'CANCELADA' ? 'entrega anulada' : 'firmaron quien recibe y el responsable de entrega'}).`);
+            logger.info(`Ficha de entrega ${idFicha}: ${f.codigo_equipo} vuelve a su estado (la entrega se anuló o se rechazó).`);
             return 'HABILITADO';
         }
         return null;

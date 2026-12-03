@@ -81,14 +81,18 @@ export interface PuestaMarchaDetalle extends PuestaMarcha {
     eventos?: EventoPuestaMarcha[];
     /** Rechazada: el último rechazo (quién y la observación). */
     ultimo_rechazo?: EventoPuestaMarcha | null;
+    /** Nueva por un rechazo de Gestión de Calidad: de cuál viene, el motivo y quién rechazó (para corregirlo). */
+    rechazo_anterior?: { id_puesta_anterior: number | null; motivo: string; nombre: string | null; fecha: string } | null;
+    /** Rechazada y reemplazada por otra (queda como historial): N° de la que la reemplazó. */
+    reemplazada_por?: number | null;
     puede_rechazar?: boolean;
     puede_reenviar?: boolean;
     puede_anular?: boolean;
-    /** Creada por un traspaso: la rellena el Área Técnica. */
+    /** Por rellenar: el Área Técnica (si el muestreador no puede) o Informática la rellenan desde ADL One. */
     puede_rellenar?: boolean;
     /** Puede adjuntar o quitar documentos (por traspaso, el Área Técnica). */
     puede_documentos?: boolean;
-    /** La entrega deja el equipo Fuera de Servicio hasta aprobarla (por ahora no: sigue Operativo). */
+    /** La entrega deja el equipo Fuera de Servicio hasta el visto bueno de Gestión de Calidad (obligatorio). */
     fuera_servicio_mientras?: boolean;
     adjuntos: AdjuntoPuestaMarcha[];
     aviso_futuro: string;

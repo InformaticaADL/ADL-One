@@ -122,7 +122,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 title="Puesta en Marcha"
                 subtitle="Recepción, puesta en marcha y verificación de equipos (OI-FoGe-42)."
                 onBack={onBack}
-                breadcrumbItems={[activeModule === 'medio_ambiente' ? { label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') } : { label: 'Gestión de Calidad Medio Ambiente', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Puesta en Marcha' }]}
+                breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Puesta en Marcha' }]}
                 rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
             />
 
@@ -217,7 +217,8 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
 
             {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} fechaInicial={nueva.fecha} observacionInicial={nueva.observacion} rellenar={nueva.rellenar} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
             {abierta !== null && <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); cargar(); }} onCambio={cargar} verPdf={verPdf}
-                onRellenar={(d) => { setAbierta(null); setNueva({ idEquipo: d.id_equipo, tipo: 'ASIGNACION', rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }} />}
+                onRellenar={(d) => { setAbierta(null); setNueva({ idEquipo: d.id_equipo, tipo: 'ASIGNACION', rellenar: { id: d.id_puesta_marcha, muestreador: d.muestreador } }); }}
+                onAbrirOtra={(otra) => { cargar(); setAbierta(otra); }} />}
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
         </div>
     );
@@ -664,7 +665,7 @@ export const NuevaPuestaDialog: React.FC<{
 
 // ─── Detalle: firmas, documentos y anulación ────────────────────────────────
 
-export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio: () => void; verPdf: (p: PuestaMarcha) => void; onRellenar?: (p: PuestaMarchaDetalle) => void }> = ({ id, onClose, onCambio, verPdf, onRellenar }) => {
+export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio: () => void; verPdf: (p: PuestaMarcha) => void; onRellenar?: (p: PuestaMarchaDetalle) => void; onAbrirOtra?: (id: number) => void }> = ({ id, onClose, onCambio, verPdf, onRellenar, onAbrirOtra }) => {
     const { user } = useAuth();
     const { showToast } = useToast();
     const [p, setP] = useState<PuestaMarchaDetalle | null>(null);
@@ -835,17 +836,31 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                         ) : (
                             <>
                                 {/* ── Ahora: lo que falta y lo que puede hacer quien mira ── */}
+                                {p.rechazo_anterior && p.estado !== 'APROBADA' && (
+                                    <Ahora tono="error" titulo="Corregir: Gestión de Calidad rechazó la puesta en marcha anterior" icono={<IconArrowBackUp size={18} />}>
+                                        <blockquote className="whitespace-pre-wrap border-l-2 border-destructive/50 pl-3">
+                                            {p.rechazo_anterior.motivo}
+                                            <span className="mt-1 block text-xs text-muted-foreground">{p.rechazo_anterior.nombre || 'Gestión de Calidad'} · {formatearFechaHoraCorta(p.rechazo_anterior.fecha)}</span>
+                                        </blockquote>
+                                        {p.rechazo_anterior.id_puesta_anterior && (
+                                            <Button variant="outline" size="sm" className="w-fit" onClick={() => onAbrirOtra?.(p.rechazo_anterior!.id_puesta_anterior!)}>
+                                                Ver la rechazada (N° {p.rechazo_anterior.id_puesta_anterior})
+                                            </Button>
+                                        )}
+                                    </Ahora>
+                                )}
+
                                 {p.estado === 'POR_RELLENAR' && (
                                     <Ahora tono="aviso" titulo="La rellena el muestreador" icono={<IconDeviceMobile size={18} />}>
                                         <p>
                                             <b>{p.muestreador || 'El muestreador'}</b> firmó la recepción de <b>{p.codigo_equipo}</b>
-                                            {p.fuera_servicio_mientras ? <>, que queda <b>Fuera de Servicio</b> hasta aprobar su puesta en marcha</> : ''}
+                                            {p.fuera_servicio_mientras ? <>, que queda <b>Fuera de Servicio</b> hasta el visto bueno de Gestión de Calidad</> : ''}
                                             {' '}y tiene que rellenarla desde <b>ADL SAMPLING</b>. Después la firma el Área Técnica y Gestión de Calidad da el visto bueno.
                                         </p>
                                         {p.puede_rellenar && (
                                             <>
-                                                <Button variant="outline" className="mt-1 w-fit gap-1.5" disabled={ocupado} onClick={() => onRellenar?.(p)}><IconEdit size={16} /> Rellenarla aquí</Button>
-                                                <p className="text-xs text-muted-foreground">Solo como apoyo de Informática, si no se puede rellenar desde la app.</p>
+                                                <Button variant="outline" className="mt-1 w-fit gap-1.5" disabled={ocupado} onClick={() => onRellenar?.(p)}><IconEdit size={16} /> Rellenar en lugar del muestreador</Button>
+                                                <p className="text-xs text-muted-foreground">Si el muestreador no puede rellenarla, el Área Técnica la rellena aquí y después la firma.</p>
                                             </>
                                         )}
                                     </Ahora>
@@ -859,7 +874,12 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                                 <span className="mt-1 block text-xs text-muted-foreground">{p.ultimo_rechazo.nombre_usuario || '—'} · {formatearFechaHoraCorta(p.ultimo_rechazo.fecha)}</span>
                                             </blockquote>
                                         )}
-                                        {p.puede_reenviar
+                                        {p.reemplazada_por ? (
+                                            <>
+                                                <p className="text-sm">Queda en el historial. Se creó la <b>puesta en marcha N° {p.reemplazada_por}</b> para corregirla; el equipo sigue Fuera de Servicio hasta su visto bueno.</p>
+                                                <Button className="w-fit gap-1.5" onClick={() => onAbrirOtra?.(p.reemplazada_por!)}>Abrir la N° {p.reemplazada_por}</Button>
+                                            </>
+                                        ) : p.puede_reenviar
                                             ? <Button className="w-fit gap-1.5" disabled={ocupado} onClick={() => setCorrigiendo(true)}><IconEdit size={16} /> Corregir y reenviar</Button>
                                             : <p className="text-xs text-muted-foreground">La corrige y reenvía quien la creó{p.nombre_crea ? ` (${p.nombre_crea})` : ''}.</p>}
                                     </Ahora>
@@ -984,7 +1004,9 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                             rechazando ? (
                                                 <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
                                                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                                                        Observación del rechazo * <span className="text-[11px]">Vuelve a quien la creó para corregirla; no entra al historial del equipo.</span>
+                                                        Observación del rechazo * <span className="text-[11px]">{p.tipo === 'ASIGNACION'
+                                                            ? 'Queda en el historial, se avisa al Área Técnica y se crea una nueva puesta en marcha que muestra este motivo. El equipo sigue Fuera de Servicio.'
+                                                            : 'Vuelve a quien la creó para corregirla; no entra al historial del equipo.'}</span>
                                                         <Textarea rows={3} maxLength={1000} value={obsRechazo} placeholder="Qué hay que corregir" onChange={(e) => setObsRechazo(e.target.value)} />
                                                     </label>
                                                     <div className="flex flex-wrap justify-end gap-2">
@@ -996,9 +1018,9 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <button type="button" className="w-fit text-sm font-medium text-destructive underline-offset-4 hover:underline disabled:opacity-50" disabled={ocupado} onClick={() => setRechazando(true)}>
-                                                    Rechazar con observación…
-                                                </button>
+                                                <Button type="button" size="sm" variant="outline" className="w-fit gap-1.5 border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={ocupado} onClick={() => setRechazando(true)}>
+                                                    <IconX size={14} /> Rechazar puesta en marcha
+                                                </Button>
                                             )
                                         )}
                                     </Ahora>
