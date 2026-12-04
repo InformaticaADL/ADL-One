@@ -44,6 +44,14 @@ const ES_FIRMA = (v) => typeof v === 'string' && v.startsWith('data:image');
 const datosSinFirmas = (body) => JSON.stringify(body || {}, (k, v) => (ES_FIRMA(v) ? '[firma]' : v)).slice(0, 200_000);
 const tieneFirmas = (body) => JSON.stringify(body || {}).includes('data:image') || !!body?.usar_mi_firma_entrega;
 
+let tablaFichaFirma = null;
+const hayTablaFichaFirma = async (pool) => {
+    if (tablaFichaFirma) return true;
+    const r = await pool.request().query("SELECT OBJECT_ID('mae_ficha_firma', 'U') AS a, OBJECT_ID('mae_ficha_firma_firmante', 'U') AS b");
+    tablaFichaFirma = !!(r.recordset[0]?.a && r.recordset[0]?.b);
+    return tablaFichaFirma;
+};
+
 const gcDocumentosService = {
     /**
      * Guarda la ficha de un equipo. `tipo`: tecnica | historial | entrega | recepcion.
@@ -112,6 +120,53 @@ const gcDocumentosService = {
         }
     },
 
+    /**
+     * Reemplaza el PDF de un documento vigente del archivo (la ficha de entrega que se va firmando: cada firma la
+     * actualiza, sin crear otra). Si vienen `firmas`, reemplaza también quién firmó. Devuelve false si no está vigente.
+     */
+    async actualizarFichaEquipo(idDocumento, { buffer, nombre, datos = undefined, firmas = null, conFirmas = null }) {
+        const id = Number(idDocumento);
+        if (!Number.isInteger(id) || id <= 0) throw error('Documento inválido');
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        try {
+            const req = new sql.Request(tx)
+                .input('id', sql.Int, id)
+                .input('pdf', sql.VarBinary(sql.MAX), buffer)
+                .input('tam', sql.Int, buffer?.length || null)
+                .input('archivo', sql.NVarChar(200), String(nombre || '').slice(0, 200) || null)
+                .input('firmas', sql.Bit, (conFirmas ?? (firmas?.length || 0) > 0) ? 1 : 0);
+            if (datos !== undefined) req.input('datos', sql.NVarChar(sql.MAX), datosSinFirmas(datos));
+            const r = await req.query(`UPDATE ${TABLA} SET pdf = @pdf, tamano_bytes = @tam, nombre_archivo = ISNULL(@archivo, nombre_archivo),
+                        con_firmas = @firmas${datos !== undefined ? ', datos = @datos' : ''}
+                    WHERE id_documento = @id AND estado = 'VIGENTE'`);
+            if (!r.rowsAffected[0]) { await tx.rollback(); return false; }
+            if (firmas) {
+                await new sql.Request(tx).input('doc', sql.Int, id).query('DELETE FROM mae_gc_documento_firma WHERE id_documento = @doc');
+                for (const fm of firmas) {
+                    await new sql.Request(tx)
+                        .input('doc', sql.Int, id)
+                        .input('rol', sql.VarChar(20), fm.rol)
+                        .input('tipo', sql.VarChar(15), fm.tipo_firmante || null)
+                        .input('idf', sql.Numeric(10, 0), fm.id_firmante ? Number(fm.id_firmante) : null)
+                        .input('nombre', sql.NVarChar(150), fm.nombre_firmante ? String(fm.nombre_firmante).slice(0, 150) : null)
+                        .input('cargo', sql.NVarChar(150), fm.cargo ? String(fm.cargo).slice(0, 150) : null)
+                        .input('modo', sql.VarChar(15), fm.modo)
+                        .input('idFirma', sql.Int, fm.id_firma ? Number(fm.id_firma) : null)
+                        .query(`INSERT INTO mae_gc_documento_firma (id_documento, rol, tipo_firmante, id_firmante, nombre_firmante, cargo, modo, id_firma)
+                                VALUES (@doc, @rol, @tipo, @idf, @nombre, @cargo, @modo, @idFirma)`);
+                }
+            }
+            await tx.commit();
+            return true;
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            throw e;
+        }
+    },
+
     /** Fichas vigentes de un equipo (sin el PDF), las más nuevas primero. */
     async listarFichasEquipo(idEquipo, tipo = null) {
         const pool = await getConnection();
@@ -171,13 +226,28 @@ const gcDocumentosService = {
         if (estado === 'VIGENTE' || estado === 'ANULADO') cond.push('d.estado = @est');
         if (texto) cond.push('(d.codigo_entidad LIKE @q OR d.nombre_entidad LIKE @q OR d.nombre_usuario LIKE @q)');
         const where = `WHERE ${cond.join(' AND ')}`;
+        // Ficha de entrega que todavía se está firmando (mae_ficha_firma.id_documento): cuántas firmas tiene y quién falta.
+        // Quien recibe cuenta como una firma más (va en los datos de la ficha).
+        const conFirma = await hayTablaFichaFirma(pool);
+        const enFirma = conFirma ? `,
+                       ff.id_ficha_firma, ff.estado AS estado_firma,
+                       (SELECT COUNT(*) FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = ff.id_ficha_firma AND x.estado = 'FIRMADA')
+                         + CASE WHEN ff.datos LIKE '%"firma_equipo":"data:image%' THEN 1 ELSE 0 END AS firmas_hechas,
+                       (SELECT COUNT(*) FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = ff.id_ficha_firma)
+                         + CASE WHEN ISNULL(JSON_VALUE(ff.datos, '$.responsable_equipo'), '') <> '' THEN 1 ELSE 0 END AS firmas_total,
+                       CONCAT_WS(', ',
+                         CASE WHEN ISNULL(JSON_VALUE(ff.datos, '$.responsable_equipo'), '') <> '' AND ff.datos NOT LIKE '%"firma_equipo":"data:image%'
+                              THEN JSON_VALUE(ff.datos, '$.responsable_equipo') END,
+                         (SELECT STRING_AGG(x.nombre, ', ') FROM mae_ficha_firma_firmante x WHERE x.id_ficha_firma = ff.id_ficha_firma AND x.estado = 'PENDIENTE')) AS faltan` : '';
+        const joinFirma = conFirma ? `
+                OUTER APPLY (SELECT TOP 1 y.id_ficha_firma, y.estado, y.datos FROM mae_ficha_firma y WHERE y.id_documento = d.id_documento ORDER BY y.id_ficha_firma DESC) ff` : '';
         const [lista, cuenta] = await Promise.all([
             ligar(pool.request()).input('off', sql.Int, (pg - 1) * lim).input('lim', sql.Int, lim).query(`
                 SELECT d.id_documento, d.codigo_formulario, f.nombre AS nombre_formulario, d.id_entidad, d.codigo_entidad, d.nombre_entidad, d.sede,
                        d.anio, d.fecha_documento, d.nombre_archivo, d.tamano_bytes, d.con_firmas, d.estado, d.motivo_anulacion, d.fecha_anulacion,
-                       d.nombre_usuario, d.fecha_creacion
+                       d.nombre_usuario, d.fecha_creacion${enFirma}
                 FROM ${TABLA} d
-                LEFT JOIN mae_gc_formulario f ON f.codigo_formulario = d.codigo_formulario
+                LEFT JOIN mae_gc_formulario f ON f.codigo_formulario = d.codigo_formulario${joinFirma}
                 ${where}
                 ORDER BY d.fecha_creacion DESC, d.id_documento DESC
                 OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY`),
@@ -207,6 +277,10 @@ const gcDocumentosService = {
                 fecha_anulacion: d.fecha_anulacion,
                 nombre_usuario: d.nombre_usuario,
                 fecha_creacion: d.fecha_creacion,
+                // Aún en firma: «En firma · 1 de 3» y quién falta. Completa o sin solicitud de firma: null.
+                en_firma: d.estado_firma === 'PENDIENTE'
+                    ? { id_ficha_firma: d.id_ficha_firma, firmas: d.firmas_hechas ?? 0, total: d.firmas_total ?? 0, faltan: d.faltan || null }
+                    : null,
             })),
         };
     },

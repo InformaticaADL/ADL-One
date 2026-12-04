@@ -105,6 +105,73 @@ const pdfDe = (f) => {
     return fichasEquipoService.entregaPdf({ ...f.datos, ...fechaDeArea(f.datos, area), firma_entrega: imagen('ENTREGA'), firma_area: imagen('RESPONSABLE_AREA') }, null);
 };
 
+/** Quién firmó la ficha hasta ahora, como se registra en el archivo (mae_gc_documento_firma). */
+const firmasParaArchivo = (f, recibe) => {
+    const firmas = [];
+    if (recibe?.estado === 'ACEPTADA') {
+        firmas.push({ rol: 'RECIBE', tipo_firmante: 'MUESTREADOR', id_firmante: Number(recibe.id_muestreador), nombre_firmante: recibe.nombre, cargo: null, modo: 'GUARDADA', id_firma: recibe.id_firma });
+    } else if (f.datos.firma_equipo) {
+        firmas.push({ rol: 'RECIBE', tipo_firmante: null, id_firmante: null, nombre_firmante: f.datos.responsable_equipo || null, cargo: null, modo: 'EN_EL_MOMENTO', id_firma: null });
+    }
+    for (const x of f.firmantes.filter((y) => y.estado === 'FIRMADA')) {
+        firmas.push({ rol: x.rol, tipo_firmante: 'USUARIO', id_firmante: x.id_usuario, nombre_firmante: x.nombre, cargo: x.cargo, modo: x.modo || 'EN_EL_MOMENTO', id_firma: x.id_firma });
+    }
+    return firmas;
+};
+
+/**
+ * La ficha de entrega en el Archivo de Fichas, al día con sus firmas: una sola copia por solicitud de firma
+ * (mae_ficha_firma.id_documento). La primera vez se adopta la que se guardó a mano para ese equipo al prepararla (si
+ * la hay) o se crea; después cada firma reemplaza su PDF. Nunca interrumpe la firma: si falla, solo queda en el log.
+ */
+const sincronizarArchivo = async (pool, id) => {
+    try {
+        const f = await cargarFicha(pool, id);
+        if (f.tipo_ficha !== 'ENTREGA' || f.estado !== 'PENDIENTE') return;
+        const recibe = await leerRecibe(pool, id);
+        const firmas = firmasParaArchivo(f, recibe);
+        const pdf = await pdfDe(f);
+        let idDoc = f.id_documento ? Number(f.id_documento) : null;
+        if (!idDoc && f.id_equipo) {
+            // La guardada a mano con «Guardar» al preparar esta misma ficha (mismo equipo y persona, hasta 3 horas de diferencia).
+            idDoc = (await pool.request().input('eq', sql.Numeric(10, 0), Number(f.id_equipo))
+                .input('u', sql.Numeric(10, 0), Number(f.id_usuario_crea)).input('id', sql.Int, Number(id)).query(`
+                SELECT TOP 1 d.id_documento FROM mae_gc_documento d
+                JOIN mae_ficha_firma ff ON ff.id_ficha_firma = @id
+                WHERE d.codigo_formulario = 'OI-FoGe-36' AND d.estado = 'VIGENTE' AND d.id_entidad = @eq AND d.id_usuario = @u
+                  AND ABS(DATEDIFF(MINUTE, d.fecha_creacion, ff.fecha_creacion)) <= 180
+                  AND NOT EXISTS (SELECT 1 FROM mae_ficha_firma x WHERE x.id_documento = d.id_documento)
+                ORDER BY ABS(DATEDIFF(SECOND, d.fecha_creacion, ff.fecha_creacion))`)).recordset[0]?.id_documento || null;
+        }
+        if (idDoc && (await gcDocumentosService.actualizarFichaEquipo(idDoc, { ...pdf, datos: f.datos, firmas }))) {
+            if (!f.id_documento) {
+                await pool.request().input('id', sql.Int, Number(id)).input('doc', sql.Int, idDoc)
+                    .query('UPDATE mae_ficha_firma SET id_documento = @doc WHERE id_ficha_firma = @id');
+            }
+            return;
+        }
+        const guardada = await gcDocumentosService.guardarFichaEquipo({
+            tipo: 'entrega',
+            equipo: { id_equipo: f.id_equipo, codigo: f.codigo_equipo, nombre: f.nombre_equipo, sede: f.sede },
+            ...pdf, datos: f.datos, usuario: { id: Number(f.id_usuario_crea), name: f.nombre_crea }, firmas,
+        });
+        await pool.request().input('id', sql.Int, Number(id)).input('doc', sql.Int, guardada.id_ficha)
+            .query('UPDATE mae_ficha_firma SET id_documento = @doc WHERE id_ficha_firma = @id');
+    } catch (e) {
+        logger.warn(`Ficha de entrega ${id}: no se pudo actualizar su copia en el Archivo de Fichas: ${e.message}`);
+    }
+};
+/** Cancelada o rechazada: su copia en el archivo queda anulada con el mismo motivo. */
+const anularEnArchivo = async (pool, id, motivo, usuario = null) => {
+    try {
+        const doc = (await pool.request().input('id', sql.Int, Number(id))
+            .query('SELECT id_documento FROM mae_ficha_firma WHERE id_ficha_firma = @id')).recordset[0]?.id_documento;
+        if (doc) await gcDocumentosService.anular(doc, `Solicitud de firma cancelada: ${String(motivo || 'sin motivo').trim()}`, usuario);
+    } catch (e) {
+        logger.warn(`Ficha de entrega ${id}: no se pudo anular su copia en el Archivo de Fichas: ${e.message}`);
+    }
+};
+
 /**
  * Firmaron quien recibe (el muestreador: en ADL SAMPLING, en persona o por QR) y el responsable de entrega (Área Técnica):
  * en ese momento se crea la Puesta en Marcha del equipo, por rellenar, sin esperar la firma del responsable de área. El
@@ -163,6 +230,13 @@ const anularPuestaDeLaEntrega = async (idFicha, motivo, usuario) => {
 };
 
 const fichaFirmaService = {
+    /** Pone al día la copia del Archivo de Fichas de una ficha de entrega en firma (también para las que ya estaban en curso). */
+    async sincronizarArchivo(id) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        await sincronizarArchivo(pool, id);
+    },
+
     /** Prepara y envía la ficha a firmar. body = datos de la ficha de entrega + id_equipo + id_firmante_entrega + id_firmante_area. */
     async crear(body = {}, usuario) {
         const pool = await getConnection();
@@ -244,6 +318,8 @@ const fichaFirmaService = {
         await aplicarHabilitacion(pool, idFicha, Number(usuario.id));
         // Si esas dos firmas ya están al preparar la ficha, se crea su Puesta en Marcha (si no, al completarse; ver `firmar`/`aceptar`).
         await pedirPuestaEnMarcha(pool, idFicha, usuario);
+        // Una sola copia en el Archivo de Fichas, que se irá actualizando con cada firma.
+        await sincronizarArchivo(pool, idFicha);
         return { id_ficha_firma: idFicha, pide_en_app: receptor?.nombre || null };
     },
 
@@ -502,7 +578,10 @@ const fichaFirmaService = {
         const idsMios = new Set(mios.map((m) => m.id_firmante));
         const faltaRecibe = (await leerRecibe(pool, id))?.estado === 'PENDIENTE' ? 1 : 0;
         const faltan = f.firmantes.filter((x) => x.estado === 'PENDIENTE' && !idsMios.has(x.id_firmante)).length + faltaRecibe;
-        if (faltan > 0) return { completa: false, faltan };
+        if (faltan > 0) {
+            await sincronizarArchivo(pool, id);
+            return { completa: false, faltan };
+        }
         try {
             await this.completar(id);
             return { completa: true, faltan: 0 };
@@ -532,11 +611,17 @@ const fichaFirmaService = {
         for (const x of f.firmantes) {
             firmas.push({ rol: x.rol, tipo_firmante: 'USUARIO', id_firmante: x.id_usuario, nombre_firmante: x.nombre, cargo: x.cargo, modo: x.modo || 'EN_EL_MOMENTO', id_firma: x.id_firma });
         }
-        const guardada = await gcDocumentosService.guardarFichaEquipo({
-            tipo: 'entrega',
-            equipo: { id_equipo: f.id_equipo, codigo: f.codigo_equipo, nombre: f.nombre_equipo, sede: f.sede },
-            ...pdf, datos: body, usuario: creador, firmas,
-        });
+        // La copia que se fue actualizando con cada firma queda como la final; si no la hay, se crea.
+        const actualizada = f.id_documento
+            ? await gcDocumentosService.actualizarFichaEquipo(f.id_documento, { ...pdf, datos: body, firmas })
+            : false;
+        const guardada = actualizada
+            ? { id_ficha: Number(f.id_documento) }
+            : await gcDocumentosService.guardarFichaEquipo({
+                tipo: 'entrega',
+                equipo: { id_equipo: f.id_equipo, codigo: f.codigo_equipo, nombre: f.nombre_equipo, sede: f.sede },
+                ...pdf, datos: body, usuario: creador, firmas,
+            });
         await pool.request().input('id', sql.Int, Number(id)).input('doc', sql.Int, guardada.id_ficha)
             .query("UPDATE mae_ficha_firma SET estado = 'COMPLETA', fecha_completa = GETDATE(), id_documento = @doc WHERE id_ficha_firma = @id");
         await aplicarHabilitacion(pool, Number(id), creador.id || null);
@@ -570,6 +655,7 @@ const fichaFirmaService = {
         const upd = await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), m)
             .query("UPDATE mae_ficha_firma SET estado = 'CANCELADA', motivo_cancelacion = @m, fecha_cancelacion = GETDATE() WHERE id_ficha_firma = @id AND estado = 'PENDIENTE'");
         if (!upd.rowsAffected[0]) throw error('La ficha cambió mientras la anulaba; actualice la lista.', 409);
+        await anularEnArchivo(pool, id, m, usuario);
         const avisar = new Set(f.firmantes.filter((p) => p.estado === 'PENDIENTE').map((x) => Number(x.id_usuario)));
         if (!esCreador && f.id_usuario_crea) avisar.add(Number(f.id_usuario_crea));
         avisar.delete(Number(usuario.id));
@@ -623,7 +709,10 @@ const fichaFirmaService = {
         await aplicarHabilitacion(pool, Number(id), Number(f.id_usuario_crea) || null);
         await pedirPuestaEnMarcha(pool, Number(id), { id: Number(f.id_usuario_crea), name: f.nombre_crea });
         const faltan = faltanPorFirmar(f.firmantes);
-        if (faltan.length) return { completa: false, faltan };
+        if (faltan.length) {
+            await sincronizarArchivo(pool, id);
+            return { completa: false, faltan };
+        }
         try {
             await this.completar(id);
             return { completa: true };
@@ -643,6 +732,7 @@ const fichaFirmaService = {
         const texto = `Rechazada por ${recibe.nombre}: ${m}`.slice(0, 300);
         await pool.request().input('id', sql.Int, Number(id)).input('m', sql.NVarChar(300), texto)
             .query("UPDATE mae_ficha_firma SET estado = 'CANCELADA', motivo_cancelacion = @m, fecha_cancelacion = GETDATE() WHERE id_ficha_firma = @id");
+        await anularEnArchivo(pool, id, texto);
         const avisar = new Set([Number(f.id_usuario_crea), ...f.firmantes.filter((x) => x.estado === 'PENDIENTE').map((x) => Number(x.id_usuario))]);
         for (const idUsuario of avisar) {
             await notificar(idUsuario, 'Entrega de equipo rechazada', `${f.codigo_equipo || f.nombre_equipo}. ${texto}`, Number(id));

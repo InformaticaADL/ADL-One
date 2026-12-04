@@ -308,6 +308,8 @@ export interface FichaArchivo {
     fecha_anulacion: string | null;
     nombre_usuario: string | null;
     fecha_creacion: string;
+    /** Ficha de entrega que aún se está firmando: firmas hechas, total y quién falta (la copia se actualiza con cada firma). */
+    en_firma?: { id_ficha_firma: number; firmas: number; total: number; faltan: string | null } | null;
 }
 
 export interface AnioArchivo {

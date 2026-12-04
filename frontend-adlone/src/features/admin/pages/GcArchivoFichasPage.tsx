@@ -256,7 +256,9 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                                         <p className="font-semibold">{f.codigo_equipo ?? <span className="text-muted-foreground">(equipo en creación)</span>}</p>
                                         <p className="truncate text-xs text-muted-foreground">{f.nombre_equipo}</p>
                                     </div>
-                                    {anulada ? <Badge variant="destructive">Anulada</Badge> : <Badge variant="success">Vigente</Badge>}
+                                    {anulada ? <Badge variant="destructive" title={f.motivo_anulacion ? `${f.motivo_anulacion} (${fechaHora(f.fecha_anulacion)})` : ''}>Anulada</Badge>
+                                        : f.en_firma ? <Badge variant="warning" title={f.en_firma.faltan ? `Falta: ${f.en_firma.faltan}` : ''}>En firma · {f.en_firma.firmas} de {f.en_firma.total}</Badge>
+                                            : <Badge variant="success">Vigente</Badge>}
                                 </div>
                                 <p className="mt-1.5 text-xs">
                                     <span className="font-medium">{f.formato}</span> <span className="text-muted-foreground">· {t?.label ?? f.nombre_formulario ?? ''}</span>
@@ -315,9 +317,10 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                                         <p className="text-xs text-muted-foreground">{tamano(f.tamano_bytes)}{f.con_firmas ? ' · con firmas' : ''}</p>
                                     </TableCell>
                                     <TableCell>
-                                        {anulada
-                                            ? <Badge variant="destructive" title={f.motivo_anulacion ? `${f.motivo_anulacion} (${fechaHora(f.fecha_anulacion)})` : ''}>Anulada</Badge>
-                                            : <Badge variant="success">Vigente</Badge>}
+                                        {anulada ? <Badge variant="destructive" title={f.motivo_anulacion ? `${f.motivo_anulacion} (${fechaHora(f.fecha_anulacion)})` : ''}>Anulada</Badge>
+                                            : f.en_firma ? <Badge variant="warning" title={f.en_firma.faltan ? `Falta: ${f.en_firma.faltan}` : ''}>En firma · {f.en_firma.firmas} de {f.en_firma.total}</Badge>
+                                                : <Badge variant="success">Vigente</Badge>}
+                                        {f.en_firma?.faltan && <p className="mt-1 max-w-[220px] truncate text-[11px] text-muted-foreground" title={f.en_firma.faltan}>Falta: {f.en_firma.faltan}</p>}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
