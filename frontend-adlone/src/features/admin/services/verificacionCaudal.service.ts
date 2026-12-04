@@ -5,7 +5,8 @@ import apiClient from '../../../config/axios.config';
 
 const BASE = '/api/verificaciones-caudal';
 
-export type EstadoVerifCaudal = 'BORRADOR' | 'PENDIENTE_VOBO' | 'FIRMADA' | 'ANULADA';
+// RECHAZADA: Gestión de Calidad la rechazó en vez de dar el V°B° (se creó otra en borrador).
+export type EstadoVerifCaudal = 'BORRADOR' | 'PENDIENTE_VOBO' | 'FIRMADA' | 'ANULADA' | 'RECHAZADA';
 export const UNIDADES_CAUDAL = ['L/s', 'm³/h'] as const;
 
 export interface VerificacionCaudal {
@@ -32,6 +33,13 @@ export interface VerificacionCaudal {
     nombre_vobo: string | null;
     fecha_firma: string | null;
     motivo_anulacion: string | null;
+    // Rechazo de Gestión de Calidad: el de esta (y la nueva que la reemplaza) o, si es nueva, el de la rechazada.
+    motivo_rechazo?: string | null;
+    nombre_rechazo?: string | null;
+    fecha_rechazo?: string | null;
+    id_verificacion_nueva?: number | null;
+    rechazo_anterior?: { id_verificacion: number; motivo: string | null; nombre: string | null; fecha: string | null } | null;
+    puede_rechazar?: boolean;
     nombre_crea: string | null;
     fecha_creacion: string;
     /** Quien mira puede dar el V°B° (rol de Calidad o de Medio Ambiente). */
@@ -67,6 +75,8 @@ export const verificacionCaudalService = {
         (await apiClient.post(`${BASE}/${id}/firmar`, cuerpo)).data.data as VerificacionCaudal,
     enviarVobo: async (id: number) => (await apiClient.post(`${BASE}/${id}/enviar-vobo`)).data.data as VerificacionCaudal,
     anular: async (id: number, motivo: string) => (await apiClient.post(`${BASE}/${id}/anular`, { motivo })).data.data as VerificacionCaudal,
+    rechazar: async (id: number, motivo: string) =>
+        (await apiClient.post(`${BASE}/${id}/rechazar`, { motivo })).data.data as { id_verificacion: number; id_verificacion_nueva: number },
     pdfUrl: async (id: number) => URL.createObjectURL((await apiClient.get(`${BASE}/${id}/pdf`, { responseType: 'blob' })).data as Blob),
     vistaPreviaUrl: async (cuerpo: CuerpoVerifCaudal) =>
         URL.createObjectURL((await apiClient.post(`${BASE}/vista-previa`, cuerpo, { responseType: 'blob' })).data as Blob),

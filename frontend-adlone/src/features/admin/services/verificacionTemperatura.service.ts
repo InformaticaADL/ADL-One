@@ -2,13 +2,16 @@ import apiClient from '../../../config/axios.config';
 
 // Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" (Gestión de Calidad).
 
-export type EstadoVerificacion = 'BORRADOR' | 'PENDIENTE_FIRMA' | 'FIRMADA' | 'ANULADA';
+// PENDIENTE_VOBO: la firmó el muestreador y falta el V°B° de Gestión de Calidad. RECHAZADA: Calidad la rechazó (se creó otra).
+export type EstadoVerificacion = 'BORRADOR' | 'PENDIENTE_FIRMA' | 'PENDIENTE_VOBO' | 'FIRMADA' | 'ANULADA' | 'RECHAZADA';
 
 export interface AccionesVerifTemp {
     /** Firmar, devolver a borrador y anular. */
     firmar: boolean;
     /** Registrar y corregir errores de los termómetros patrón. */
     patron: boolean;
+    /** Dar el V°B° de Gestión de Calidad o rechazar (GC_VERIF_TEMP_VOBO). */
+    vobo?: boolean;
 }
 
 export interface LecturaTemp {
@@ -40,6 +43,12 @@ export interface VerificacionResumen {
     siguiente_verificacion: string | null;
     pdf_ruta: string | null;
     motivo_anulacion: string | null;
+    // V°B° de Gestión de Calidad y rechazo.
+    nombre_vobo?: string | null;
+    fecha_vobo?: string | null;
+    motivo_rechazo?: string | null;
+    nombre_rechazo?: string | null;
+    fecha_rechazo?: string | null;
 }
 
 // "Antecedentes del Termómetro Patrón" (C23:H28 de la hoja Excel).
@@ -65,6 +74,10 @@ export interface VerificacionDetalle extends VerificacionResumen, Partial<Antece
     observacion: string | null;
     tiene_firma: boolean;
     muestreador_tiene_firma: number;
+    /** Rechazada: la ficha nueva que la reemplaza. */
+    id_verificacion_nueva?: number | null;
+    /** Nueva por un rechazo: el motivo de la rechazada, para corregirlo. */
+    rechazo_anterior?: { id_verificacion: number; motivo: string | null; nombre: string | null; fecha: string | null } | null;
 }
 
 export interface EquipoElegible {
@@ -223,6 +236,10 @@ export const verificacionTemperaturaService = {
     firmar: async (id: number, body: { id_muestreador: number; firma?: string; usar_firma_registrada?: boolean }) =>
         (await apiClient.post(`${BASE}/${id}/firmar`, body)).data.data as VerificacionDetalle,
     anular: async (id: number, motivo: string) => (await apiClient.post(`${BASE}/${id}/anular`, { motivo })).data,
+    // V°B° de Gestión de Calidad: se aplica al equipo. Rechazo: queda rechazada y se crea otra en borrador.
+    darVobo: async (id: number) => (await apiClient.post(`${BASE}/${id}/vobo`)).data.data as VerificacionDetalle,
+    rechazar: async (id: number, motivo: string) =>
+        (await apiClient.post(`${BASE}/${id}/rechazar`, { motivo })).data.data as { id_verificacion: number; id_verificacion_nueva: number },
     // Solo fichas en borrador: se borran del todo.
     eliminar: async (id: number) => (await apiClient.delete(`${BASE}/${id}`)).data,
     // Firma registrada del muestreador (imagen), para mostrarla antes de usarla.

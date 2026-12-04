@@ -129,6 +129,8 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const [firmaAbierta, setFirmaAbierta] = useState(false);
     const [anularAbierto, setAnularAbierto] = useState(false);
     const [motivoAnular, setMotivoAnular] = useState('');
+    const [rechazoAbierto, setRechazoAbierto] = useState(false);
+    const [motivoRechazo, setMotivoRechazo] = useState('');
     const [eliminarAbierto, setEliminarAbierto] = useState(false);
     // Firmar, devolver a borrador y anular requieren GC_VERIF_TEMP_FIRMAR.
     const puede = useAccionesVerifTemp();
@@ -298,6 +300,22 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
         onEliminada?.();
     });
 
+    // V°B° de Gestión de Calidad: con el V°B° la ficha se aplica al equipo; al rechazar se crea otra en borrador.
+    const darVobo = () => ejecutar('vobo', async () => {
+        const d = await api.darVobo(v!.id_verificacion);
+        cargarEn(d);
+        onChanged();
+        showToast({ type: 'success', message: `V°B° registrado: ${d.codigo_equipo} quedó actualizado` });
+    });
+    const rechazar = () => ejecutar('rechazar', async () => {
+        const r = await api.rechazar(v!.id_verificacion, motivoRechazo.trim());
+        setRechazoAbierto(false);
+        setMotivoRechazo('');
+        cargarEn(await api.obtener(v!.id_verificacion));
+        onChanged();
+        showToast({ type: 'success', message: `Ficha rechazada. Se creó la ficha N° ${r.id_verificacion_nueva} en borrador para corregirla.` });
+    });
+
     const anular = () => ejecutar('anular', async () => {
         await api.anular(v!.id_verificacion, motivoAnular.trim());
         setAnularAbierto(false);
@@ -416,6 +434,30 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                         <IconBan size={16} /> Ficha anulada{v.motivo_anulacion ? `: ${v.motivo_anulacion}` : ''}.
                     </p>
                 )}
+                {v.rechazo_anterior && v.estado !== 'FIRMADA' && (
+                    <p className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+                        <IconBan size={16} className="mt-0.5 shrink-0 text-destructive" />
+                        <span>
+                            Ficha nueva por el rechazo de la N° {v.rechazo_anterior.id_verificacion}
+                            {v.rechazo_anterior.nombre ? <> ({v.rechazo_anterior.nombre}, Gestión de Calidad)</> : null}. Motivo: <b>{v.rechazo_anterior.motivo || 'sin motivo'}</b>.
+                        </span>
+                    </p>
+                )}
+                {v.estado === 'RECHAZADA' && (
+                    <p className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+                        <IconBan size={16} className="mt-0.5 shrink-0 text-destructive" />
+                        <span>
+                            Rechazada por Gestión de Calidad{v.nombre_rechazo ? <> ({v.nombre_rechazo})</> : null}. Motivo: <b>{v.motivo_rechazo || 'sin motivo'}</b>.
+                            {v.id_verificacion_nueva ? <> Se creó la ficha N° {v.id_verificacion_nueva} en borrador para corregirla.</> : null} El equipo no cambió.
+                        </span>
+                    </p>
+                )}
+                {v.estado === 'PENDIENTE_VOBO' && (
+                    <p className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+                        <IconSignature size={16} className="shrink-0 text-warning" />
+                        <span>Firmada por <b>{v.muestreador_nombre || 'el muestreador'}</b>. Falta el <b>V°B° de Gestión de Calidad</b>: recién con él se registra en el equipo.</span>
+                    </p>
+                )}
                 {v.estado === 'PENDIENTE_FIRMA' && (
                     <p className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
                         <IconSignature size={16} className="shrink-0 text-warning" />
@@ -426,7 +468,7 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                     <p className="mb-4 flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm">
                         <IconCircleCheck size={16} className="shrink-0 text-success" />
                         <span>
-                            Firmada por <b>{v.muestreador_nombre}</b>. El PDF quedó como documento de la revisión de {v.codigo_equipo};
+                            Firmada por <b>{v.muestreador_nombre}</b>{v.nombre_vobo ? <> y con V°B° de Gestión de Calidad (<b>{v.nombre_vobo}</b>)</> : null}. El PDF quedó como documento de la revisión de {v.codigo_equipo};
                             siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
                         </span>
                     </p>
@@ -758,6 +800,26 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                             <IconLock size={15} /> Pendiente de firma
                         </Button>
                     )}
+                    {v.estado === 'PENDIENTE_VOBO' && puede.vobo && (
+                        <>
+                            <Button variant="ghost" size={compacto ? 'sm' : 'default'} className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setRechazoAbierto(true)} disabled={!!accion}>
+                                <IconBan size={15} /> Rechazar
+                            </Button>
+                            <Button size={compacto ? 'sm' : 'default'} onClick={darVobo} disabled={!!accion}>
+                                {accion === 'vobo' ? <Spinner light /> : <IconCircleCheck size={15} />} Dar V°B.
+                            </Button>
+                        </>
+                    )}
+                    {v.estado === 'PENDIENTE_VOBO' && !puede.vobo && (
+                        <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="disabled:opacity-100" title="El V°B° lo da Gestión de Calidad">
+                            <IconLock size={15} /> Esperando V°B° de Calidad
+                        </Button>
+                    )}
+                    {v.estado === 'RECHAZADA' && (
+                        <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="border-destructive/40 text-destructive disabled:opacity-100">
+                            <IconBan size={15} /> Rechazada
+                        </Button>
+                    )}
                     {v.estado === 'FIRMADA' && (
                         <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="border-success/40 text-success disabled:opacity-100">
                             <IconCircleCheck size={15} /> Firmada
@@ -790,6 +852,25 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                 onConfirmar={eliminar}
                 onCancelar={() => setEliminarAbierto(false)}
             />
+
+            <Dialog open={rechazoAbierto} onOpenChange={(o) => { if (!o && accion !== 'rechazar') setRechazoAbierto(false); }}>
+                <DialogContent className="max-w-md gap-4">
+                    <DialogHeader>
+                        <DialogTitle>¿Rechazar esta ficha?</DialogTitle>
+                        <DialogDescription>
+                            {v.codigo_equipo} · {nombrePeriodo(v.periodo)}. El equipo no cambia: la ficha queda rechazada con el motivo y se crea otra
+                            en borrador con los mismos datos para corregirla. Se avisa a quien la creó, al Área Técnica y al muestreador.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Textarea rows={3} autoFocus placeholder="Motivo del rechazo (obligatorio)" value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)} className="resize-none" />
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setRechazoAbierto(false)} disabled={accion === 'rechazar'}>Cancelar</Button>
+                        <Button variant="destructive" onClick={rechazar} disabled={motivoRechazo.trim().length < 3 || accion === 'rechazar'}>
+                            {accion === 'rechazar' ? <Spinner light /> : <IconBan size={15} />} Rechazar ficha
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={anularAbierto} onOpenChange={(o) => { if (!o && accion !== 'anular') setAnularAbierto(false); }}>
                 <DialogContent className="max-w-md gap-4">
@@ -967,6 +1048,8 @@ const tonoFicha = (p?: ProgresoFicha) => {
     if (p.estado === 'ANULADA') return { punto: 'bg-muted-foreground/40', barra: 'bg-muted-foreground/40', texto: 'Anulada' };
     if (p.cumple === false) return { punto: 'bg-destructive', barra: 'bg-destructive', texto: 'No cumple' };
     if (p.estado === 'PENDIENTE_FIRMA') return { punto: 'bg-warning', barra: 'bg-warning', texto: 'Pendiente de firma' };
+    if (p.estado === 'PENDIENTE_VOBO') return { punto: 'bg-warning', barra: 'bg-warning', texto: 'Pendiente V°B° Calidad' };
+    if (p.estado === 'RECHAZADA') return { punto: 'bg-destructive', barra: 'bg-destructive', texto: 'Rechazada' };
     if (p.lista) return { punto: 'bg-primary', barra: 'bg-success', texto: 'Lista para firmar' };
     return { punto: p.lecturas > 0 ? 'bg-primary/60' : 'bg-muted-foreground/30', barra: 'bg-primary', texto: p.lecturas > 0 ? 'En curso' : 'Sin empezar' };
 };

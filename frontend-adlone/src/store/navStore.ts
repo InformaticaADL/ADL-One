@@ -19,6 +19,9 @@ interface NavState {
     /** Verificación de caudal a abrir al llegar desde un aviso (enviada al V°B° o con V°B°). */
     caudalPendienteId: number | null;
     setCaudalPendienteId: (id: number | null) => void;
+    // Verificación de temperatura a abrir al llegar (desde su aviso: V°B° pendiente, con V°B° o rechazada).
+    verifTempPendienteId: number | null;
+    setVerifTempPendienteId: (id: number | null) => void;
     // Equipo recién recibido por un muestreador (ficha de entrega firmada): Puesta en Marcha abre sola la nueva
     // puesta en marcha «por recepción» de ese equipo.
     pmRecepcionEquipoId: number | null;
@@ -103,6 +106,7 @@ export const useNavStore = create<NavState>()(
             firmaPendienteId: null,
             puestaMarchaPendienteId: null,
             caudalPendienteId: null,
+            verifTempPendienteId: null,
             pmRecepcionEquipoId: null,
             pmTraspaso: null,
             equiposKpiPendiente: null,
@@ -152,6 +156,7 @@ export const useNavStore = create<NavState>()(
             setFirmaPendienteId: (id) => set({ firmaPendienteId: id }),
             setPuestaMarchaPendienteId: (id) => set({ puestaMarchaPendienteId: id }),
             setCaudalPendienteId: (id) => set({ caudalPendienteId: id }),
+            setVerifTempPendienteId: (id) => set({ verifTempPendienteId: id }),
             setPmRecepcionEquipoId: (id) => set({ pmRecepcionEquipoId: id }),
             setPmTraspaso: (v) => set({ pmTraspaso: v }),
             setEquiposKpiPendiente: (filtro) => set({ equiposKpiPendiente: filtro }),

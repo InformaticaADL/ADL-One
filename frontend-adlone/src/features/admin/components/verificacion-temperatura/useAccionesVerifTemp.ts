@@ -4,7 +4,8 @@ import { verificacionTemperaturaService as api, type AccionesVerifTemp } from '.
 // Qué puede hacer el usuario en Verificación de Temperatura. Se pide una vez
 // por sesión (el backend decide; la pantalla solo oculta botones). Hasta que
 // llega la respuesta se muestra todo: si no corresponde, el backend lo rechaza.
-const TODO: AccionesVerifTemp = { firmar: true, patron: true };
+// El V°B° no se muestra hasta saberlo (es solo de Gestión de Calidad).
+const TODO: AccionesVerifTemp = { firmar: true, patron: true, vobo: false };
 let cache: AccionesVerifTemp | null = null;
 let pedido: Promise<AccionesVerifTemp> | null = null;
 

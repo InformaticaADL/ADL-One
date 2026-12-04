@@ -82,7 +82,7 @@ export const handleNotificationNavigation = (notif: Notification, actions: NavAc
 
     // Avisos de equipos con su propio destino (id_referencia = id de la puesta en marcha / verificación / ficha / equipo).
     // Gestión de Calidad los ve en su módulo; el Área Técnica, en Medio Ambiente. La pantalla abre el registro indicado.
-    if (notif.id_referencia && ['PuestaMarcha', 'PuestaMarchaRecepcion', 'VerificacionCaudal', 'Firmas'].includes(notif.area || '')) {
+    if (notif.id_referencia && ['PuestaMarcha', 'PuestaMarchaRecepcion', 'VerificacionCaudal', 'VerificacionTemperatura', 'Firmas'].includes(notif.area || '')) {
         const nav = useNavStore.getState();
         const id = Number(notif.id_referencia);
         const moduloEquipos = hasPermission(['GC_ACCESO', 'MA_A_GEST_EQUIPO', 'GC_PM_FIRMA_CALIDAD']) ? 'gestion_calidad' : 'medio_ambiente';
@@ -96,6 +96,10 @@ export const handleNotificationNavigation = (notif: Notification, actions: NavAc
             nav.setPmRecepcionEquipoId(id);
             setActiveModule('gestion_calidad');
             setActiveSubmodule('gc-puesta-marcha');
+        } else if (notif.area === 'VerificacionTemperatura') {
+            nav.setVerifTempPendienteId(id);
+            setActiveModule(moduloEquipos);
+            setActiveSubmodule('gc-verificacion-temperatura');
         } else if (notif.area === 'VerificacionCaudal') {
             nav.setCaudalPendienteId(id);
             setActiveModule(moduloEquipos);

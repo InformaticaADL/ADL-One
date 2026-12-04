@@ -46,6 +46,8 @@ router.get('/:id/pdf', permiso, manejar(async (req, res) => {
 }, 'No se pudo generar el PDF'));
 router.post('/:id/enviar-vobo', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.enviarAVobo(req.params.id, req.user), 'Enviada al V°B° de Gestión de Calidad'), 'No se pudo enviar al V°B°'));
 router.post('/:id/firmar', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.firmar(req.params.id, req.body, req.user), 'V°B° registrado'), 'No se pudo registrar el V°B°'));
+// Gestión de Calidad rechaza en vez de dar el V°B° (queda rechazada y se crea otra en borrador).
+router.post('/:id/rechazar', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.rechazar(req.params.id, req.body?.motivo, req.user), 'Verificación rechazada: se creó una nueva en borrador'), 'No se pudo rechazar la verificación'));
 router.post('/:id/anular', permiso, manejar(async (req, res) => successResponse(res, await verificacionCaudalService.anular(req.params.id, req.body?.motivo, req.user), 'Verificación anulada'), 'No se pudo anular la verificación'));
 
 export default router;

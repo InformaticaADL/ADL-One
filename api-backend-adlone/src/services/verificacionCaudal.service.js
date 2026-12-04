@@ -11,6 +11,7 @@ import { pdfCaudal } from './fichasEquipo.pdf.js';
 import { calcularCaudal, lecturasValidas, MIN_LECTURAS } from '../utils/verificacionCaudal.calc.js';
 import { calcularSiguiente } from '../utils/reglasControlEquipo.js';
 import { hoyChile } from '../utils/fechaChile.js';
+import { avisarUsuario, avisarPermiso, PERMISO_AREA_TECNICA } from '../utils/avisosCalidad.js';
 
 // Formulario OI-FoGe-30 «Verificación Intermedia Sonda Caudal» (migrations/add_verificacion_caudal.sql).
 //
@@ -70,6 +71,34 @@ const avisarVobo = (titulo, mensaje, idVerificacion, excepto = null) => {
             await notificar(Number(u.id_usuario), titulo, mensaje, idVerificacion);
         }
     })().catch((e) => logger.warn(`Verificación de caudal ${idVerificacion}: no se pudo avisar a Gestión de Calidad: ${e.message}`));
+};
+
+// Rechazo de Gestión de Calidad (migrations/add_vobo_calidad_verificaciones.sql). Sin esas columnas no se puede rechazar.
+let columnasRechazoExisten = false;
+const hayColumnasRechazo = async (pool) => {
+    if (columnasRechazoExisten) return true;
+    const r = await pool.request().query(`SELECT COL_LENGTH('${TABLA}', 'id_verificacion_origen') AS c`);
+    columnasRechazoExisten = !!r.recordset[0]?.c;
+    return columnasRechazoExisten;
+};
+/** Rechazo de esta verificación (motivo, quién y la nueva que la reemplaza) y, si es nueva, el de la rechazada. */
+const datosRechazo = async (pool, id) => {
+    if (!(await hayColumnasRechazo(pool))) return {};
+    const r = (await pool.request().input('id', sql.Int, Number(id)).query(`
+        SELECT v.motivo_rechazo, v.nombre_rechazo, v.fecha_rechazo, v.id_verificacion_origen,
+               (SELECT TOP 1 n.id_verificacion FROM ${TABLA} n WHERE n.id_verificacion_origen = v.id_verificacion ORDER BY n.id_verificacion DESC) AS id_verificacion_nueva,
+               o.motivo_rechazo AS origen_motivo, o.nombre_rechazo AS origen_nombre, o.fecha_rechazo AS origen_fecha
+        FROM ${TABLA} v LEFT JOIN ${TABLA} o ON o.id_verificacion = v.id_verificacion_origen
+        WHERE v.id_verificacion = @id`)).recordset[0] || {};
+    return {
+        motivo_rechazo: r.motivo_rechazo || null,
+        nombre_rechazo: r.nombre_rechazo || null,
+        fecha_rechazo: r.fecha_rechazo || null,
+        id_verificacion_nueva: r.id_verificacion_nueva || null,
+        rechazo_anterior: r.id_verificacion_origen
+            ? { id_verificacion: r.id_verificacion_origen, motivo: r.origen_motivo, nombre: r.origen_nombre, fecha: r.origen_fecha }
+            : null,
+    };
 };
 
 /** Lo mínimo para enviar al V°B° (y para firmarlo). */
@@ -214,12 +243,66 @@ const verificacionCaudalService = {
         await exigirTabla(pool);
         const v = publica(await cargar(pool, id));
         // El V°B° se asigna por permiso en Configurar rol / permisos.
-        // Flujo: Área Técnica la llena (Borrador) y la envía; Gestión de Calidad da el V°B° firmando (Pendiente V°B° → Firmada).
+        // Flujo: Área Técnica la llena (Borrador) y la envía; Gestión de Calidad da el V°B° firmando (Pendiente V°B° → Firmada)
+        // o la rechaza con motivo (Rechazada → se crea otra en borrador para corregirla).
+        const vobo = v.estado === 'PENDIENTE_VOBO' && (await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL));
         return {
             ...v,
+            ...(await datosRechazo(pool, id)),
             puede_enviar: v.estado === 'BORRADOR',
-            puede_firmar: v.estado === 'PENDIENTE_VOBO' && (await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL)),
+            puede_firmar: vobo,
+            puede_rechazar: vobo && (await hayColumnasRechazo(pool)),
         };
+    },
+
+    /**
+     * Gestión de Calidad rechaza la verificación en vez de dar el V°B°, con motivo: queda RECHAZADA (el equipo no
+     * cambia) y se crea otra en borrador con lo mismo, para que el Área Técnica la corrija y la vuelva a enviar.
+     * Avisa a quien la creó y al Área Técnica.
+     */
+    async rechazar(id, motivo, usuario) {
+        const pool = await getConnection();
+        await exigirTabla(pool);
+        if (!(await hayColumnasRechazo(pool))) throw error('Falta ejecutar la migración add_vobo_calidad_verificaciones.sql', 503);
+        const v = await cargar(pool, id);
+        if (v.estado !== 'PENDIENTE_VOBO') throw error('Solo se puede rechazar una verificación que espera el V°B° de Gestión de Calidad.', 409);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_CAUDAL))) throw error('El rechazo de la verificación de caudal lo hace Gestión de Calidad.', 403);
+        const m = texto(motivo, 1000);
+        if (!m || m.length < 3) throw error('Indique el motivo del rechazo.');
+        const nombre = texto(usuario?.name, 150) || null;
+
+        let idNueva = null;
+        const tx = new sql.Transaction(pool);
+        try {
+            await tx.begin();
+            const r = await new sql.Request(tx).input('id', sql.Int, Number(id)).input('m', sql.NVarChar(1000), m)
+                .input('u', sql.Numeric(10, 0), Number(usuario.id)).input('n', sql.NVarChar(150), nombre)
+                .query(`UPDATE ${TABLA} SET estado = 'RECHAZADA', motivo_rechazo = @m, id_usuario_rechazo = @u, nombre_rechazo = @n,
+                            fecha_rechazo = GETDATE(), fecha_modificacion = GETDATE()
+                        WHERE id_verificacion = @id AND estado = 'PENDIENTE_VOBO'`);
+            if (!r.rowsAffected[0]) throw error('La verificación cambió de estado; ábrala de nuevo.', 409);
+            const nueva = await new sql.Request(tx).input('id', sql.Int, Number(id)).query(`
+                INSERT INTO ${TABLA} (id_equipo, codigo_equipo, nombre_equipo, sede, fecha_verificacion, fecha_proxima,
+                    id_equipo_referencia, equipo_referencia, caudal_referencia, unidad, lecturas, caudal_promedio, desviacion_pct,
+                    indice, grado, cumple, observacion, estado, id_usuario_crea, nombre_crea, id_verificacion_origen)
+                OUTPUT INSERTED.id_verificacion
+                SELECT id_equipo, codigo_equipo, nombre_equipo, sede, fecha_verificacion, fecha_proxima,
+                    id_equipo_referencia, equipo_referencia, caudal_referencia, unidad, lecturas, caudal_promedio, desviacion_pct,
+                    indice, grado, cumple, observacion, 'BORRADOR', id_usuario_crea, nombre_crea, id_verificacion
+                FROM ${TABLA} WHERE id_verificacion = @id`);
+            idNueva = nueva.recordset[0].id_verificacion;
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            throw e;
+        }
+
+        auditar(usuario, 'RECHAZO', v, `Rechazada por ${nombre || 'Gestión de Calidad'}: ${m}. Nueva N° ${idNueva} en borrador.`);
+        const msg = `${nombre || 'Gestión de Calidad'} rechazó la verificación de caudal de ${v.codigo_equipo || v.nombre_equipo}. `
+            + `Motivo: ${m.slice(0, 300)}. Se creó la N° ${idNueva} en borrador para corregirla.`;
+        avisarUsuario(v.id_usuario_crea, 'Verificación de caudal rechazada', msg, idNueva, 'VerificacionCaudal', usuario?.id);
+        avisarPermiso(PERMISO_AREA_TECNICA, 'Verificación de caudal rechazada', msg, idNueva, 'VerificacionCaudal', { excepto: usuario?.id });
+        return { id_verificacion: Number(id), id_verificacion_nueva: idNueva };
     },
 
     /** Área Técnica envía la verificación completa al V°B° de Gestión de Calidad: deja de poder editarse y Calidad recibe el aviso. */

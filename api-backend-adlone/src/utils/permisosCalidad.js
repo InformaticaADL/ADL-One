@@ -9,6 +9,7 @@ export const PERMISOS_GC = {
     FIRMA_TECNICA: 'GC_PM_FIRMA_TECNICA', // Puesta en Marcha: firmar por el Área Técnica de Medio Ambiente
     EDITAR_PM: 'GC_PM_EDITAR',            // Puesta en Marcha: editar, documentos de una aprobada y registro interno
     VOBO_CAUDAL: 'GC_CAUDAL_VOBO',        // Verificación de caudal: dar el V°B°
+    VOBO_TEMP: 'GC_VERIF_TEMP_VOBO',      // Verificación de temperatura: dar el V°B° o rechazar (no firma: lo firma el muestreador)
     CREAR_TIPO: 'GC_CREAR_TIPO',          // Nuevo Equipo: registrar un tipo de equipo nuevo (define la sigla)
     SEGUIMIENTO_FIRMAS: 'GC_SEGUIMIENTO_FIRMAS', // Solicitudes: seguimiento de todas las fichas enviadas a firmar
     AUDITORIAS: 'GC_AUDITORIAS',                  // Calidad: ver auditorías, acciones correctivas y listado de quejas
@@ -22,6 +23,7 @@ const RESPALDO = {
     [PERMISOS_GC.EDITAR_PM]: (a) => a.CALIDAD,
     // El V°B° de caudal es de Gestión de Calidad: Área Técnica la hace y la envía (documento de aprobación por áreas).
     [PERMISOS_GC.VOBO_CAUDAL]: (a) => a.CALIDAD,
+    [PERMISOS_GC.VOBO_TEMP]: (a) => a.CALIDAD,
     [PERMISOS_GC.CREAR_TIPO]: (a) => a.CALIDAD,
     [PERMISOS_GC.SEGUIMIENTO_FIRMAS]: (a) => a.CALIDAD,
     // Auditorías y acciones son del sistema de calidad: no las ve Calidad de Medio Ambiente.

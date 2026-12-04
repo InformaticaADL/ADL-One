@@ -14,11 +14,21 @@ import { calcularVerificacion, normalizarLecturas, lecturasVacias, sumarMeses, T
 import { condicionAlcance, equipoDentro, errorFueraDeAlcance } from '../utils/alcanceEquipos.js';
 import { firmaDeMuestreador } from './firmaMuestreador.js';
 import firmaDigitalService from './firmaDigital.service.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
+import { avisarUsuario, avisarPermiso, PERMISO_AREA_TECNICA } from '../utils/avisosCalidad.js';
 
 // Alcance de equipos (utils/alcanceEquipos.js): quien lo tiene solo ve y hace las verificaciones de sus equipos y
 // firma como su propio muestreador. `alcance` = null → sin restricción.
+// Además, solo ve SUS fichas: las que creó él o las que le toca firmar (su muestreador), no las de los demás.
+export const condicionFichaPropia = (alcance, req, aliasV = 'v') => {
+    if (!alcance) return '1 = 1';
+    const partes = [];
+    if (alcance.idUsuario) { req.input('propia_u', sql.Numeric(10, 0), Number(alcance.idUsuario)); partes.push(`${aliasV}.id_usuario_crea = @propia_u`); }
+    if (alcance.muestreador) { req.input('propia_m', sql.Numeric(10, 0), Number(alcance.muestreador)); partes.push(`${aliasV}.id_muestreador = @propia_m`); }
+    return partes.length ? `(${partes.join(' OR ')})` : '1 = 0';
+};
 const existeEquipoEnAlcance = (alcance, req, aliasV = 'v') => (alcance
-    ? `EXISTS (SELECT 1 FROM mae_equipo ea WHERE ea.id_equipo = ${aliasV}.id_equipo AND ${condicionAlcance(alcance, req, 'ea', 'alcv')})`
+    ? `EXISTS (SELECT 1 FROM mae_equipo ea WHERE ea.id_equipo = ${aliasV}.id_equipo AND ${condicionAlcance(alcance, req, 'ea', 'alcv')}) AND ${condicionFichaPropia(alcance, req, aliasV)}`
     : '1 = 1');
 
 // Firma registrada de un muestreador: la de ADL SAMPLING (o su firma digital) y, si quien firma es ese mismo
@@ -103,6 +113,26 @@ const hayColumnasTraza = async (pool) => {
     }
     return columnasTrazaExisten;
 };
+
+// V°B° de Gestión de Calidad (migrations/add_vobo_calidad_verificaciones.sql): el muestreador firma → PENDIENTE_VOBO →
+// Calidad da el V°B. (se aplica al equipo y queda FIRMADA) o la rechaza (RECHAZADA y se crea otra en borrador).
+// Sin esas columnas rige el flujo anterior: la firma del muestreador se aplica de inmediato.
+let columnasVoboExisten = false;
+let columnasVoboRevisadas = 0;
+const hayColumnasVobo = async (pool) => {
+    if (columnasVoboExisten) return true;
+    if (Date.now() - columnasVoboRevisadas < 60 * 1000) return false;
+    columnasVoboRevisadas = Date.now();
+    try {
+        const r = await pool.request().query(`SELECT COL_LENGTH('${TABLA}', 'id_verificacion_origen') AS c`);
+        columnasVoboExisten = !!r.recordset[0]?.c;
+    } catch (e) {
+        logger.warn('No se pudo verificar el V°B° de verificación de temperatura: ' + e.message);
+    }
+    return columnasVoboExisten;
+};
+const AREA_AVISO = 'VerificacionTemperatura';
+const nombreDe = (usuario) => String(usuario?.name || usuario?.username || '').trim().slice(0, 150) || null;
 
 // Registro en App_Audit_Log de cada cambio de estado de una ficha. Nunca
 // interrumpe la acción (audit.service ya captura sus propios errores).
@@ -531,6 +561,39 @@ const sincronizarPatronVigente = async (tx, idEquipo) => {
     logger.info(`Errores de patrón: ${idEquipo} sincronizado con el año ${v.anio}`);
 };
 
+// Aplica la ficha al equipo (dentro de la transacción `tx`): errores, FC, revisión y el PDF como documento de esta
+// revisión (la anterior pasa al historial). Un equipo que NO CUMPLE pasa a Fuera de Servicio.
+const aplicarAlEquipo = async (tx, v, calc, ruta, siguiente, idUsuario) => {
+    const noCumple = calc.cumple === false;
+    const actual = await equipoService.getEquipoById(v.id_equipo);
+    const [y, mo, d] = v.fecha_verificacion.split('-');
+    const lineaObs = `${d}.${mo}.${y.slice(2)} Verificación intermedia de temperatura (OI-FoGe-39, ficha N° ${v.id_verificacion}): `
+        + `${calc.cumple ? 'Cumple' : 'NO CUMPLE'}. Error 0/15/30 °C: ${fmt1(calc.rangos[0].promedio)} / ${fmt1(calc.rangos[15].promedio)} / ${fmt1(calc.rangos[30].promedio)}.`
+        + (noCumple ? ' Equipo pasa a Fuera de Servicio hasta su corrección y nueva verificación.' : '');
+    const obsActual = String(actual?.observacion || '').trim();
+    const redondear1 = (n) => Math.round(Number(n) * 10) / 10;
+    const payload = {
+        error0: redondear1(calc.rangos[0].promedio),
+        error15: redondear1(calc.rangos[15].promedio),
+        error30: redondear1(calc.rangos[30].promedio),
+        tiene_fc: 'SI',
+        ultima_verificacion: v.fecha_verificacion,
+        observacion: obsActual && obsActual !== 'No Aplica' ? `${obsActual}\n${lineaObs}` : lineaObs,
+        documento_ruta: ruta,
+        documento_nombre: `OI-FoGe-39 Verificación T° ${d}-${mo}-${y}`,
+    };
+    if (noCumple) {
+        // Un equipo dado de baja se queda así.
+        if (!/baja/i.test(String(actual?.estado_equipo || ''))) payload.estado_equipo = 'Fuera de Servicio';
+    } else {
+        payload.siguiente_verificacion = siguiente;
+        // updateEquipo rechaza una vigencia ya vencida; si la verificación se
+        // registra tarde, se actualiza solo la siguiente revisión.
+        if (siguiente >= hoyYmd()) payload.vigencia = siguiente;
+    }
+    await equipoService.updateEquipo(v.id_equipo, payload, idUsuario, tx);
+};
+
 const verificacionTemperaturaService = {
     async listar({ periodo, estado, sede, search, _alcance = null } = {}) {
         const pool = await getConnection();
@@ -550,7 +613,7 @@ const verificacionTemperaturaService = {
         const r = await req.query(`
             SELECT periodo, COUNT(*) AS total,
                    SUM(CASE WHEN estado = 'FIRMADA' THEN 1 ELSE 0 END) AS firmadas
-            FROM ${TABLA} v WHERE estado <> 'ANULADA' AND ${existeEquipoEnAlcance(_alcance, req)}
+            FROM ${TABLA} v WHERE estado NOT IN ('ANULADA', 'RECHAZADA') AND ${existeEquipoEnAlcance(_alcance, req)}
             GROUP BY periodo ORDER BY periodo DESC`);
         return r.recordset;
     },
@@ -567,7 +630,7 @@ const verificacionTemperaturaService = {
                    CONVERT(VARCHAR(10), e.Ultima_verificacion, 23) AS ultima_verificacion,
                    CONVERT(VARCHAR(10), e.Siguiente_verificacion, 23) AS siguiente_verificacion,
                    (SELECT TOP 1 v.id_verificacion FROM ${TABLA} v
-                    WHERE v.id_equipo = e.id_equipo AND v.periodo = @periodo AND v.estado <> 'ANULADA') AS id_ficha_periodo
+                    WHERE v.id_equipo = e.id_equipo AND v.periodo = @periodo AND v.estado NOT IN ('ANULADA', 'RECHAZADA')) AS id_ficha_periodo
             FROM mae_equipo e
             LEFT JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador
             WHERE ${await filtroElegibles(pool)} ${filtroSede}
@@ -655,6 +718,18 @@ const verificacionTemperaturaService = {
         // La firma (imagen) no viaja en el detalle: solo si existe.
         v.tiene_firma = !!v.firma_muestreador;
         delete v.firma_muestreador;
+        // V°B° de Calidad: la nueva que reemplaza a una rechazada y, en la nueva, el rechazo de la anterior.
+        if (await hayColumnasVobo(pool)) {
+            const r = (await pool.request().input('id', sql.Int, Number(id)).query(`
+                SELECT (SELECT TOP 1 n.id_verificacion FROM ${TABLA} n WHERE n.id_verificacion_origen = @id ORDER BY n.id_verificacion DESC) AS nueva,
+                       o.id_verificacion AS origen, o.motivo_rechazo, o.nombre_rechazo, o.fecha_rechazo
+                FROM ${TABLA} v LEFT JOIN ${TABLA} o ON o.id_verificacion = v.id_verificacion_origen
+                WHERE v.id_verificacion = @id`)).recordset[0] || {};
+            v.id_verificacion_nueva = r.nueva || null;
+            v.rechazo_anterior = r.origen
+                ? { id_verificacion: r.origen, motivo: r.motivo_rechazo, nombre: r.nombre_rechazo, fecha: r.fecha_rechazo }
+                : null;
+        }
         return v;
     },
 
@@ -681,7 +756,7 @@ const verificacionTemperaturaService = {
         const dup = await pool.request()
             .input('id', sql.Numeric(10, 0), Number(id_equipo))
             .input('p', sql.VarChar(7), periodoOk)
-            .query(`SELECT TOP 1 id_verificacion FROM ${TABLA} WHERE id_equipo = @id AND periodo = @p AND estado <> 'ANULADA'`);
+            .query(`SELECT TOP 1 id_verificacion FROM ${TABLA} WHERE id_equipo = @id AND periodo = @p AND estado NOT IN ('ANULADA', 'RECHAZADA')`);
         if (dup.recordset[0]) throw error(`${equipo.codigo} ya tiene una ficha en el periodo ${periodoOk}`, 409);
 
         const patronSede = await patronPorSede(pool, equipo.sede);
@@ -902,6 +977,37 @@ const verificacionTemperaturaService = {
         fs.writeFileSync(abs, buffer);
         const ruta = `/uploads/equipos/${archivo}`;
 
+        // Con el V°B° de Gestión de Calidad: la firma deja la ficha esperando el V°B. El equipo no cambia hasta
+        // que Calidad lo dé (darVobo); si la rechaza, se crea otra (rechazarVobo).
+        if (await hayColumnasVobo(pool)) {
+            try {
+                const r = await pool.request()
+                    .input('id', sql.Int, Number(id))
+                    .input('m', sql.Numeric(10, 0), idMuestreador)
+                    .input('firma', sql.NVarChar(sql.MAX), imagenFirma)
+                    .input('ff', sql.DateTime, fechaFirma)
+                    .input('sig', sql.Date, siguiente)
+                    .input('ruta', sql.NVarChar(500), ruta)
+                    .input('u', sql.Numeric(10, 0), idUsuario || null)
+                    .query(`UPDATE ${TABLA} SET estado = 'PENDIENTE_VOBO', id_muestreador = @m, firma_muestreador = @firma,
+                                fecha_firma = @ff, siguiente_verificacion = @sig, pdf_ruta = @ruta, fecha_modificacion = GETDATE()
+                                ${conTraza ? ', id_usuario_registra_firma = @u' : ''}
+                            WHERE id_verificacion = @id AND estado = 'PENDIENTE_FIRMA'`);
+                if (!r.rowsAffected[0]) throw error('La ficha ya fue firmada o cambió de estado; vuelva a abrirla', 409);
+            } catch (e) {
+                try { fs.unlinkSync(abs); } catch { /* ya no existe */ }
+                throw e;
+            }
+            firmaRemotaService.marcarRegistrada(id, imagenFirma);
+            auditar(idUsuario, 'FIRMA', v, `Ficha firmada por ${m.nombre_muestreador}: queda para el V°B° de Gestión de Calidad`, {
+                estado: 'PENDIENTE_VOBO', id_muestreador: idMuestreador, cumple: calc.cumple,
+            });
+            avisarPermiso(PERMISOS_GC.VOBO_TEMP, 'Verificación de temperatura para V°B°',
+                `${m.nombre_muestreador} firmó la verificación de temperatura de ${v.codigo_equipo} (${v.periodo}): ${calc.cumple ? 'Cumple' : 'NO CUMPLE'}. Falta el V°B° de Gestión de Calidad.`,
+                id, AREA_AVISO, { excepto: idUsuario, respaldo: 'GC_ACCESO' });
+            return this.obtener(id);
+        }
+
         // 2. Cerrar la ficha y aplicarla al equipo en UNA transacción: o quedan
         //    las dos cosas o ninguna. El UPDATE exige que la ficha siga pendiente
         //    de firma: si dos personas firman a la vez, la segunda no pasa (antes
@@ -923,35 +1029,7 @@ const verificacionTemperaturaService = {
                         WHERE id_verificacion = @id AND estado = 'PENDIENTE_FIRMA'`);
             if (!cierre.rowsAffected[0]) throw error('La ficha ya fue firmada o cambió de estado; vuelva a abrirla', 409);
 
-            // Ficha del equipo: errores, FC, revisión y el PDF como documento de
-            // esta revisión (la anterior pasa al historial).
-            const actual = await equipoService.getEquipoById(v.id_equipo);
-            const [y, mo, d] = v.fecha_verificacion.split('-');
-            const lineaObs = `${d}.${mo}.${y.slice(2)} Verificación intermedia de temperatura (OI-FoGe-39, ficha N° ${v.id_verificacion}): `
-                + `${calc.cumple ? 'Cumple' : 'NO CUMPLE'}. Error 0/15/30 °C: ${fmt1(calc.rangos[0].promedio)} / ${fmt1(calc.rangos[15].promedio)} / ${fmt1(calc.rangos[30].promedio)}.`
-                + (noCumple ? ' Equipo pasa a Fuera de Servicio hasta su corrección y nueva verificación.' : '');
-            const obsActual = String(actual?.observacion || '').trim();
-            const redondear1 = (n) => Math.round(Number(n) * 10) / 10;
-            const payload = {
-                error0: redondear1(calc.rangos[0].promedio),
-                error15: redondear1(calc.rangos[15].promedio),
-                error30: redondear1(calc.rangos[30].promedio),
-                tiene_fc: 'SI',
-                ultima_verificacion: v.fecha_verificacion,
-                observacion: obsActual && obsActual !== 'No Aplica' ? `${obsActual}\n${lineaObs}` : lineaObs,
-                documento_ruta: ruta,
-                documento_nombre: `OI-FoGe-39 Verificación T° ${d}-${mo}-${y}`,
-            };
-            if (noCumple) {
-                // Un equipo dado de baja se queda así.
-                if (!/baja/i.test(String(actual?.estado_equipo || ''))) payload.estado_equipo = 'Fuera de Servicio';
-            } else {
-                payload.siguiente_verificacion = siguiente;
-                // updateEquipo rechaza una vigencia ya vencida; si la verificación se
-                // registra tarde, se actualiza solo la siguiente revisión.
-                if (siguiente >= hoyYmd()) payload.vigencia = siguiente;
-            }
-            await equipoService.updateEquipo(v.id_equipo, payload, idUsuario, tx);
+            await aplicarAlEquipo(tx, v, calc, ruta, siguiente, idUsuario);
 
             await tx.commit();
         } catch (e) {
@@ -971,9 +1049,131 @@ const verificacionTemperaturaService = {
         return this.obtener(id);
     },
 
+    /**
+     * V°B° de Gestión de Calidad a una ficha ya firmada por el muestreador: recién ahí se aplica al equipo (errores,
+     * vigencia y el PDF con el V°B.) y queda FIRMADA. Avisa a quien la creó y al muestreador.
+     */
+    async darVobo(id, usuario) {
+        const pool = await getConnection();
+        if (!(await hayColumnasVobo(pool))) throw error('Falta ejecutar la migración add_vobo_calidad_verificaciones.sql', 503);
+        const v = await cargar(pool, id);
+        if (v.estado !== 'PENDIENTE_VOBO') throw error('La ficha no está esperando el V°B° de Gestión de Calidad', 409);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_TEMP))) throw error('El V°B° de la verificación de temperatura lo da Gestión de Calidad', 403);
+        const calc = resultadoCalculo(v);
+        const noCumple = calc.cumple === false;
+        const siguiente = noCumple ? null : sumarMeses(v.fecha_verificacion);
+        const nombre = nombreDe(usuario);
+        const fechaVobo = new Date();
+
+        // PDF definitivo con la firma del muestreador y el V°B. de Calidad.
+        const fechaFirma = v.fecha_firma ? new Date(v.fecha_firma) : fechaVobo;
+        const buffer = await generarPdfVerificacion({
+            ...v, encabezado: await revisionDocumentalService.encabezado('OI-FoGe-39', { fecha: fechaFirma.toISOString().slice(0, 10) }),
+            fecha_firma: fechaFirma, vobo_nombre: nombre, vobo_fecha: fechaVobo,
+        });
+        fs.mkdirSync(PDF_DIR, { recursive: true });
+        const archivo = `verif-temp-${v.id_verificacion}-vobo-${Date.now()}.pdf`;
+        const abs = path.join(PDF_DIR, archivo);
+        fs.writeFileSync(abs, buffer);
+        const ruta = `/uploads/equipos/${archivo}`;
+
+        const tx = new sql.Transaction(pool);
+        try {
+            await tx.begin();
+            const r = await new sql.Request(tx)
+                .input('id', sql.Int, Number(id))
+                .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+                .input('n', sql.NVarChar(150), nombre)
+                .input('fv', sql.DateTime, fechaVobo)
+                .input('sig', sql.Date, siguiente)
+                .input('ruta', sql.NVarChar(500), ruta)
+                .query(`UPDATE ${TABLA} SET estado = 'FIRMADA', id_usuario_vobo = @u, nombre_vobo = @n, fecha_vobo = @fv,
+                            siguiente_verificacion = @sig, pdf_ruta = @ruta, fecha_modificacion = GETDATE()
+                        WHERE id_verificacion = @id AND estado = 'PENDIENTE_VOBO'`);
+            if (!r.rowsAffected[0]) throw error('La ficha cambió de estado; vuelva a abrirla', 409);
+            await aplicarAlEquipo(tx, v, calc, ruta, siguiente, usuario?.id || null);
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            try { fs.unlinkSync(abs); } catch { /* ya no existe */ }
+            if (e.statusCode) throw e;
+            logger.error(`[VerificacionTemperatura] No se pudo aplicar el V°B° de la ficha ${id} al equipo ${v.id_equipo}:`, e);
+            throw error(`No se pudo actualizar el equipo: ${e.message}`, 500);
+        }
+
+        auditar(usuario?.id, 'VOBO', v, `V°B° de Gestión de Calidad (${nombre || 'sin nombre'})`, {
+            estado: 'FIRMADA', cumple: calc.cumple, siguiente_verificacion: siguiente, ...(noCumple ? { estado_equipo: 'Fuera de Servicio' } : {}),
+        });
+        const msg = `${nombre || 'Gestión de Calidad'} dio el V°B° a la verificación de temperatura de ${v.codigo_equipo} (${v.periodo}): `
+            + `${calc.cumple ? 'Cumple' : 'NO CUMPLE'}. Quedó registrada en el equipo.`;
+        avisarUsuario(v.id_usuario_crea, 'Verificación de temperatura con V°B°', msg, id, AREA_AVISO, usuario?.id);
+        if (aceptacionEnAppActiva() && v.id_muestreador) await avisarEnLaApp(v.id_muestreador, 'V°B° de Gestión de Calidad', msg).catch(() => {});
+        return this.obtener(id);
+    },
+
+    /**
+     * Gestión de Calidad rechaza una ficha firmada por el muestreador, con motivo: queda RECHAZADA (el equipo no
+     * cambia) y se crea otra en borrador con lo mismo, para corregirla y volver a firmarla. Avisa a quien la creó,
+     * al Área Técnica y al muestreador.
+     */
+    async rechazarVobo(id, motivo, usuario) {
+        const pool = await getConnection();
+        if (!(await hayColumnasVobo(pool))) throw error('Falta ejecutar la migración add_vobo_calidad_verificaciones.sql', 503);
+        const v = await cargar(pool, id);
+        if (v.estado !== 'PENDIENTE_VOBO') throw error('Solo se puede rechazar una ficha que espera el V°B° de Gestión de Calidad', 409);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VOBO_TEMP))) throw error('El rechazo de la verificación de temperatura lo hace Gestión de Calidad', 403);
+        const m = String(motivo || '').trim();
+        if (m.length < 3) throw error('Indique el motivo del rechazo');
+        const nombre = nombreDe(usuario);
+
+        let idNueva = null;
+        const tx = new sql.Transaction(pool);
+        try {
+            await tx.begin();
+            const r = await new sql.Request(tx)
+                .input('id', sql.Int, Number(id))
+                .input('mot', sql.NVarChar(1000), m.slice(0, 1000))
+                .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+                .input('n', sql.NVarChar(150), nombre)
+                .query(`UPDATE ${TABLA} SET estado = 'RECHAZADA', motivo_rechazo = @mot, id_usuario_rechazo = @u, nombre_rechazo = @n,
+                            fecha_rechazo = GETDATE(), fecha_modificacion = GETDATE()
+                        WHERE id_verificacion = @id AND estado = 'PENDIENTE_VOBO'`);
+            if (!r.rowsAffected[0]) throw error('La ficha cambió de estado; vuelva a abrirla', 409);
+            // La nueva, en borrador, con las mismas lecturas, patrón y observación (sin firma).
+            const nueva = await new sql.Request(tx).input('id', sql.Int, Number(id)).query(`
+                INSERT INTO ${TABLA} (id_equipo, codigo_equipo, nombre_equipo, sede, periodo, fecha_verificacion,
+                    id_patron, patron_codigo, patron_nombre, patron_error0, patron_error15, patron_error30,
+                    lecturas, error0, error15, error30, cumple, observacion, estado,
+                    id_usuario_responsable, id_muestreador, id_usuario_crea, maxima_division, id_verificacion_origen)
+                OUTPUT INSERTED.id_verificacion
+                SELECT id_equipo, codigo_equipo, nombre_equipo, sede, periodo, fecha_verificacion,
+                    id_patron, patron_codigo, patron_nombre, patron_error0, patron_error15, patron_error30,
+                    lecturas, error0, error15, error30, cumple, observacion, 'BORRADOR',
+                    id_usuario_responsable, id_muestreador, id_usuario_crea, maxima_division, id_verificacion
+                FROM ${TABLA} WHERE id_verificacion = @id`);
+            idNueva = nueva.recordset[0].id_verificacion;
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            throw e;
+        }
+        await heredarAntecedentesPatron(pool, idNueva, v.id_patron).catch(() => {});
+
+        auditar(usuario?.id, 'RECHAZO_VOBO', v, `Rechazada por Gestión de Calidad (${nombre || 'sin nombre'}): ${m.slice(0, 300)}`, {
+            estado: 'RECHAZADA', motivo: m.slice(0, 1000), id_verificacion_nueva: idNueva,
+        });
+        const msg = `${nombre || 'Gestión de Calidad'} rechazó la verificación de temperatura de ${v.codigo_equipo} (${v.periodo}). `
+            + `Motivo: ${m.slice(0, 300)}. Se creó la ficha N° ${idNueva} en borrador para corregirla.`;
+        avisarUsuario(v.id_usuario_crea, 'Verificación de temperatura rechazada', msg, idNueva, AREA_AVISO, usuario?.id);
+        avisarPermiso(PERMISO_AREA_TECNICA, 'Verificación de temperatura rechazada', msg, idNueva, AREA_AVISO, { excepto: usuario?.id });
+        if (aceptacionEnAppActiva() && v.id_muestreador) await avisarEnLaApp(v.id_muestreador, 'Verificación rechazada por Gestión de Calidad', msg).catch(() => {});
+        return { id_verificacion: Number(id), id_verificacion_nueva: idNueva };
+    },
+
     async anular(id, motivo, idUsuario = null) {
         const pool = await getConnection();
         const v = await cargar(pool, id);
+        if (v.estado === 'RECHAZADA') throw error('La ficha ya fue rechazada: corrija la ficha nueva que se creó', 409);
         if (v.estado === 'FIRMADA') throw error('Una ficha firmada no se puede anular: ya quedó registrada en el equipo', 409);
         if (v.estado === 'ANULADA') throw error('La ficha ya está anulada', 409);
         const m = String(motivo || '').trim();
@@ -1035,7 +1235,7 @@ const verificacionTemperaturaService = {
             OUTER APPLY (
                 SELECT TOP 1 v.id_verificacion, v.estado
                 FROM ${TABLA} v
-                WHERE v.id_equipo = e.id_equipo AND v.estado <> 'ANULADA' AND v.periodo = @hasta
+                WHERE v.id_equipo = e.id_equipo AND v.estado NOT IN ('ANULADA', 'RECHAZADA') AND v.periodo = @hasta
                 ORDER BY v.id_verificacion DESC
             ) p
             WHERE ${await filtroElegibles(pool)} AND ${condEq}
@@ -1048,6 +1248,7 @@ const verificacionTemperaturaService = {
                    COUNT(*) AS total,
                    SUM(CASE WHEN estado = 'FIRMADA' THEN 1 ELSE 0 END) AS firmadas,
                    SUM(CASE WHEN estado = 'PENDIENTE_FIRMA' THEN 1 ELSE 0 END) AS pendientes,
+                   SUM(CASE WHEN estado = 'PENDIENTE_VOBO' THEN 1 ELSE 0 END) AS pendientes_vobo,
                    SUM(CASE WHEN estado = 'BORRADOR' THEN 1 ELSE 0 END) AS borradores,
                    SUM(CASE WHEN estado = 'FIRMADA' AND cumple = 'S' THEN 1 ELSE 0 END) AS cumplen,
                    SUM(CASE WHEN estado = 'FIRMADA' AND cumple = 'N' THEN 1 ELSE 0 END) AS no_cumplen,
@@ -1055,7 +1256,7 @@ const verificacionTemperaturaService = {
                    AVG(CASE WHEN estado = 'FIRMADA' THEN ABS(CAST(error15 AS FLOAT)) END) AS prom_abs15,
                    AVG(CASE WHEN estado = 'FIRMADA' THEN ABS(CAST(error30 AS FLOAT)) END) AS prom_abs30
             FROM ${TABLA} v
-            WHERE estado <> 'ANULADA' AND ${condSerie}
+            WHERE estado NOT IN ('ANULADA', 'RECHAZADA') AND ${condSerie}
             GROUP BY periodo
             ORDER BY periodo`);
         const red = (n) => (n === null || n === undefined ? null : Math.round(Number(n) * 1000) / 1000);

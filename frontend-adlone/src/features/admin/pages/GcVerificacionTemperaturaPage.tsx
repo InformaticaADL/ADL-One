@@ -35,7 +35,7 @@ const MAX_MESA = 12;
 // Temperatura <mes>.xlsx": cada fila es una ficha OI-FoGe-39 (lo que antes era
 // una hoja por equipo) y la tabla hace de hoja "Resumen".
 export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
-    const { setActiveSubmodule } = useNavStore();
+    const { setActiveSubmodule, verifTempPendienteId, setVerifTempPendienteId } = useNavStore();
     const { showToast } = useToast();
     const [periodos, setPeriodos] = useState<{ periodo: string; total: number; firmadas: number }[]>([]);
     const [periodo, setPeriodo] = useState(hoyYmd().slice(0, 7));
@@ -48,6 +48,14 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     useEffect(() => { if (sedesAlcance.unica) setSede(sedesAlcance.unica); }, [sedesAlcance.unica]);
     const [busqueda, setBusqueda] = useState('');
     const [abierta, setAbierta] = useState<number | null>(null);
+    // Llegó desde un aviso (V°B° pendiente, con V°B° o rechazada): se abre esa ficha.
+    useEffect(() => {
+        if (verifTempPendienteId) {
+            setAbierta(verifTempPendienteId);
+            setVerifTempPendienteId(null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [verifTempPendienteId]);
     const [crearAbierto, setCrearAbierto] = useState(false);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
     // Ficha técnica del equipo (OI-FoGe-22): incluye sus verificaciones firmadas.
@@ -132,12 +140,14 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
         cargar();
     };
 
-    const activas = fichas.filter((f) => f.estado !== 'ANULADA');
+    // Las rechazadas por Gestión de Calidad tampoco cuentan: las reemplaza la ficha nueva.
+    const activas = fichas.filter((f) => f.estado !== 'ANULADA' && f.estado !== 'RECHAZADA');
     const cuenta = (e: EstadoVerificacion) => fichas.filter((f) => f.estado === e).length;
     const stats: { key: FiltroEstado; label: string; valor: number; tono: string }[] = [
         { key: '', label: 'Fichas del periodo', valor: activas.length, tono: 'text-foreground' },
         { key: 'BORRADOR', label: 'En borrador', valor: cuenta('BORRADOR'), tono: 'text-muted-foreground' },
         { key: 'PENDIENTE_FIRMA', label: 'Pendientes de firma', valor: cuenta('PENDIENTE_FIRMA'), tono: 'text-warning' },
+        { key: 'PENDIENTE_VOBO', label: 'Pendientes V°B° Calidad', valor: cuenta('PENDIENTE_VOBO'), tono: 'text-warning' },
         { key: 'FIRMADA', label: 'Firmadas', valor: cuenta('FIRMADA'), tono: 'text-success' },
         { key: 'NO_CUMPLE', label: 'No cumplen', valor: activas.filter((f) => f.cumple === 'N').length, tono: 'text-destructive' },
     ];
@@ -362,9 +372,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                 <IconFileTypePdf size={16} className="text-red-600" />
                                             </Button>
                                         )}
-                                        <Button size="sm" className="ml-1" variant={f.estado === 'PENDIENTE_FIRMA' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
+                                        <Button size="sm" className="ml-1" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
                                             {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
                                                 : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
+                                                : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
                                                     : <><IconEye size={14} /> Ver</>}
                                         </Button>
                                     </div>
@@ -439,9 +450,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                         <TableCell className="whitespace-normal break-words text-sm">{f.muestreador_nombre || '—'}</TableCell>
                                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex justify-end gap-1">
-                                                <Button size="sm" variant={f.estado === 'PENDIENTE_FIRMA' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
+                                                <Button size="sm" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
                                                     {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
                                                         : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
+                                                : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
                                                             : <><IconEye size={14} /> Ver</>}
                                                 </Button>
                                                 {f.estado === 'BORRADOR' && (

@@ -80,8 +80,10 @@ export const hoyYmd = () => {
 export const ESTADO_META: Record<EstadoVerificacion, { label: string; badge: 'outline' | 'warning' | 'success' | 'destructive' | 'secondary' }> = {
     BORRADOR: { label: 'Borrador', badge: 'outline' },
     PENDIENTE_FIRMA: { label: 'Pendiente de firma', badge: 'warning' },
+    PENDIENTE_VOBO: { label: 'Pendiente V°B° Calidad', badge: 'warning' },
     FIRMADA: { label: 'Firmada', badge: 'success' },
     ANULADA: { label: 'Anulada', badge: 'secondary' },
+    RECHAZADA: { label: 'Rechazada', badge: 'destructive' },
 };
 
 // Convierte lo escrito en un input (admite coma decimal) a número o null.

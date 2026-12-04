@@ -3,10 +3,13 @@ import service from '../services/verificacionTemperatura.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { urlPublica } from '../services/firmaRemota.service.js';
 import { puedeConRespaldo } from '../middlewares/permisoConRespaldo.js';
+import { getConnection } from '../config/database.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 
 const idUsuario = (req) => req.user?.id_usuario || req.user?.id || null;
 // Alcance de equipos del usuario (middlewares/alcanceEquipos.js); null = sin restricción.
-const alc = (req) => req.alcanceEquipos || null;
+// Lleva también quién es (para ver solo sus propias fichas).
+const alc = (req) => (req.alcanceEquipos ? { ...req.alcanceEquipos, idUsuario: idUsuario(req) } : null);
 // Mismos códigos que en las rutas (se repiten acá para no importar el router).
 const PERMISO_BASE = 'GC_VERIF_TEMP';
 const PERMISO_FIRMAR = 'GC_VERIF_TEMP_FIRMAR';
@@ -31,6 +34,8 @@ export const verificacionTemperaturaController = {
     acciones: accion('acciones', async (req) => ({
         firmar: await puedeConRespaldo(req.user, PERMISO_FIRMAR, PERMISO_BASE),
         patron: await puedeConRespaldo(req.user, PERMISO_PATRON, PERMISO_BASE),
+        // V°B° de Gestión de Calidad (dar o rechazar una ficha firmada por el muestreador).
+        vobo: await puedeGc(await getConnection(), idUsuario(req), PERMISOS_GC.VOBO_TEMP),
     })),
     periodos: accion('periodos', (req) => service.periodos(alc(req))),
     elegibles: accion('elegibles', (req) => service.elegibles({ ...req.query, _alcance: alc(req) })),
@@ -52,6 +57,8 @@ export const verificacionTemperaturaController = {
     enviarFirma: accion('enviarFirma', (req) => service.enviarFirma(req.params.id, idUsuario(req)), 'Ficha enviada a firma'),
     volverBorrador: accion('volverBorrador', (req) => service.volverBorrador(req.params.id, idUsuario(req)), 'Ficha devuelta a borrador'),
     firmar: accion('firmar', (req) => service.firmar(req.params.id, idUsuario(req), req.body, alc(req)), 'Ficha firmada y registrada en el equipo'),
+    darVobo: accion('darVobo', (req) => service.darVobo(req.params.id, req.user), 'V°B° registrado: la ficha quedó en el equipo'),
+    rechazarVobo: accion('rechazarVobo', (req) => service.rechazarVobo(req.params.id, req.body?.motivo, req.user), 'Ficha rechazada: se creó una nueva en borrador'),
     anular: accion('anular', (req) => service.anular(req.params.id, req.body?.motivo, idUsuario(req)), 'Ficha anulada'),
     eliminar: accion('eliminar', (req) => service.eliminar(req.params.id, idUsuario(req)), 'Ficha eliminada'),
     firmaRegistrada: accion('firmaRegistrada', (req) => service.firmaRegistrada(req.params.idMuestreador, { idUsuario: idUsuario(req), alcance: alc(req) })),

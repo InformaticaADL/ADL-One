@@ -8,11 +8,17 @@ import sql from 'mssql';
 import { getConnection } from '../config/database.js';
 
 // Alcance de equipos (utils/alcanceEquipos.js): quien lo tiene solo ve y trabaja las fichas de sus equipos.
+// Quien tiene alcance además solo abre SUS fichas (las que creó o le toca firmar): de otra, «no encontrada».
 const equipoDeVerificacion = async (req) => {
     const pool = await getConnection();
     const r = await pool.request().input('id', sql.Int, Number(req.params.id))
-        .query('SELECT id_equipo FROM mae_verificacion_temperatura WHERE id_verificacion = @id');
-    return r.recordset[0]?.id_equipo || null;
+        .query('SELECT id_equipo, id_usuario_crea, id_muestreador FROM mae_verificacion_temperatura WHERE id_verificacion = @id');
+    const v = r.recordset[0];
+    if (!v) return null;
+    const a = req.alcanceEquipos;
+    const u = Number(req.user?.id_usuario || req.user?.id);
+    if (a && Number(v.id_usuario_crea) !== u && !(a.muestreador && Number(v.id_muestreador) === Number(a.muestreador))) return null;
+    return v.id_equipo;
 };
 const enAlcance = exigirAlcanceEquipo(equipoDeVerificacion);
 
@@ -57,6 +63,9 @@ router.post('/:id/firmar', ...firmar, enAlcance, c.firmar);
 router.post('/:id/firma-remota', ...firmar, enAlcance, c.iniciarFirmaRemota);
 router.get('/:id/firma-remota/:token', ...firmar, enAlcance, c.estadoFirmaRemota);
 router.post('/:id/anular', ...firmar, sinAlcanceRestringido, c.anular);
+// V°B° de Gestión de Calidad (el servicio exige el permiso GC_VERIF_TEMP_VOBO).
+router.post('/:id/vobo', ...permiso, sinAlcanceRestringido, c.darVobo);
+router.post('/:id/rechazar', ...permiso, sinAlcanceRestringido, c.rechazarVobo);
 router.delete('/:id', ...permiso, enAlcance, c.eliminar);
 
 export default router;

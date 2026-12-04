@@ -39,6 +39,7 @@ const num = (v: number | null | undefined, d = 2) => (v === null || v === undefi
 const EstadoBadge: React.FC<{ v: VerificacionCaudal }> = ({ v }) => (
     v.estado === 'FIRMADA' ? <Badge variant="success" className="gap-1"><IconCircleCheck size={12} /> Con V°B°</Badge>
         : v.estado === 'ANULADA' ? <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Anulada</Badge>
+        : v.estado === 'RECHAZADA' ? <Badge variant="destructive" className="gap-1"><IconBan size={12} /> Rechazada</Badge>
             : v.estado === 'PENDIENTE_VOBO' ? <Badge variant="warning" className="gap-1"><IconSend size={12} /> Pendiente V°B°</Badge>
                 : <Badge variant="outline" className="gap-1"><IconClock size={12} /> Borrador</Badge>
 );
@@ -114,7 +115,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                     <Input className="pl-8" placeholder="Buscar por sonda o equipo de referencia…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                 </div>
                 <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0">
-                    {[['', 'Todas'], ['BORRADOR', 'Borradores'], ['PENDIENTE_VOBO', 'Pendientes V°B°'], ['FIRMADA', 'Con V°B°'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
+                    {[['', 'Todas'], ['BORRADOR', 'Borradores'], ['PENDIENTE_VOBO', 'Pendientes V°B°'], ['FIRMADA', 'Con V°B°'], ['RECHAZADA', 'Rechazadas'], ['ANULADA', 'Anuladas']].map(([v, l]) => (
                         <button key={v || 'todas'} type="button" onClick={() => setEstado(v)}
                             className={cn('h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm transition-colors', estado === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted')}>
                             {l}
@@ -402,6 +403,8 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
     const [ocupado, setOcupado] = useState(false);
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
+    const [rechazando, setRechazando] = useState(false);
+    const [motivoRechazo, setMotivoRechazo] = useState('');
 
     useEffect(() => {
         let vigente = true;
@@ -440,6 +443,17 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
                     {v.observacion && <p className="whitespace-pre-wrap sm:col-span-2"><span className="text-muted-foreground">Observación:</span> {v.observacion}</p>}
                     {v.firmada && <p className="text-success sm:col-span-2">V°B° de {v.nombre_vobo}</p>}
                     {v.estado === 'ANULADA' && <p className="text-destructive sm:col-span-2">Anulada: {v.motivo_anulacion}</p>}
+                    {v.estado === 'RECHAZADA' && (
+                        <p className="text-destructive sm:col-span-2">
+                            Rechazada por Gestión de Calidad{v.nombre_rechazo ? ` (${v.nombre_rechazo})` : ''}: {v.motivo_rechazo || 'sin motivo'}.
+                            {v.id_verificacion_nueva ? ` Se creó la N° ${v.id_verificacion_nueva} en borrador para corregirla.` : ''} El equipo no cambió.
+                        </p>
+                    )}
+                    {v.rechazo_anterior && v.estado !== 'FIRMADA' && (
+                        <p className="text-destructive sm:col-span-2">
+                            Nueva por el rechazo de la N° {v.rechazo_anterior.id_verificacion}{v.rechazo_anterior.nombre ? ` (${v.rechazo_anterior.nombre})` : ''}: {v.rechazo_anterior.motivo || 'sin motivo'}.
+                        </p>
+                    )}
                 </div>
 
                 {/* Área Técnica la llena y la envía; Gestión de Calidad da el V°B° firmando. */}
@@ -468,10 +482,36 @@ const DetalleCaudalDialog: React.FC<{ id: number; onClose: () => void; onCambio:
                             <div className="max-w-md">
                                 <CampoFirma titulo="V°B°" nombre={user?.name || ''} guardada={miFirma} usarGuardadaInicial={false} importable={false} onChange={(f, usar) => setFirma({ imagen: f, usar })} />
                             </div>
-                            <Button className="self-start" disabled={(!firma.imagen && !firma.usar) || ocupado}
-                                onClick={() => ejecutar(() => api.firmar(v.id_verificacion, firma.usar ? { usar_registrada: true } : { imagen: firma.imagen ?? undefined }), 'V°B° registrado: la verificación quedó en el equipo')}>
-                                Dar V°B°
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                                <Button disabled={(!firma.imagen && !firma.usar) || ocupado}
+                                    onClick={() => ejecutar(() => api.firmar(v.id_verificacion, firma.usar ? { usar_registrada: true } : { imagen: firma.imagen ?? undefined }), 'V°B° registrado: la verificación quedó en el equipo')}>
+                                    Dar V°B°
+                                </Button>
+                                {v.puede_rechazar && !rechazando && (
+                                    <Button variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={ocupado} onClick={() => setRechazando(true)}>
+                                        <IconBan size={15} /> Rechazar
+                                    </Button>
+                                )}
+                            </div>
+                            {rechazando && (
+                                <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+                                    <p className="text-xs">El equipo no cambia: queda rechazada con el motivo y se crea otra en borrador con los mismos datos para que el Área Técnica la corrija. Se avisa a quien la creó y al Área Técnica.</p>
+                                    <Input placeholder="Motivo del rechazo (obligatorio)" value={motivoRechazo} maxLength={1000} onChange={(e) => setMotivoRechazo(e.target.value)} />
+                                    <div className="flex gap-2">
+                                        <Button variant="destructive" disabled={motivoRechazo.trim().length < 3 || ocupado}
+                                            onClick={() => ejecutar(async () => {
+                                                const r = await api.rechazar(v.id_verificacion, motivoRechazo.trim());
+                                                setRechazando(false);
+                                                setMotivoRechazo('');
+                                                showToast({ type: 'info', message: `Se creó la verificación N° ${r.id_verificacion_nueva} en borrador para corregirla.` });
+                                                return api.obtener(v.id_verificacion);
+                                            }, 'Verificación rechazada')}>
+                                            Confirmar rechazo
+                                        </Button>
+                                        <Button variant="ghost" onClick={() => setRechazando(false)}>Cancelar</Button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     ) : <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">Para el V°B° falta completar el equipo de referencia, el caudal de referencia y al menos {MIN_LECTURAS} lecturas.</p>
                 )}

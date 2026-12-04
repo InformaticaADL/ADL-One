@@ -118,7 +118,7 @@ const verificacionTemperaturaMuestreadorService = {
                        CONVERT(varchar(16), v.fecha_envio_firma, 120) AS fecha_envio, CONVERT(varchar(16), v.fecha_firma, 120) AS fecha_firma,
                        (SELECT TOP 1 ISNULL(NULLIF(LTRIM(RTRIM(u.usuario)), ''), u.nombre_usuario) FROM mae_usuario u WHERE u.id_usuario = v.id_usuario_envio_firma) AS enviada_por
                 FROM ${TABLA} v JOIN mae_muestreador m ON m.id_muestreador = v.id_muestreador
-                WHERE v.estado = 'FIRMADA' AND v.id_muestreador = @m ORDER BY v.fecha_firma DESC, v.id_verificacion DESC`);
+                WHERE v.estado IN ('FIRMADA', 'PENDIENTE_VOBO') AND v.id_muestreador = @m ORDER BY v.fecha_firma DESC, v.id_verificacion DESC`);
             return r.recordset.map(historialDeVerificacion);
         } catch (e) {
             logger.error(`No se pudo leer el historial de verificaciones del muestreador ${idMuestreador}:`, e);

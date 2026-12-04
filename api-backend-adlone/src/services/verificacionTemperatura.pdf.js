@@ -262,6 +262,14 @@ export const generarPdfVerificacion = (v) => new Promise((resolve, reject) => {
                     logger.warn('Firma inválida en verificación ' + v.id_verificacion + ': ' + e.message);
                 }
             }
+            // V°B° de Gestión de Calidad (no firma: lo da con el botón, queda con su nombre y fecha).
+            const vobo = v.vobo_nombre || v.nombre_vobo;
+            const fechaVobo = v.vobo_fecha || v.fecha_vobo;
+            if (vobo) {
+                const f = fechaVobo ? new Date(fechaVobo).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' }) : '';
+                doc.font('Helvetica').fontSize(8).fillColor('#000')
+                    .text(`V°B° Gestión de Calidad: ${vobo}${f ? ` · ${f}` : ''}`, xB + 1, y + 38, { lineBreak: false });
+            }
         }
 
         doc.end();
