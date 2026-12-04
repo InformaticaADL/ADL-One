@@ -19,6 +19,13 @@ export const initScheduler = () => {
     // --- 1. Daily Equipment Expiration Check ---
     const runDailyCheck = async () => {
         logger.info('Running Daily Expiration Check...');
+        // Equipos cuya «Fecha Dado de Baja» ya llegó: quedan Dados de Baja.
+        try {
+            const r = await equipoService.darDeBajaPorFecha();
+            if (r.processed > 0) logger.info(`Daily Check: ${r.processed} equipment(s) decommissioned by their baja date: ${r.codigos.join(', ')}`);
+        } catch (error) {
+            logger.error('Error decommissioning equipment by baja date:', error);
+        }
         try {
             const result = await equipoService.inactivateExpiredEquipos();
             if (result.processed > 0) {

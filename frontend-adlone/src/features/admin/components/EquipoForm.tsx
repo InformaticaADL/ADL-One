@@ -2477,8 +2477,20 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                 </div>
                                 {!esCreacion && (
                                 <div className={colSpanClass(6)}>
-                                    <div className="mb-1"><FieldLabel label="Fecha Dado de Baja" help="Fecha en que el equipo dejó de estar operativo, si corresponde." /></div>
+                                    <div className="mb-1"><FieldLabel label="Fecha Dado de Baja" help="Fecha en que el equipo deja de estar operativo. Cuando llega esa fecha, el equipo queda Dado de Baja automáticamente; para reactivarlo hay que borrarla." /></div>
                                     <Input type="date" value={formData.fecha_baja || ''} onChange={(e) => setFormData((p: any) => ({ ...p, fecha_baja: e.target.value }))} />
+                                    {formData.fecha_baja && (() => {
+                                        const d = new Date();
+                                        const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                                        const [a, m, dia] = String(formData.fecha_baja).slice(0, 10).split('-');
+                                        return (
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                {String(formData.fecha_baja).slice(0, 10) <= hoy
+                                                    ? 'Al guardar, el equipo queda Dado de Baja.'
+                                                    : `El equipo pasará a Dado de Baja automáticamente el ${dia}/${m}/${a}.`}
+                                            </p>
+                                        );
+                                    })()}
                                 </div>
                                 )}
                             </div>

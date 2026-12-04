@@ -4,7 +4,20 @@ import { validarCodigoTipoNuevo, partesCodigo } from '../utils/codigoEquipo.js';
 import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import logger from '../utils/logger.js';
 import { ordenarObservacion } from '../utils/observacionEquipo.js';
-import { normalizarEstadoEquipo, ESTADOS_EQUIPO } from '../utils/estadoEquipo.js';
+import { normalizarEstadoEquipo, ESTADOS_EQUIPO, bajaCumplida, lineaBajaAutomatica } from '../utils/estadoEquipo.js';
+
+// Con la «Fecha Dado de Baja» ya cumplida (hoy o antes) el equipo queda Dado de Baja, diga lo que diga el
+// formulario. Si recién pasa a baja, la observación lo deja anotado. Para reactivarlo hay que borrar esa fecha.
+const aplicarBajaPorFecha = (data, current = null) => {
+    const fechaBaja = Object.prototype.hasOwnProperty.call(data, 'fecha_baja') ? data.fecha_baja : current?.fecha_baja;
+    if (!bajaCumplida(fechaBaja)) return;
+    const yaEstaba = normalizarEstadoEquipo(current?.Estado) === 'Dado de Baja';
+    data.estado_equipo = 'Dado de Baja';
+    data.estado = 'Inactivo';
+    if (current && !yaEstaba) {
+        data.observacion_agregada = [String(data.observacion_agregada ?? '').trim(), lineaBajaAutomatica(fechaBaja)].filter(Boolean).join('\n');
+    }
+};
 import { resolverModalidad, familiaDeEquipo, MODALIDADES, FAMILIAS } from '../utils/reglasControlEquipo.js';
 import { excluirSinVencimiento } from '../utils/sinVencimientoSql.js';
 import { hayColumnaHabilitaVerifTemp, requiereHabilitacion } from '../utils/habilitacionVerifTemp.js';
@@ -1218,6 +1231,7 @@ export const equipoService = {
     createEquipo: async (data, userId = null) => {
         exigirDocumentoCompra(data);
         prepararAltaPendiente(data);
+        aplicarBajaPorFecha(data);
         await fijarVisibilidad(await getConnection(), data);
         // Validate Vigencia (no aplica si el equipo queda fuera de servicio o dado de baja, ni a los equipos que se crean
         // desde la subida del inventario en Excel: esos se cargan tal como vienen, aunque su vigencia ya esté vencida).
@@ -1480,6 +1494,7 @@ export const equipoService = {
 
             if (!current) throw new Error('Equipo no encontrado');
             aplicarModalidad(data, current);
+            aplicarBajaPorFecha(data, current);
             // Sin Puesta en Marcha aprobada el equipo queda Fuera de Servicio: solo la aprobación (que limpia la marca en
             // el mismo cambio) lo deja Operativo. Darlo de baja sí se puede.
             if (current.pendiente_pm && data.pendiente_pm !== false && String(data.estado_equipo || '').toLowerCase() === 'operativo') {
@@ -2306,6 +2321,27 @@ export const equipoService = {
             logger.error('Error in inactivateExpiredEquipos service:', error);
             throw error;
         }
+    },
+
+    // Equipos cuya «Fecha Dado de Baja» ya llegó y todavía no están Dados de Baja: pasan por updateEquipo (que
+    // aplica la baja por fecha), así quedan con su versión en el historial y la línea en la observación.
+    darDeBajaPorFecha: async () => {
+        const pool = await getConnection();
+        const res = await pool.request().query(`
+            SELECT id_equipo, codigo, fecha_baja FROM mae_equipo
+            WHERE fecha_baja IS NOT NULL AND CAST(fecha_baja AS DATE) <= CAST(GETDATE() AS DATE)
+              AND ISNULL(Estado, '') <> 'Dado de Baja'`);
+        const codigos = [];
+        for (const e of res.recordset) {
+            if (!bajaCumplida(e.fecha_baja)) continue;
+            try {
+                await equipoService.updateEquipo(e.id_equipo, {}, null);
+                codigos.push(e.codigo);
+            } catch (error) {
+                logger.error(`Baja por fecha del equipo ${e.codigo} (${e.id_equipo}): ${error.message}`);
+            }
+        }
+        return { processed: codigos.length, codigos };
     },
 
     // Contraparte de inactivateExpiredEquipos: el equipo que quedó inactivo por
