@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    IconAlertTriangle, IconCalendarDue, IconRocket, IconTicket, IconSignature, IconArrowRight, IconChartBar,
+    IconAlertTriangle, IconCalendarDue, IconRocket, IconTicket, IconSignature, IconArrowRight, IconChartBar, IconTemperature,
 } from '@tabler/icons-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -10,10 +10,14 @@ import { equipoService, type Equipo, type ResumenCalidad } from '../services/equ
 import { puestaMarchaService, type PuestaMarcha } from '../services/puestaMarcha.service';
 import { fichaFirmaService, type FirmaPendiente } from '../services/fichaFirma.service';
 import { ursService } from '../../../services/urs.service';
+import { verificacionTemperaturaService, type ResumenVerificaciones } from '../services/verificacionTemperatura.service';
 
 // Resumen de Gestión de Calidad Medio Ambiente para la página de inicio: equipos vencidos y por vencer,
 // puestas en marcha pendientes, solicitudes abiertas y firmas por hacer. Cada indicador abre su pantalla.
 // Si una fuente falla (o la persona no tiene ese permiso), ese indicador simplemente no se muestra.
+//
+// soloEquipos (rol «Muestreador Sede»): «Mis equipos», solo con los equipos de su alcance (el backend ya los limita):
+// vencidos, por vencer, sus verificaciones de temperatura del mes y los próximos vencimientos.
 
 interface SolicitudUrs {
     id_solicitud: number;
@@ -51,25 +55,30 @@ function Indicador({ titulo, valor, detalle, icono, tono, onClick }: {
     );
 }
 
-export const ResumenGcInicio: React.FC = () => {
+export const ResumenGcInicio: React.FC<{ soloEquipos?: boolean }> = ({ soloEquipos = false }) => {
     const nav = useNavStore();
     const { user } = useAuth();
     const [resumen, setResumen] = useState<ResumenCalidad | null>(null);
     const [puestas, setPuestas] = useState<PuestaMarcha[] | null>(null);
     const [solicitudes, setSolicitudes] = useState<SolicitudUrs[] | null>(null);
     const [firmas, setFirmas] = useState<FirmaPendiente[] | null>(null);
+    const [temperatura, setTemperatura] = useState<ResumenVerificaciones | null>(null);
     const [cargando, setCargando] = useState(true);
 
     // Se trae todo junto y se aplica al llegar (cada 2 minutos se refresca), salvo que ya no esté en pantalla.
     useEffect(() => {
         let vigente = true;
+        const nada = Promise.reject(new Error('no aplica'));
+        nada.catch(() => { /* fuente que no aplica a «Mis equipos» */ });
         const traer = () => Promise.allSettled([
             equipoService.getResumenCalidad(),
-            puestaMarchaService.listar(),
-            ursService.getRequests(),
-            fichaFirmaService.pendientes(),
-        ]).then(([r, p, s, f]) => {
+            soloEquipos ? nada : puestaMarchaService.listar(),
+            soloEquipos ? nada : ursService.getRequests(),
+            soloEquipos ? nada : fichaFirmaService.pendientes(),
+            soloEquipos ? verificacionTemperaturaService.resumen() : nada,
+        ]).then(([r, p, s, f, t]) => {
             if (!vigente) return;
+            setTemperatura(t.status === 'fulfilled' ? t.value : null);
             setResumen(r.status === 'fulfilled' ? r.value : null);
             setPuestas(p.status === 'fulfilled' && Array.isArray(p.value) ? p.value : null);
             setSolicitudes(s.status === 'fulfilled' && Array.isArray(s.value) ? s.value : null);
@@ -79,7 +88,7 @@ export const ResumenGcInicio: React.FC = () => {
         traer();
         const t = setInterval(traer, 120000);
         return () => { vigente = false; clearInterval(t); };
-    }, []);
+    }, [soloEquipos]);
 
     const datos = useMemo(() => {
         const eq = resumen?.equipos ?? [];
@@ -111,10 +120,17 @@ export const ResumenGcInicio: React.FC = () => {
     const irSolicitud = (id?: number) => { nav.setActiveModule('solicitudes'); nav.setActiveSubmodule(''); if (id) nav.setPendingRequestId(id); };
     const irFirma = (id?: number) => { nav.setActiveModule('solicitudes'); nav.setActiveSubmodule(''); nav.setFirmaPendienteId(id ?? firmas?.[0]?.id_ficha_firma ?? null); };
 
+    const titulo = soloEquipos ? 'Mis equipos' : 'Gestión de Calidad · Medio Ambiente';
+    // Verificación de temperatura del mes: fichas que le quedan por completar o firmar.
+    const tEquipos = (temperatura?.equipos ?? []).filter((e) => !e.dado_baja);
+    const tBorrador = tEquipos.filter((e) => e.estado === 'BORRADOR').length;
+    const tPorFirmar = tEquipos.filter((e) => e.estado === 'PENDIENTE_FIRMA').length;
+    const tFirmadas = tEquipos.filter((e) => e.estado === 'FIRMADA').length;
+
     if (cargando) {
         return (
             <section aria-busy="true">
-                <h2 className="mb-3 mt-0 text-lg font-bold tracking-tight">Gestión de Calidad · Medio Ambiente</h2>
+                <h2 className="mb-3 mt-0 text-lg font-bold tracking-tight">{titulo}</h2>
                 <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
                     {Array.from({ length: 5 }).map((_, i) => <div key={i} aria-hidden="true" className="h-[104px] animate-pulse rounded-xl border border-border bg-muted/40" />)}
                 </div>
@@ -129,9 +145,9 @@ export const ResumenGcInicio: React.FC = () => {
     return (
         <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
-                <h2 className="m-0 text-lg font-bold tracking-tight">Gestión de Calidad · Medio Ambiente</h2>
-                <button type="button" onClick={() => irGc('gc-dashboard-equipos')} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                    <IconChartBar size={14} /> Ver dashboard <IconArrowRight size={12} />
+                <h2 className="m-0 text-lg font-bold tracking-tight">{titulo}</h2>
+                <button type="button" onClick={() => irGc(soloEquipos ? 'admin-equipos-gestion' : 'gc-dashboard-equipos')} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                    <IconChartBar size={14} /> {soloEquipos ? 'Ver mis equipos' : 'Ver dashboard'} <IconArrowRight size={12} />
                 </button>
             </div>
 
@@ -144,7 +160,14 @@ export const ResumenGcInicio: React.FC = () => {
                     <Indicador titulo="Por vencer · 30 días" valor={datos.porVencer} tono="ambar" icono={<IconCalendarDue size={15} />}
                         detalle={datos.en7 ? `${datos.en7} ${datos.en7 === 1 ? 'vence' : 'vencen'} en 7 días` : 'Ninguno en los próximos 7 días'} onClick={() => irInventario('por_vencer')} />
                 )}
-                {(resumen || puestas) && (
+                {soloEquipos && temperatura && (
+                    <Indicador titulo="Verificación T° del mes" valor={tBorrador + tPorFirmar} tono="ambar" icono={<IconTemperature size={15} />}
+                        detalle={tBorrador + tPorFirmar
+                            ? [tBorrador && `${tBorrador} en borrador`, tPorFirmar && `${tPorFirmar} por firmar`].filter(Boolean).join(' · ')
+                            : (tFirmadas ? `${tFirmadas} firmadas este mes` : 'Sin fichas pendientes')}
+                        onClick={() => irGc('gc-verificacion-temperatura')} />
+                )}
+                {!soloEquipos && (resumen || puestas) && (
                     <Indicador titulo="Puesta en marcha pendiente" valor={datos.pendientePm ?? (datos.pmRellenar + datos.pmVoBo + datos.pmTecnica)} tono="azul" icono={<IconRocket size={15} />}
                         detalle={puestas
                             ? [datos.pmRellenar && `${datos.pmRellenar} por rellenar`, datos.pmTecnica && `${datos.pmTecnica} en Área Técnica`, datos.pmVoBo && `${datos.pmVoBo} esperan V°B° de Calidad`].filter(Boolean).join(' · ') || 'Nada por firmar'

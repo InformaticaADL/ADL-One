@@ -256,6 +256,8 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     // Permissions — RB-08: AI_MA_ADMIN_ACCESO eliminado
     const isMAMan = hasPermission('AI_MA_SOLICITUDES') || hasPermission('MA_A_GEST_EQUIPO');
     const canEditEquipo = hasPermission('AI_MA_EDITAR_EQUIPO');
+    // Rol «Muestreador Sede»: solo consulta sus equipos (el backend ya limita la lista a su alcance).
+    const soloAlcance = hasPermission('EQ_CONSULTA_ALCANCE') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
     const isSuper = false;
 
     // --- Table & Filters State ---
@@ -1395,6 +1397,12 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     const rowActions = (equipo: Equipo, isInactive: boolean) => {
         const actions: RowAction[] = [
             {
+                label: 'Ver datos del equipo',
+                icon: <IconFileDescription size={16} />,
+                onClick: () => setFichaPopup(equipo),
+                hidden: !soloAlcance,
+            },
+            {
                 // También disponible en la columna "Documento" de la tabla; se deja
                 // acá también para el menú de la vista móvil (tarjetas).
                 label: docDescargando === equipo.id_equipo ? 'Cargando...' : 'Ver documento',
@@ -1408,11 +1416,14 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 icon: <IconFileDescription size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'tecnica', equipo }),
                 separatorBefore: !!equipo.documento_ruta,
+                // Las fichas se arman y guardan acá: quien solo consulta no las crea ni modifica.
+                hidden: soloAlcance,
             },
             {
                 label: 'Historial por año (OI-FoGe-24)',
                 icon: <IconHistory size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'historial', equipo }),
+                hidden: soloAlcance,
             },
             {
                 label: 'Observaciones de historial eliminadas',
@@ -1424,11 +1435,13 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 label: 'Ficha de entrega (OI-FoGe-36)',
                 icon: <IconFileCertificate size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'entrega', equipo }),
+                hidden: soloAlcance,
             },
             {
                 label: 'Recepción y puesta en marcha (OI-FoGe-42)',
                 icon: <IconClipboardCheck size={16} />,
                 onClick: () => setPuestaMarchaEquipo(equipo),
+                hidden: soloAlcance,
             },
             {
                 label: equipo.habilitado_verif_temp ? 'Quitar habilitación para verificación de T°' : 'Habilitar para verificación de T°',
@@ -1619,9 +1632,12 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     </button>
                     {/* Vistas aparte del listado: no usan la búsqueda ni los filtros. */}
                     <span className="mx-1 w-px self-stretch bg-border" aria-hidden="true" />
+                    {/* El plan de mantención es de Gestión de Calidad: quien solo consulta sus equipos no lo ve. */}
+                    {!soloAlcance && (
                     <button type="button" aria-pressed={activeView === 'plan'} onClick={() => { setActiveView('plan'); handleClearFilters(); }} className={tab(activeView === 'plan')}>
                         <IconChartHistogram size={14} /> Plan
                     </button>
+                    )}
                     <button type="button" aria-pressed={activeView === 'calendario'} onClick={() => { setActiveView('calendario'); handleClearFilters(); }} className={tab(activeView === 'calendario')}>
                         <IconCalendarEvent size={14} /> Calendario
                     </button>
@@ -2832,11 +2848,12 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
             </Dialog>
 
             {/* Ficha del equipo como ventana emergente (desde el calendario). No se
-                cierra al hacer clic afuera, para no perder cambios sin guardar. */}
+                cierra al hacer clic afuera, para no perder cambios sin guardar; en solo
+                consulta no hay nada que perder y sí se cierra. */}
             <Dialog open={!!fichaPopup} onOpenChange={(o) => { if (!o) setFichaPopup(null); }}>
                 <DialogContent
                     className="max-h-[94vh] w-[96vw] max-w-[1400px] overflow-y-auto p-0"
-                    onInteractOutside={(e) => e.preventDefault()}
+                    onInteractOutside={(e) => { if (!soloAlcance) e.preventDefault(); }}
                     aria-describedby={undefined}
                 >
                     <DialogTitle className="sr-only">Ficha del equipo {fichaPopup?.codigo}</DialogTitle>
@@ -2845,6 +2862,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                             <EquipoForm
                                 key={fichaPopup.id_equipo}
                                 initialData={fichaPopup}
+                                soloLectura={soloAlcance}
                                 onCancel={() => setFichaPopup(null)}
                                 onSave={() => {
                                     setFichaPopup(null);

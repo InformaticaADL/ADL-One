@@ -39,7 +39,8 @@ const enviarExcelFormato = async (res, generar, que) => {
 export const equipoController = {
     getEquipos: async (req, res) => {
         try {
-            const result = await equipoService.getEquipos(req.query);
+            // req.alcanceEquipos lo deja el middleware cargarAlcance (null = ve todos los equipos).
+            const result = await equipoService.getEquipos({ ...req.query, _alcance: req.alcanceEquipos || null });
             res.json({ success: true, ...result });
         } catch (error) {
             logger.error('Controller getEquipos error:', error);
@@ -49,7 +50,7 @@ export const equipoController = {
 
     getResumenCalidad: async (req, res) => {
         try {
-            const data = await equipoService.getResumenCalidad();
+            const data = await equipoService.getResumenCalidad(req.alcanceEquipos || null);
             res.json({ success: true, data });
         } catch (error) {
             logger.error('Controller getResumenCalidad error:', error);

@@ -131,7 +131,9 @@ export const WelcomePage: React.FC = () => {
     const Relleno = ({ alto }: { alto: number }) => <div aria-hidden="true" className="animate-pulse rounded-xl border border-border bg-muted/40" style={{ height: alto }} />;
     // Gestión de Calidad Medio Ambiente: mismos permisos que su panel de tarjetas.
     const verGc = hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
-    const sinNada = !verGc && !cargando && resumen && !resumen.comercial && !resumen.tecnica && !resumen.coordinacion && !resumen.programar && !resumen.operacion;
+    // Rol «Muestreador Sede»: el resumen de sus propios equipos (vencimientos y verificación de temperatura).
+    const verMisEquipos = !verGc && hasPermission('EQ_CONSULTA_ALCANCE');
+    const sinNada = !verGc && !verMisEquipos && !cargando && resumen && !resumen.comercial && !resumen.tecnica && !resumen.coordinacion && !resumen.programar && !resumen.operacion;
     const novedades = [...notificaciones].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 5);
     const fecha = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -158,6 +160,7 @@ export const WelcomePage: React.FC = () => {
             <div className="flex flex-col gap-8 px-6 py-8 md:px-10">
                 {/* Gestión de Calidad Medio Ambiente: vencimientos, puestas en marcha, solicitudes y firmas */}
                 {verGc && <ResumenGcInicio />}
+                {verMisEquipos && <ResumenGcInicio soloEquipos />}
 
                 {/* La operación de hoy */}
                 {cargando && verOperacion && (

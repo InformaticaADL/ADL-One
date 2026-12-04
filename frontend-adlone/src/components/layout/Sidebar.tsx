@@ -253,6 +253,11 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     // Laboratorio (Gestión de Calidad Laboratorio) no se muestra por ahora: todavía no tiene submódulos. Su pantalla sigue en 'gc-hub-lab'.
     // Calidad (quejas y apelaciones) no tiene filas en mae_menu_link: se muestra solo al área de Gestión de
     // Calidad (e Informática), la misma regla con que el backend protege sus datos.
+    // Rol «Muestreador Sede» (solo consulta sus equipos): la unidad se llama «Gestión de Equipos» y en vez de la
+    // subcategoría «Gestión de Calidad Medio Ambiente» ve directo sus opciones (Equipos MAM).
+    const soloAlcance = hasPermission('EQ_CONSULTA_ALCANCE') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
+    const etiquetaModulo = (id: string, label: string) => (soloAlcance && id === 'gestion_calidad' ? 'Gestión de Equipos' : label);
+    const subgrupoPlano = (moduleId: string, nombre: string) => soloAlcance && moduleId === 'gestion_calidad' && nombre === 'Medio Ambiente';
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
         // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») ve solo Medio Ambiente y Muestreadores.
         gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : []),
@@ -383,11 +388,11 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                                 // Con opciones propias: el nombre de la subcategoría como título y sus opciones debajo.
                                 if (hijos) return (
                                     <div key={nombre}>
-                                        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{ETIQUETA_SUBGRUPO[nombre] ?? nombre}</DropdownMenuLabel>
+                                        {!subgrupoPlano(id, nombre) && <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{ETIQUETA_SUBGRUPO[nombre] ?? nombre}</DropdownMenuLabel>}
                                         {hijos.map((h) => (
                                             <DropdownMenuItem
                                                 key={h.destino}
-                                                className={cn('ps-5', hijoActivo(h) && 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--sc-mark)]')}
+                                                className={cn(!subgrupoPlano(id, nombre) && 'ps-5', hijoActivo(h) && 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--sc-mark)]')}
                                                 onSelect={() => irAHijo(h.destino)}
                                             >
                                                 {h.etiqueta}
@@ -447,6 +452,19 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                             {!subgrupos?.length && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
                             {subgrupos?.map((nombre) => {
                                 const hijos = hijosDe(nombre);
+                                if (hijos && subgrupoPlano(id, nombre)) return hijos.map((h) => (
+                                    <li key={h.destino}>
+                                        <button
+                                            type="button"
+                                            tabIndex={isOpen ? 0 : -1}
+                                            data-active={hijoActivo(h) ? 'true' : undefined}
+                                            onClick={() => irAHijo(h.destino)}
+                                            className={CLASE_ITEM_SUBMENU}
+                                        >
+                                            <span>{h.etiqueta}</span>
+                                        </button>
+                                    </li>
+                                ));
                                 if (hijos) {
                                     // Se despliega en el menú; cada opción abre su panel de tarjetas.
                                     const abierto = subgrupoAbierto(nombre);
@@ -508,7 +526,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
 
     const renderDynamicModule = (mod: DynamicModule & { forceOpen?: boolean }) => {
         const filteredLinks = (mod.links || []).filter((link: DynamicModuleLink) => hasAccess(link.permission, hasPermission));
-        return renderExpandableModule(mod.id, mod.label, getIconComponent(mod.icon), filteredLinks, !!mod.forceOpen, SUBGRUPOS_POR_MODULO[mod.id]);
+        return renderExpandableModule(mod.id, etiquetaModulo(mod.id, mod.label), getIconComponent(mod.icon), filteredLinks, !!mod.forceOpen, SUBGRUPOS_POR_MODULO[mod.id]);
     };
 
     const renderFixedItem = (item: FixedModule & { forceOpen?: boolean }, badgeCount?: number) => {

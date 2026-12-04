@@ -11,6 +11,27 @@ import firmaRemotaService from './firmaRemota.service.js';
 import auditService from './audit.service.js';
 import { aceptacionEnAppActiva, avisarEnLaApp } from './fichaFirmaRecibe.js';
 import { calcularVerificacion, normalizarLecturas, lecturasVacias, sumarMeses, TOLERANCIA } from '../utils/verificacionTemperatura.calc.js';
+import { condicionAlcance, equipoDentro, errorFueraDeAlcance } from '../utils/alcanceEquipos.js';
+import { firmaDeMuestreador } from './firmaMuestreador.js';
+import firmaDigitalService from './firmaDigital.service.js';
+
+// Alcance de equipos (utils/alcanceEquipos.js): quien lo tiene solo ve y hace las verificaciones de sus equipos y
+// firma como su propio muestreador. `alcance` = null → sin restricción.
+const existeEquipoEnAlcance = (alcance, req, aliasV = 'v') => (alcance
+    ? `EXISTS (SELECT 1 FROM mae_equipo ea WHERE ea.id_equipo = ${aliasV}.id_equipo AND ${condicionAlcance(alcance, req, 'ea', 'alcv')})`
+    : '1 = 1');
+
+// Firma registrada de un muestreador: la de ADL SAMPLING (o su firma digital) y, si quien firma es ese mismo
+// muestreador con su usuario de ADL One, la de su Perfil.
+const firmaRegistradaDe = async (pool, idMuestreador, { idUsuario = null, alcance = null } = {}) => {
+    const deApp = await firmaDeMuestreador(pool, idMuestreador);
+    if (deApp?.imagen) return deApp.imagen;
+    if (idUsuario && alcance?.muestreador && Number(alcance.muestreador) === Number(idMuestreador)) {
+        const propia = await firmaDigitalService.vigente('USUARIO', idUsuario).catch(() => null);
+        if (propia?.imagen) return propia.imagen;
+    }
+    return null;
+};
 
 // Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" digitalizado.
 // Ver migrations/add_verificacion_temperatura.sql para el flujo de estados.
@@ -511,10 +532,10 @@ const sincronizarPatronVigente = async (tx, idEquipo) => {
 };
 
 const verificacionTemperaturaService = {
-    async listar({ periodo, estado, sede, search } = {}) {
+    async listar({ periodo, estado, sede, search, _alcance = null } = {}) {
         const pool = await getConnection();
         const req = pool.request();
-        const where = ['1 = 1'];
+        const where = [existeEquipoEnAlcance(_alcance, req)];
         if (periodo) { req.input('periodo', sql.VarChar(7), periodo); where.push('v.periodo = @periodo'); }
         if (estado) { req.input('estado', sql.VarChar(20), estado); where.push('v.estado = @estado'); }
         if (sede) { req.input('sede', sql.VarChar(10), sede); where.push('v.sede = @sede'); }
@@ -523,21 +544,22 @@ const verificacionTemperaturaService = {
         return r.recordset;
     },
 
-    async periodos() {
+    async periodos(_alcance = null) {
         const pool = await getConnection();
-        const r = await pool.request().query(`
+        const req = pool.request();
+        const r = await req.query(`
             SELECT periodo, COUNT(*) AS total,
                    SUM(CASE WHEN estado = 'FIRMADA' THEN 1 ELSE 0 END) AS firmadas
-            FROM ${TABLA} WHERE estado <> 'ANULADA'
+            FROM ${TABLA} v WHERE estado <> 'ANULADA' AND ${existeEquipoEnAlcance(_alcance, req)}
             GROUP BY periodo ORDER BY periodo DESC`);
         return r.recordset;
     },
 
-    async elegibles({ sede, periodo } = {}) {
+    async elegibles({ sede, periodo, _alcance = null } = {}) {
         const pool = await getConnection();
         const req = pool.request().input('periodo', sql.VarChar(7), periodo || '');
-        let filtroSede = '';
-        if (sede) { req.input('sede', sql.VarChar(10), sede); filtroSede = 'AND e.sede = @sede'; }
+        let filtroSede = `AND ${condicionAlcance(_alcance, req, 'e')}`;
+        if (sede) { req.input('sede', sql.VarChar(10), sede); filtroSede += ' AND e.sede = @sede'; }
         const r = await req.query(`
             SELECT e.id_equipo, e.codigo, e.nombre, e.tipoequipo, e.sede, e.Estado AS estado_equipo, e.habilitado,
                    CASE WHEN ISNULL(e.Estado, '') LIKE '%baja%' THEN 1 ELSE 0 END AS dado_baja,
@@ -567,13 +589,15 @@ const verificacionTemperaturaService = {
     },
 
     // Firma registrada del muestreador (para mostrarla antes de usarla).
-    async firmaRegistrada(idMuestreador) {
+    async firmaRegistrada(idMuestreador, { idUsuario = null, alcance = null } = {}) {
         const pool = await getConnection();
+        // Quien solo ve sus equipos firma como él mismo: no consulta la firma de otros muestreadores.
+        if (alcance && Number(alcance.muestreador) !== Number(idMuestreador)) throw error('Solo puede usar su propia firma', 403);
         const r = await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador))
-            .query('SELECT id_muestreador, nombre_muestreador, firma_muestreador FROM mae_muestreador WHERE id_muestreador = @m');
+            .query('SELECT id_muestreador, nombre_muestreador FROM mae_muestreador WHERE id_muestreador = @m');
         const m = r.recordset[0];
         if (!m) throw error('Muestreador no encontrado', 404);
-        const firma = m.firma_muestreador && String(m.firma_muestreador).startsWith('data:image') ? m.firma_muestreador : null;
+        const firma = await firmaRegistradaDe(pool, idMuestreador, { idUsuario, alcance });
         return { id_muestreador: m.id_muestreador, nombre_muestreador: m.nombre_muestreador, firma };
     },
 
@@ -634,7 +658,7 @@ const verificacionTemperaturaService = {
         return v;
     },
 
-    async crear(idUsuario, { id_equipo, fecha, periodo }) {
+    async crear(idUsuario, { id_equipo, fecha, periodo }, alcance = null) {
         const pool = await getConnection();
         const fechaOk = validarFecha(fecha || hoyYmd());
         const periodoOk = validarPeriodo(periodo, fechaOk);
@@ -650,6 +674,9 @@ const verificacionTemperaturaService = {
             }
             throw error('El equipo no existe o no corresponde a verificación de temperatura', 404);
         }
+        if (!equipoDentro(alcance, equipo)) throw errorFueraDeAlcance(equipo.codigo);
+        // Quien tiene alcance hace la verificación y la firma él mismo (también la de Base / Sede Villarrica).
+        if (alcance?.muestreador) equipo.id_muestreador = alcance.muestreador;
 
         const dup = await pool.request()
             .input('id', sql.Numeric(10, 0), Number(id_equipo))
@@ -694,14 +721,14 @@ const verificacionTemperaturaService = {
         return { id_verificacion: idNueva };
     },
 
-    async crearLote(idUsuario, { ids_equipo, fecha, periodo }) {
+    async crearLote(idUsuario, { ids_equipo, fecha, periodo }, alcance = null) {
         const ids = [...new Set((ids_equipo || []).map(Number).filter(Boolean))];
         if (!ids.length) throw error('Seleccione al menos un equipo');
         const creadas = [];
         const omitidas = [];
         for (const id of ids) {
             try {
-                creadas.push(await this.crear(idUsuario, { id_equipo: id, fecha, periodo }));
+                creadas.push(await this.crear(idUsuario, { id_equipo: id, fecha, periodo }, alcance));
             } catch (e) {
                 if (!e.statusCode) throw e;
                 omitidas.push({ id_equipo: id, motivo: e.message });
@@ -713,10 +740,12 @@ const verificacionTemperaturaService = {
     // puedePatron: el usuario tiene GC_VERIF_TEMP_PATRON; solo así los
     // antecedentes del patrón que manda el formulario se guardan (pasan a ser
     // los vigentes del patrón para las fichas siguientes).
-    async actualizar(id, data, { puedePatron = false } = {}) {
+    async actualizar(id, data, { puedePatron = false, alcance = null } = {}) {
         const pool = await getConnection();
         const v = await cargar(pool, id);
         if (v.estado !== 'BORRADOR') throw error('Solo se puede editar una ficha en borrador', 409);
+        // Quien tiene alcance no cambia quién firma: es él.
+        if (alcance?.muestreador) data = { ...data, id_muestreador: alcance.muestreador };
 
         const fecha = data.fecha_verificacion ? validarFecha(data.fecha_verificacion) : v.fecha_verificacion;
         let patron = { id_equipo: v.id_patron, codigo: v.patron_codigo, nombre: v.patron_nombre, error0: v.patron_error0, error15: v.patron_error15, error30: v.patron_error30 };
@@ -828,21 +857,23 @@ const verificacionTemperaturaService = {
         return { buffer, nombre: `OI-FoGe-39_${String(v.codigo_equipo || v.id_verificacion).replace(/[^\w.-]+/g, '-')}_borrador.pdf` };
     },
 
-    async firmar(id, idUsuario, { id_muestreador, firma, usar_firma_registrada }) {
+    async firmar(id, idUsuario, { id_muestreador, firma, usar_firma_registrada }, alcance = null) {
         const pool = await getConnection();
         const v = await cargar(pool, id);
         if (v.estado !== 'PENDIENTE_FIRMA') throw error('La ficha debe estar pendiente de firma', 409);
 
-        const idMuestreador = Number(id_muestreador || v.id_muestreador);
+        // Quien tiene alcance firma solo como él mismo.
+        const idMuestreador = Number(alcance?.muestreador || id_muestreador || v.id_muestreador);
         if (!idMuestreador) throw error('Indique el muestreador que firma');
+        if (alcance && !alcance.muestreador) throw error('Su usuario no está vinculado a un muestreador: no puede firmar la verificación', 403);
         const m = (await pool.request().input('m', sql.Numeric(10, 0), idMuestreador)
-            .query('SELECT id_muestreador, nombre_muestreador, firma_muestreador FROM mae_muestreador WHERE id_muestreador = @m')).recordset[0];
+            .query('SELECT id_muestreador, nombre_muestreador FROM mae_muestreador WHERE id_muestreador = @m')).recordset[0];
         if (!m) throw error('Muestreador no encontrado', 404);
 
         let imagenFirma = null;
         if (usar_firma_registrada) {
-            if (!m.firma_muestreador) throw error(`${m.nombre_muestreador} no tiene una firma registrada`);
-            imagenFirma = m.firma_muestreador;
+            imagenFirma = await firmaRegistradaDe(pool, idMuestreador, { idUsuario, alcance });
+            if (!imagenFirma) throw error(`${m.nombre_muestreador} no tiene una firma registrada`);
         } else {
             const f = String(firma || '');
             if (!/^data:image\/(png|jpeg);base64,/.test(f)) throw error('Falta la firma del muestreador');
@@ -971,10 +1002,12 @@ const verificacionTemperaturaService = {
     // Una fila por equipo con su última ficha no anulada hasta el periodo
     // elegido (fecha, error y FC por rango, resultado y estado del registro),
     // más la serie por periodo para los gráficos.
-    async resumen({ periodo } = {}) {
+    async resumen({ periodo, _alcance = null } = {}) {
         const pool = await getConnection();
         const hasta = /^\d{4}-\d{2}$/.test(String(periodo || '')) ? String(periodo) : hoyYmd().slice(0, 7);
-        const r = await pool.request().input('hasta', sql.VarChar(7), hasta).query(`
+        const reqEq = pool.request().input('hasta', sql.VarChar(7), hasta);
+        const condEq = condicionAlcance(_alcance, reqEq, 'e');
+        const r = await reqEq.query(`
             SELECT e.id_equipo, e.codigo, e.nombre, e.tipoequipo, e.sede, e.Estado AS estado_equipo, e.habilitado,
                    CASE WHEN ISNULL(e.Estado, '') LIKE '%baja%' THEN 1 ELSE 0 END AS dado_baja,
                    NULLIF(NULLIF(LTRIM(RTRIM(e.equipo_asociado)), '0'), 'No Aplica') AS equipo_asociado,
@@ -1005,10 +1038,12 @@ const verificacionTemperaturaService = {
                 WHERE v.id_equipo = e.id_equipo AND v.estado <> 'ANULADA' AND v.periodo = @hasta
                 ORDER BY v.id_verificacion DESC
             ) p
-            WHERE ${await filtroElegibles(pool)}
+            WHERE ${await filtroElegibles(pool)} AND ${condEq}
             ORDER BY e.tipoequipo, e.codigo`);
         // Conteo de registros por estado; resultados y errores solo de las firmadas.
-        const s = await pool.request().query(`
+        const reqSerie = pool.request();
+        const condSerie = existeEquipoEnAlcance(_alcance, reqSerie);
+        const s = await reqSerie.query(`
             SELECT periodo,
                    COUNT(*) AS total,
                    SUM(CASE WHEN estado = 'FIRMADA' THEN 1 ELSE 0 END) AS firmadas,
@@ -1019,8 +1054,8 @@ const verificacionTemperaturaService = {
                    AVG(CASE WHEN estado = 'FIRMADA' THEN ABS(CAST(error0 AS FLOAT)) END) AS prom_abs0,
                    AVG(CASE WHEN estado = 'FIRMADA' THEN ABS(CAST(error15 AS FLOAT)) END) AS prom_abs15,
                    AVG(CASE WHEN estado = 'FIRMADA' THEN ABS(CAST(error30 AS FLOAT)) END) AS prom_abs30
-            FROM ${TABLA}
-            WHERE estado <> 'ANULADA'
+            FROM ${TABLA} v
+            WHERE estado <> 'ANULADA' AND ${condSerie}
             GROUP BY periodo
             ORDER BY periodo`);
         const red = (n) => (n === null || n === undefined ? null : Math.round(Number(n) * 1000) / 1000);

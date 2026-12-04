@@ -8,6 +8,22 @@ import gemUsuariosController from '../controllers/gemUsuarios.controller.js';
 import { authenticate as verifyToken } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
 import { permisoFirmasRegistradas } from '../middlewares/permisoFirmasRegistradas.js';
+import { cargarAlcance, exigirAlcanceEquipo, sinAlcanceRestringido } from '../middlewares/alcanceEquipos.js';
+import { resumenAlcance } from '../utils/alcanceEquipos.js';
+import { successResponse, errorResponse } from '../utils/response.js';
+import logger from '../utils/logger.js';
+import sql from 'mssql';
+import { getConnection } from '../config/database.js';
+
+// Quien tiene un alcance de equipos (rol «Muestreador Sede», utils/alcanceEquipos.js) solo consulta sus equipos:
+// EQ_CONSULTA_ALCANCE abre la consulta, y cada ruta de abajo filtra o exige que el equipo esté en su alcance.
+const PERMISO_CONSULTA_ALCANCE = 'EQ_CONSULTA_ALCANCE';
+const equipoDeHistorial = async (req) => {
+    const pool = await getConnection();
+    const r = await pool.request().input('h', sql.Numeric(10, 0), Number(req.params.idHistorial))
+        .query('SELECT id_equipo FROM mae_equipo_historial WHERE id_historial = @h');
+    return r.recordset[0]?.id_equipo || null;
+};
 import { validateRequest, adminValidationSchemas } from '../middlewares/validate.middleware.js';
 // Note: Middleware path usually plural 'middlewares' or 'middleware'. Checking file list earlier showed 'middlewares' dir.
 import multer from 'multer';
@@ -162,15 +178,24 @@ router.get('/equipos/reglas-control', verifyToken, equipoController.getReglasCon
 router.get('/equipos/suggest-code', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.suggestNextCode);
 router.get('/equipos/sigla-disponible', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.siglaDisponible);
 router.get('/equipos/next-correlativo/:tipo', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.getNextCorrelativo);
-router.get('/equipos/resumen-calidad', verifyToken, verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']), equipoController.getResumenCalidad);
+router.get('/equipos/resumen-calidad', verifyToken, verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), cargarAlcance, equipoController.getResumenCalidad);
 router.get('/equipos/export/excel', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportExcel);
 router.get('/equipos/export/inventario', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportInventarioFormato);
 router.get('/equipos/export/temperaturas', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportTemperaturasFormato);
 router.post('/equipos/import-excel/analizar', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcel);
 router.post('/equipos/import-excel/analizar-temperatura', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcelTemperatura);
 router.post('/equipos/import-excel/analizar-auto', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcelAuto);
-router.get('/equipos', verifyToken, equipoController.getEquipos);
-router.get('/equipos/:id', verifyToken, equipoController.getEquipoById);
+// Alcance del usuario (sedes de sus equipos): las pantallas muestran solo esas sedes en sus filtros.
+router.get('/equipos/mi-alcance', verifyToken, async (req, res) => {
+    try {
+        return successResponse(res, await resumenAlcance(req.user?.id_usuario || req.user?.id), 'Alcance de equipos');
+    } catch (error) {
+        logger.error('mi-alcance error:', error);
+        return errorResponse(res, 'Error al obtener los equipos asignados', 500);
+    }
+});
+router.get('/equipos', verifyToken, cargarAlcance, equipoController.getEquipos);
+router.get('/equipos/:id', verifyToken, exigirAlcanceEquipo(), equipoController.getEquipoById);
 router.post('/equipos', verifyToken, verifyPermission('AI_MA_CREAR_EQUIPO'), equipoController.createEquipo);
 router.post('/equipos/bulk', verifyToken, verifyPermission('AI_MA_CREAR_EQUIPO'), equipoController.createEquiposBulk);
 router.put('/equipos/:id', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), equipoController.updateEquipo);
@@ -189,45 +214,52 @@ router.post('/equipos/check-expiration', verifyToken, verifyPermission('MA_A_GES
 // El archivo se sube aparte y la ruta se guarda al grabar el equipo, junto con
 // la versión nueva (ver equipoController.subirArchivoDocumento).
 router.post('/equipos/documentos/archivo', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), subirDocumentoEquipo, equipoController.subirArchivoDocumento);
-router.get('/equipos/historial/:idHistorial/documento', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.descargarDocumentoHistorial);
-router.get('/equipos/:id/documento', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.descargarDocumentoEquipo);
+router.get('/equipos/historial/:idHistorial/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(equipoDeHistorial), equipoController.descargarDocumentoHistorial);
+router.get('/equipos/:id/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(), equipoController.descargarDocumentoEquipo);
 
 // --- FORMULARIOS DEL EQUIPO (PDF) ---
 // OI-FoGe-22 ficha técnica, OI-FoGe-24 historial por año, OI-FoGe-36 ficha de
 // entrega. Solo leen: también los usa Verificación de Temperatura.
 const permisoFichas = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP'])];
+// Quien solo ve sus equipos (alcance) puede abrir las fichas de esos equipos, pero no guardarlas, firmarlas ni ver el archivo.
+const equipoDeFichaGuardada = async (req) => {
+    const pool = await getConnection();
+    const r = await pool.request().input('d', sql.Int, Number(req.params.idFicha))
+        .query('SELECT id_entidad FROM mae_gc_documento WHERE id_documento = @d');
+    return r.recordset[0]?.id_entidad || null;
+};
 // Firmas de las fichas: importar una registrada o firmar desde el celular con un QR.
-router.get('/equipos/fichas/responsables-entrega', ...permisoFichas, fichasEquipo.responsablesEntrega);
+router.get('/equipos/fichas/responsables-entrega', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.responsablesEntrega);
 // Importar una firma registrada también lo necesita quien solo firma la ficha, no únicamente quien las prepara.
 router.get('/equipos/fichas/firmas-registradas', verifyToken, permisoFirmasRegistradas, fichasEquipo.firmasRegistradas);
 router.get('/equipos/fichas/firmas-registradas/:tipo/:id', verifyToken, permisoFirmasRegistradas, fichasEquipo.firmaRegistrada);
-router.post('/equipos/fichas/firma-remota', ...permisoFichas, fichasEquipo.firmaRemotaCrear);
-router.get('/equipos/fichas/firma-remota/:token', ...permisoFichas, fichasEquipo.firmaRemotaEstado);
-router.post('/equipos/fichas/entrega/pdf', ...permisoFichas, fichasEquipo.entregaPdf);
-router.post('/equipos/fichas/recepcion/pdf', ...permisoFichas, fichasEquipo.recepcionPdf);
-router.get('/equipos/:id/fichas/historial', ...permisoFichas, fichasEquipo.historialAnios);
-router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichas, fichasEquipo.historialPdf);
-router.post('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacion);
-router.put('/equipos/:id/fichas/historial/observacion', ...permisoFichas, fichasEquipo.historialObservacionEditar);
-router.post('/equipos/:id/fichas/historial/observacion/eliminar', ...permisoFichas, fichasEquipo.historialObservacionEliminar);
+router.post('/equipos/fichas/firma-remota', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.firmaRemotaCrear);
+router.get('/equipos/fichas/firma-remota/:token', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.firmaRemotaEstado);
+router.post('/equipos/fichas/entrega/pdf', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.entregaPdf);
+router.post('/equipos/fichas/recepcion/pdf', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.recepcionPdf);
+router.get('/equipos/:id/fichas/historial', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.historialAnios);
+router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.historialPdf);
+router.post('/equipos/:id/fichas/historial/observacion', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacion);
+router.put('/equipos/:id/fichas/historial/observacion', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacionEditar);
+router.post('/equipos/:id/fichas/historial/observacion/eliminar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacionEliminar);
 // Registro interno de observaciones eliminadas: el servicio exige Informática o Gestión de Calidad.
 router.get('/equipos/:id/fichas/historial/eliminadas', verifyToken, fichasEquipo.historialEliminadas);
-router.get('/equipos/:id/fichas/tecnica', ...permisoFichas, fichasEquipo.tecnicaDatos);
-router.get('/equipos/:id/fichas/recepcion', ...permisoFichas, fichasEquipo.recepcionDatos);
-router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichas, fichasEquipo.tecnicaPdf);
+router.get('/equipos/:id/fichas/tecnica', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.tecnicaDatos);
+router.get('/equipos/:id/fichas/recepcion', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.recepcionDatos);
+router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.tecnicaPdf);
 // Fichas guardadas.
-router.post('/equipos/fichas/entrega/guardar', ...permisoFichas, fichasEquipo.entregaGuardar);
-router.post('/equipos/fichas/recepcion/guardar', ...permisoFichas, fichasEquipo.recepcionGuardar);
-router.get('/equipos/fichas/guardadas/:idFicha/pdf', ...permisoFichas, fichasEquipo.guardadaPdf);
+router.post('/equipos/fichas/entrega/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.entregaGuardar);
+router.post('/equipos/fichas/recepcion/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.recepcionGuardar);
+router.get('/equipos/fichas/guardadas/:idFicha/pdf', ...permisoFichas, exigirAlcanceEquipo(equipoDeFichaGuardada), fichasEquipo.guardadaPdf);
 // Archivo de fichas guardadas de todos los equipos (consulta por año / formulario / sede).
-router.get('/equipos/fichas/archivo', ...permisoFichas, fichasEquipo.archivoListar);
-router.get('/equipos/fichas/archivo/anios', ...permisoFichas, fichasEquipo.archivoAnios);
+router.get('/equipos/fichas/archivo', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.archivoListar);
+router.get('/equipos/fichas/archivo/anios', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.archivoAnios);
 // Anular una ficha guardada: solo quien edita equipos (queda como ANULADA, con motivo).
 router.post('/equipos/fichas/guardadas/:idFicha/anular', verifyToken, verifyPermission(['AI_MA_EDITAR_EQUIPO', 'GC_EQUIPOS']), fichasEquipo.guardadaAnular);
-router.get('/equipos/:id/fichas/guardadas/vigente', ...permisoFichas, fichasEquipo.guardadaVigente);
-router.post('/equipos/:id/fichas/tecnica/guardar', ...permisoFichas, fichasEquipo.tecnicaGuardar);
-router.post('/equipos/:id/fichas/historial/guardar', ...permisoFichas, fichasEquipo.historialGuardar);
-router.get('/equipos/:id/fichas/guardadas', ...permisoFichas, fichasEquipo.guardadasListar);
+router.get('/equipos/:id/fichas/guardadas/vigente', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.guardadaVigente);
+router.post('/equipos/:id/fichas/tecnica/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.tecnicaGuardar);
+router.post('/equipos/:id/fichas/historial/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialGuardar);
+router.get('/equipos/:id/fichas/guardadas', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.guardadasListar);
 
 // --- SOLICITUDES ---
 router.get('/equipos/:id/solicitudes', verifyToken, verifyPermission('EQ_VER_SOLICITUD'), solicitudController.getSolicitudesByEquipo);

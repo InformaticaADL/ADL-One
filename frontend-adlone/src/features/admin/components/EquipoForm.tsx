@@ -126,6 +126,8 @@ interface Props {
      * Sin esto, un equipo creado en la app nace Fuera de Servicio, sin vigencia y pendiente de su Puesta en Marcha.
      */
     inventarioExistente?: boolean;
+    /** Solo ver (rol «Muestreador Sede»): todos los datos del equipo, sin poder cambiarlos ni guardarlos. */
+    soloLectura?: boolean;
 }
 
 // Requisitos del equipo al crearlo (definidos por Gestión de Calidad). Las verificaciones de Cloro y Oxígeno son
@@ -213,7 +215,7 @@ const SectionDivider: React.FC<{ children?: React.ReactNode }> = ({ children }) 
 // Estados del equipo (columna ESTADO del inventario OI-FoGe-21).
 const ESTADOS_EQUIPO = ['Operativo', 'Fuera de Servicio', 'Dado de Baja'];
 
-export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pendingRequests = [], onRefreshSolicitudes, modoCreacion, inventarioExistente = false }) => {
+export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pendingRequests = [], onRefreshSolicitudes, modoCreacion, inventarioExistente = false, soloLectura = false }) => {
     // Alta en la app (no un equipo del inventario anterior): nace Fuera de Servicio, sin vigencia y pendiente de su
     // Puesta en Marcha, que es la que fija la vigencia según el control de fechas del equipo.
     const altaNueva = !initialData?.id_equipo && !inventarioExistente;
@@ -542,7 +544,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
         const fetchInitialData = async () => {
             try {
                 const [mRes, eRes, allERes, estadoEquipoRes] = await Promise.all([
-                    adminService.getMuestreadores('', ''),   // todos: activos e inactivos
+                    // Todos: activos e inactivos. Quien solo consulta sus equipos no tiene la lista de muestreadores.
+                    adminService.getMuestreadores('', '').catch(() => ({ data: [] })),
                     equipoService.getEquipos({ limit: 1 }),
                     equipoService.getEquipos({ limit: 2000 }),
                     catalogosService.getEstadosEquipo().catch(err => {
@@ -1479,10 +1482,10 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                         ) : (
                             <div className={cn('flex flex-col', !isMobile && 'flex-1')}>
                                 <h2 className="m-0 text-xl font-semibold text-foreground">
-                                    {requestedChanges?.isReactivation ? 'Activación de Equipo' : (initialData?.id_equipo ? 'Editar Equipo' : 'Nuevo Equipo')}
+                                    {soloLectura ? 'Datos del equipo' : (requestedChanges?.isReactivation ? 'Activación de Equipo' : (initialData?.id_equipo ? 'Editar Equipo' : 'Nuevo Equipo'))}
                                 </h2>
                                 <span className="text-xs text-muted-foreground">
-                                    {initialData?.id_equipo ? `Modificando equipo: ${formData.codigo}` : 'Completa los datos para dar de alta nuevos equipos en el sistema.'}
+                                    {soloLectura ? `${formData.codigo} · solo consulta` : (initialData?.id_equipo ? `Modificando equipo: ${formData.codigo}` : 'Completa los datos para dar de alta nuevos equipos en el sistema.')}
                                 </span>
                             </div>
                         )}
@@ -1679,7 +1682,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                     )}
 
                     {/* Pasos (al crear) / secciones (al editar): mismo diseño que la ficha de ingreso. */}
-                    {(!esCreacion || esUltimoPaso) && !loading && accionDeshabilitada && (faltantes.length > 0 || bloqueos.length > 0) && (
+                    {!soloLectura && (!esCreacion || esUltimoPaso) && !loading && accionDeshabilitada && (faltantes.length > 0 || bloqueos.length > 0) && (
                         <div className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-3" role="status">
                             <div className="flex items-start gap-2.5">
                                 <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-warning" />
@@ -1728,14 +1731,15 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                         encabezado={{ titulo: PASOS_EQ[pasoMostrado].titulo, subtitulo: PASOS_EQ[pasoMostrado].subtitulo }}
                         onElegirPaso={elegirPaso}
                         onAtras={atrasPaso}
-                        textoSiguiente={textoSiguientePaso}
-                        onSiguiente={siguientePaso}
-                        siguienteDeshabilitado={esUltimoPaso && accionDeshabilitada}
-                        guardando={loading}
+                        textoSiguiente={soloLectura ? 'Cerrar' : textoSiguientePaso}
+                        onSiguiente={soloLectura ? onCancel : siguientePaso}
+                        siguienteDeshabilitado={!soloLectura && esUltimoPaso && accionDeshabilitada}
+                        guardando={!soloLectura && loading}
                         pieExtra={(
                             <>
-                                <Button type="button" variant="outline" className="rounded-full" onClick={onCancel}>Cancelar</Button>
-                                {initialData?.requestId && !initialData.id_equipo && (
+                                {!soloLectura && <Button type="button" variant="outline" className="rounded-full" onClick={onCancel}>Cancelar</Button>}
+                                {soloLectura && <span className="text-xs text-muted-foreground">Solo consulta: los datos no se pueden modificar.</span>}
+                                {!soloLectura && initialData?.requestId && !initialData.id_equipo && (
                                     <Button
                                         type="button"
                                         variant="destructive"
@@ -1748,6 +1752,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             </>
                         )}
                     >
+                    {/* Solo consulta: un fieldset deshabilitado bloquea todos los campos y botones del formulario. */}
+                    <fieldset disabled={soloLectura} className={cn('m-0 min-w-0 border-0 p-0', soloLectura && '[&_:disabled]:!cursor-default [&_:disabled]:!opacity-100 [&_input:disabled]:!bg-muted/30 [&_textarea:disabled]:!bg-muted/30')}>
                     {activeStep === 0 && (
                         <div className="mt-2 flex flex-col gap-6">
                             {requisitos.length > 0 && (
@@ -1977,7 +1983,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                             <div className="mb-1"><FieldLabel label="Revisión Actual" help="Presione para registrar la nueva revisión técnica con fecha de hoy." /></div>
                                             <div className="relative">
                                                 <Input
-                                                    placeholder="Presione para registrar hoy"
+                                                    placeholder={soloLectura ? '—' : 'Presione para registrar hoy'}
                                                     value={formData.ultima_verificacion === originalUltimaVerificacion ? '' : formatDateToSpanish(formData.ultima_verificacion)}
                                                     onClick={() => { setObsRevision(prefijoFechaHoy()); setShowRevisionConfirm(true); }}
                                                     className="cursor-pointer pr-8"
@@ -2035,7 +2041,10 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                     <div className="mb-1"><FieldLabel label="Responsable (Muestreador) *" help="Muestreador responsable del cuidado y traslado del equipo en terreno." /></div>
                                     <Combobox
                                         placeholder="Seleccione..."
-                                        options={muestreadores.map(m => ({
+                                        // Quien solo consulta no recibe la lista de muestreadores: se muestra el responsable del equipo.
+                                        options={(muestreadores.length === 0 && formData.id_muestreador && initialData?.nombre_asignado
+                                            ? [{ id_muestreador: formData.id_muestreador, nombre_muestreador: initialData.nombre_asignado, habilitado: 'S' }]
+                                            : muestreadores).map((m: any) => ({
                                             value: String(m.id_muestreador),
                                             label: m.habilitado === 'N' || m.habilitado === false
                                                 ? `${m.nombre_muestreador} (Inactivo)`
@@ -2728,6 +2737,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                         </div>
                     )}
 
+                    </fieldset>
                     </PasosLayout>
                 </div>
             </div>

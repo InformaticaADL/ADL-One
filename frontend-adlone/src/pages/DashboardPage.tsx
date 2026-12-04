@@ -99,7 +99,7 @@ const DashboardPage = () => {
 
         // Guard independiente para Gestión de Equipos (RB-08: removido AI_MA_ADMIN_ACCESO)
         if (activeSubmodule === 'admin-equipos-gestion' &&
-            !hasPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO'])) {
+            !hasPermission(['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'EQ_CONSULTA_ALCANCE'])) {
             resetNavigation();
         }
 

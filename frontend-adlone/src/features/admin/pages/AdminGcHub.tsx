@@ -85,6 +85,9 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
     const { hasPermission, user } = useAuth();
 
     const GC_ACCESS = hasPermission('GC_ACCESO') || hasPermission('GC_EQUIPOS') || hasPermission('MA_A_GEST_EQUIPO');
+    // Rol «Muestreador Sede»: solo consulta sus equipos (el backend limita todo a su alcance). Ve el inventario, el
+    // calendario y la verificación de temperatura; nada más de Gestión de Calidad.
+    const SOLO_ALCANCE = !GC_ACCESS && hasPermission('EQ_CONSULTA_ALCANCE');
 
     const OPTIONS: HubOption[] = [
         {
@@ -179,6 +182,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
     ];
 
     const visibleOptions = OPTIONS.filter(opt => {
+        if (SOLO_ALCANCE) {
+            if (opt.id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
+            return opt.id === 'admin-equipos-gestion' || opt.id === 'gc-calendario-vencimientos';
+        }
         if (opt.id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
         // Mismo permiso de lectura que las fichas en el backend (permisoFichas).
         if (opt.id === 'gc-archivo-fichas') return GC_ACCESS || hasPermission('GC_VERIF_TEMP');

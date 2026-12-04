@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
 import { verificacionTemperaturaService as api, type EquipoElegible } from '../../services/verificacionTemperatura.service';
 import { fmtFecha, hoyYmd, nombrePeriodo } from '../../utils/verificacionTemperatura';
+import { useSedesAlcance } from '../../utils/useSedesAlcance';
 
 interface Props {
     open: boolean;
@@ -28,6 +29,9 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
     const [fecha, setFecha] = useState(hoyYmd());
     const [periodo, setPeriodo] = useState(hoyYmd().slice(0, 7));
     const [sede, setSede] = useState('');
+    // Quien solo ve sus equipos ve solo sus sedes (p. ej. VI); con una sola, queda elegida.
+    const sedesAlcance = useSedesAlcance(SEDES);
+    useEffect(() => { if (sedesAlcance.unica) setSede(sedesAlcance.unica); }, [sedesAlcance.unica]);
     const [busqueda, setBusqueda] = useState('');
     const [equipos, setEquipos] = useState<EquipoElegible[]>([]);
     const [cargando, setCargando] = useState(false);
@@ -117,7 +121,7 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
                     <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                         Sede
                         <div className="flex gap-1">
-                            {['', ...SEDES].map((s) => (
+                            {sedesAlcance.opciones.map((s) => (
                                 <button
                                     key={s || 'todas'}
                                     type="button"

@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { getConnection } from '../config/database.js';
 import sql from 'mssql';
+import { alcanceDe, exigirEquipoEnAlcance } from '../utils/alcanceEquipos.js';
 
 // Returns true if user can act on a request:
 // - Creator of the request
@@ -130,6 +131,24 @@ class UrsController {
                     parsedDatos = JSON.parse(finalDatos);
                 } catch (e) {
                     return res.status(400).json({ error: 'Formato de datos inválido (JSON mal formado)' });
+                }
+            }
+
+            // Quien solo ve sus equipos (alcance, utils/alcanceEquipos.js): solo los tipos que tiene habilitados para
+            // enviar, y solo sobre sus equipos.
+            const alcance = await alcanceDe(id_solicitante);
+            if (alcance) {
+                const tipos = await ursService.getTypes(true, id_solicitante, false);
+                if (!tipos.some((t) => Number(t.id_tipo) === Number(id_tipo))) {
+                    return res.status(403).json({ error: 'No tiene habilitado enviar este tipo de solicitud' });
+                }
+                const idEquipo = parsedDatos?.id_equipo || parsedDatos?.idEquipo || null;
+                if (idEquipo) {
+                    try {
+                        await exigirEquipoEnAlcance(id_solicitante, idEquipo);
+                    } catch (e) {
+                        return res.status(e.statusCode || 403).json({ error: e.message });
+                    }
                 }
             }
 

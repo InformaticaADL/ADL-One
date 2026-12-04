@@ -3,6 +3,18 @@ import { authenticate as verifyToken } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
 import { permisoConRespaldo } from '../middlewares/permisoConRespaldo.js';
 import { verificacionTemperaturaController as c } from '../controllers/verificacionTemperatura.controller.js';
+import { cargarAlcance, exigirAlcanceEquipo, sinAlcanceRestringido } from '../middlewares/alcanceEquipos.js';
+import sql from 'mssql';
+import { getConnection } from '../config/database.js';
+
+// Alcance de equipos (utils/alcanceEquipos.js): quien lo tiene solo ve y trabaja las fichas de sus equipos.
+const equipoDeVerificacion = async (req) => {
+    const pool = await getConnection();
+    const r = await pool.request().input('id', sql.Int, Number(req.params.id))
+        .query('SELECT id_equipo FROM mae_verificacion_temperatura WHERE id_verificacion = @id');
+    return r.recordset[0]?.id_equipo || null;
+};
+const enAlcance = exigirAlcanceEquipo(equipoDeVerificacion);
 
 // Formulario OI-FoGe-39 (Verificación Intermedia de Temperatura) — Gestión de Calidad.
 //
@@ -22,29 +34,29 @@ const permiso = [verifyToken, verifyPermission(PERMISO_BASE)];
 const firmar = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_FIRMAR, PERMISO_BASE)];
 const patron = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_PATRON, PERMISO_BASE)];
 
-router.get('/', ...permiso, c.listar);
+router.get('/', ...permiso, cargarAlcance, c.listar);
 router.get('/acciones', ...permiso, c.acciones);
-router.get('/periodos', ...permiso, c.periodos);
-router.get('/equipos-elegibles', ...permiso, c.elegibles);
+router.get('/periodos', ...permiso, cargarAlcance, c.periodos);
+router.get('/equipos-elegibles', ...permiso, cargarAlcance, c.elegibles);
 router.get('/patrones', ...permiso, c.patrones);
-router.get('/resumen', ...permiso, c.resumen);
-router.get('/errores-patron', ...permiso, c.erroresPatron);
+router.get('/resumen', ...permiso, cargarAlcance, c.resumen);
+router.get('/errores-patron', ...permiso, sinAlcanceRestringido, c.erroresPatron);
 router.post('/errores-patron', ...patron, c.guardarErroresPatron);
 router.put('/errores-patron/:idError', ...patron, c.actualizarErrorPatron);
 router.delete('/errores-patron/anio/:anio', ...patron, c.eliminarAnioErroresPatron);
 router.get('/muestreadores', ...permiso, c.muestreadores);
-router.get('/muestreadores/:idMuestreador/firma', ...permiso, c.firmaRegistrada);
-router.post('/', ...permiso, c.crear);
-router.post('/lote', ...permiso, c.crearLote);
-router.get('/:id', ...permiso, c.obtener);
-router.put('/:id', ...permiso, c.actualizar);
-router.get('/:id/pdf', ...permiso, c.pdf);
-router.post('/:id/enviar-firma', ...permiso, c.enviarFirma);
-router.post('/:id/volver-borrador', ...firmar, c.volverBorrador);
-router.post('/:id/firmar', ...firmar, c.firmar);
-router.post('/:id/firma-remota', ...firmar, c.iniciarFirmaRemota);
-router.get('/:id/firma-remota/:token', ...firmar, c.estadoFirmaRemota);
-router.post('/:id/anular', ...firmar, c.anular);
-router.delete('/:id', ...permiso, c.eliminar);
+router.get('/muestreadores/:idMuestreador/firma', ...permiso, cargarAlcance, c.firmaRegistrada);
+router.post('/', ...permiso, cargarAlcance, c.crear);
+router.post('/lote', ...permiso, cargarAlcance, c.crearLote);
+router.get('/:id', ...permiso, enAlcance, c.obtener);
+router.put('/:id', ...permiso, enAlcance, c.actualizar);
+router.get('/:id/pdf', ...permiso, enAlcance, c.pdf);
+router.post('/:id/enviar-firma', ...permiso, enAlcance, c.enviarFirma);
+router.post('/:id/volver-borrador', ...firmar, enAlcance, c.volverBorrador);
+router.post('/:id/firmar', ...firmar, enAlcance, c.firmar);
+router.post('/:id/firma-remota', ...firmar, enAlcance, c.iniciarFirmaRemota);
+router.get('/:id/firma-remota/:token', ...firmar, enAlcance, c.estadoFirmaRemota);
+router.post('/:id/anular', ...firmar, sinAlcanceRestringido, c.anular);
+router.delete('/:id', ...permiso, enAlcance, c.eliminar);
 
 export default router;

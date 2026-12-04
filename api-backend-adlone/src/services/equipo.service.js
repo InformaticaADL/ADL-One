@@ -5,6 +5,7 @@ import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import logger from '../utils/logger.js';
 import { ordenarObservacion } from '../utils/observacionEquipo.js';
 import { normalizarEstadoEquipo, ESTADOS_EQUIPO, bajaCumplida, lineaBajaAutomatica } from '../utils/estadoEquipo.js';
+import { condicionAlcance } from '../utils/alcanceEquipos.js';
 
 // Con la «Fecha Dado de Baja» ya cumplida (hoy o antes) el equipo queda Dado de Baja, diga lo que diga el
 // formulario. Si recién pasa a baja, la observación lo deja anotado. Para reactivarlo hay que borrar esa fecha.
@@ -604,14 +605,21 @@ export const equipoService = {
     getEquipos: async (params = {}) => {
         try {
             const { search, tipo, sede, estado, fechaDesde, fechaHasta, id_muestreador, expiredOnly, inactiveSamplerOnly, modalidad, vigencia, familia, documento, sortBy, sortOrder, page = 1, limit = 10 } = params;
+            // Alcance del usuario (utils/alcanceEquipos.js): lo pone el controlador, nunca viene de la URL.
+            const alcance = params._alcance || null;
             const direccionOrden = sortOrder === 'desc' ? 'DESC' : 'ASC';
-            logger.info('getEquipos params: ' + JSON.stringify(params));
+            logger.info('getEquipos params: ' + JSON.stringify({ ...params, _alcance: undefined }));
             const pool = await getConnection();
             await hasInvColumns(pool);
 
             // Filters logic for both count and data
-            let whereClause = ' WHERE 1=1';
             const request = pool.request();
+            let whereClause = ` WHERE ${condicionAlcance(alcance, request, 'e')}`;
+            // Los conteos de las pestañas y la lista de sedes, con el mismo alcance.
+            const conAlcance = (alias = 'e') => {
+                const r = pool.request();
+                return { r, cond: condicionAlcance(alcance, r, alias) };
+            };
 
             if (search) {
                 request.input('search', sql.VarChar(8000), `%${search}%`);
@@ -834,7 +842,8 @@ export const equipoService = {
                     statesQuery += ' AND sede = @sedeFilter';
                 }
 
-                let sedesQuery = 'SELECT DISTINCT sede FROM mae_equipo WHERE sede IS NOT NULL AND LEN(TRIM(sede)) > 0';
+                const sedesAlc = conAlcance('e');
+                let sedesQuery = `SELECT DISTINCT e.sede FROM mae_equipo e WHERE e.sede IS NOT NULL AND LEN(TRIM(e.sede)) > 0 AND ${sedesAlc.cond}`;
                 
                 // NAMES and METADATA now come from mae_equipo_catalogo
                 let namesQuery = 'SELECT * FROM mae_equipo_catalogo ORDER BY nombre';
@@ -870,7 +879,7 @@ export const equipoService = {
                 const [tRes, sRes, lRes, nRes, qRes, uRes] = await Promise.all([
                     makeRequest().query(typesQuery),
                     makeRequest().query(statesQuery),
-                    pool.request().query(sedesQuery),
+                    sedesAlc.r.query(sedesQuery),
                     pool.request().query(namesQuery),
                     makeRequest().query(queMideQuery),
                     makeRequest().query(unidadesQuery)
@@ -886,33 +895,35 @@ export const equipoService = {
 
             };
 
+            const [aPorVencer, aVencidos, aSinMuestreador, aPorEstado] = [conAlcance(), conAlcance(), conAlcance(), conAlcance()];
             const [catalogs, expiringResult, expiredResult, inactiveSamplerResult, activeResult] = await Promise.all([
                 getCatalogs(sede),
-                pool.request().query(`
-                    SELECT COUNT(*) as cnt
-                    FROM mae_equipo
-                    WHERE Estado = 'Operativo'
-                      AND Siguiente_verificacion IS NOT NULL
-                      AND CAST(Siguiente_verificacion AS DATE) <= CAST(DATEADD(day, 30, GETDATE()) AS DATE)
-                      AND CAST(Siguiente_verificacion AS DATE) >= CAST(GETDATE() AS DATE)
-                `),
-                pool.request().query(`
+                aPorVencer.r.query(`
                     SELECT COUNT(*) as cnt
                     FROM mae_equipo e
-                    WHERE ${vencidoCondition('e')}
+                    WHERE e.Estado = 'Operativo'
+                      AND e.Siguiente_verificacion IS NOT NULL
+                      AND CAST(e.Siguiente_verificacion AS DATE) <= CAST(DATEADD(day, 30, GETDATE()) AS DATE)
+                      AND CAST(e.Siguiente_verificacion AS DATE) >= CAST(GETDATE() AS DATE)
+                      AND ${aPorVencer.cond}
                 `),
-                pool.request().query(`
+                aVencidos.r.query(`
+                    SELECT COUNT(*) as cnt
+                    FROM mae_equipo e
+                    WHERE ${vencidoCondition('e')} AND ${aVencidos.cond}
+                `),
+                aSinMuestreador.r.query(`
                     SELECT COUNT(*) as cnt
                     FROM mae_equipo e
                     INNER JOIN mae_muestreador m ON e.id_muestreador = m.id_muestreador
-                    WHERE e.Estado = 'Operativo' AND m.habilitado = 'N'
+                    WHERE e.Estado = 'Operativo' AND m.habilitado = 'N' AND ${aSinMuestreador.cond}
                 `),
                 // Un conteo por estado: Operativos, Fuera de Servicio y Dados de Baja (pestañas).
-                pool.request().query(`
-                    SELECT Estado AS estado, COUNT(*) as cnt
-                    FROM mae_equipo
-                    WHERE Estado IN ('Operativo', 'Fuera de Servicio', 'Dado de Baja')
-                    GROUP BY Estado
+                aPorEstado.r.query(`
+                    SELECT e.Estado AS estado, COUNT(*) as cnt
+                    FROM mae_equipo e
+                    WHERE e.Estado IN ('Operativo', 'Fuera de Servicio', 'Dado de Baja') AND ${aPorEstado.cond}
+                    GROUP BY e.Estado
                 `)
             ]);
             const porEstado = (e) => activeResult.recordset.find((r) => r.estado === e)?.cnt ?? 0;
@@ -943,10 +954,12 @@ export const equipoService = {
     // los avisos (vencido = vencidoCondition; por vencer = activo y vence en 0-30
     // días). Los dados de baja / fuera de servicio quedan como 'retirado': no
     // cuentan como vencidos ni por vencer.
-    getResumenCalidad: async () => {
+    getResumenCalidad: async (alcance = null) => {
         const pool = await getConnection();
         await hasInvColumns(pool);
-        const r = await pool.request().query(`
+        const req = pool.request();
+        const cond = condicionAlcance(alcance, req, 'e');
+        const r = await req.query(`
             SELECT
                 e.id_equipo, e.codigo, e.nombre, e.tipoequipo AS tipo, e.sede AS ubicacion,
                 CASE WHEN e.habilitado = 'S' THEN 'Activo' ELSE 'Inactivo' END AS estado,
@@ -962,6 +975,7 @@ export const equipoService = {
                 ${estadoVigenciaCase('e')} AS estado_vigencia
             FROM mae_equipo e
             LEFT JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador
+            WHERE ${cond}
             ORDER BY e.Siguiente_verificacion, e.codigo
         `);
         const equipos = r.recordset;

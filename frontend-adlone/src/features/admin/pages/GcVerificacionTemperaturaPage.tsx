@@ -18,6 +18,7 @@ import { VerificacionTempEditor, MesaVerificacionTemp, EliminarFichaDialog, Elim
 import { CrearFichasDialog } from '../components/verificacion-temperatura/CrearFichasDialog';
 import { ErroresPatronPanel } from '../components/verificacion-temperatura/ErroresPatronPanel';
 import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
+import { useSedesAlcance } from '../utils/useSedesAlcance';
 
 interface Props {
     onBack: () => void;
@@ -42,6 +43,9 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const [cargando, setCargando] = useState(false);
     const [estado, setEstado] = useState<FiltroEstado>('');
     const [sede, setSede] = useState('');
+    // Quien solo ve sus equipos ve solo sus sedes (p. ej. VI); con una sola, queda elegida.
+    const sedesAlcance = useSedesAlcance(SEDES);
+    useEffect(() => { if (sedesAlcance.unica) setSede(sedesAlcance.unica); }, [sedesAlcance.unica]);
     const [busqueda, setBusqueda] = useState('');
     const [abierta, setAbierta] = useState<number | null>(null);
     const [crearAbierto, setCrearAbierto] = useState(false);
@@ -170,6 +174,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 )}
             />
 
+            {/* Errores de patrón: solo Gestión de Calidad. Quien solo ve sus equipos (rol «Muestreador Sede») ve solo sus fichas. */}
+            {!sedesAlcance.restringido && (
             <div className="mb-4 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                 {([
                     { k: 'fichas', label: 'Fichas', icon: IconListDetails },
@@ -187,8 +193,9 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                     </button>
                 ))}
             </div>
+            )}
 
-            {vista === 'patron' && <ErroresPatronPanel />}
+            {vista === 'patron' && !sedesAlcance.restringido && <ErroresPatronPanel />}
 
             {vista !== 'patron' && <div className="mb-4 flex flex-wrap items-end gap-3">
                 <div className="w-full sm:w-52">
@@ -234,7 +241,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
 
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <div className="-mx-4 flex max-w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 sm:mx-0 sm:max-w-full sm:px-0">
-                        {['', ...SEDES].map((s) => (
+                        {sedesAlcance.opciones.map((s) => (
                             <button
                                 key={s || 'todas'}
                                 type="button"

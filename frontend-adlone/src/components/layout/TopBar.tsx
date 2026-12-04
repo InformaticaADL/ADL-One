@@ -10,6 +10,7 @@ import {
 import { PanelLeft } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useNavStore } from '../../store/navStore';
+import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useThemeStore } from '../../store/themeStore';
 import { NotificationPopover } from '../../features/notifications/components/NotificationPopover';
@@ -261,8 +262,13 @@ export function RouteBreadcrumb({ scrolled }: { scrolled?: boolean }) {
         const a = normalizar(primero.label), b = normalizar(moduleLabel);
         return a === b || (!esSubseccionCalidad(primero.label) && (a.startsWith(b) || b.startsWith(a)));
     })() || aliasCalidad || calidadDesdeAdmin;
-    const moduloMostrado = calidadDesdeAdmin ? 'Gestión de Calidad' : moduleLabel;
-    const tramosDeLaPagina = repiteModulo ? pageBreadcrumb.slice(1) : pageBreadcrumb;
+    // Rol «Muestreador Sede» (solo consulta sus equipos): igual que en el menú, la unidad es «Gestión de Equipos» y no
+    // aparece la subcategoría «Gestión de Calidad Medio Ambiente».
+    const { hasPermission } = useAuth();
+    const soloAlcance = hasPermission('EQ_CONSULTA_ALCANCE') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
+    const moduloMostrado = soloAlcance && moduleLabel && esCalidad(moduleLabel) ? 'Gestión de Equipos' : (calidadDesdeAdmin ? 'Gestión de Calidad' : moduleLabel);
+    const tramosDeLaPagina = (repiteModulo ? pageBreadcrumb.slice(1) : pageBreadcrumb)
+        .filter((t) => !(soloAlcance && ['gestiondecalidadmedioambiente', 'gestiondecalidad'].includes(normalizar(t.label))));
     // El módulo es un enlace cuando hay algo más abajo: lleva a la portada del módulo (la que ven al elegirlo, sin submódulo). Si la página
     // dio su propio onClick para el módulo, se usa ese.
     // Entrando desde Admin. Info, «Gestión de Calidad» vuelve a la portada de Gestión de Calidad (no a la de Admin. Info).
