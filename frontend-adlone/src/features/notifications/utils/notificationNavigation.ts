@@ -80,6 +80,35 @@ export const handleNotificationNavigation = (notif: Notification, actions: NavAc
         return;
     }
 
+    // Avisos de equipos con su propio destino (id_referencia = id de la puesta en marcha / verificación / ficha / equipo).
+    // Gestión de Calidad los ve en su módulo; el Área Técnica, en Medio Ambiente. La pantalla abre el registro indicado.
+    if (notif.id_referencia && ['PuestaMarcha', 'PuestaMarchaRecepcion', 'VerificacionCaudal', 'Firmas'].includes(notif.area || '')) {
+        const nav = useNavStore.getState();
+        const id = Number(notif.id_referencia);
+        const moduloEquipos = hasPermission(['GC_ACCESO', 'MA_A_GEST_EQUIPO', 'GC_PM_FIRMA_CALIDAD']) ? 'gestion_calidad' : 'medio_ambiente';
+        if (notif.area === 'PuestaMarcha') {
+            // Por rellenar, por firmar, por aprobar, rechazada…: abre directo esa puesta en marcha.
+            nav.setPuestaMarchaPendienteId(id);
+            setActiveModule(moduloEquipos);
+            setActiveSubmodule('gc-puesta-marcha');
+        } else if (notif.area === 'PuestaMarchaRecepcion') {
+            // Un muestreador recibió un equipo: abre la Puesta en Marcha por recepción de ese equipo.
+            nav.setPmRecepcionEquipoId(id);
+            setActiveModule('gestion_calidad');
+            setActiveSubmodule('gc-puesta-marcha');
+        } else if (notif.area === 'VerificacionCaudal') {
+            nav.setCaudalPendienteId(id);
+            setActiveModule(moduloEquipos);
+            setActiveSubmodule('gc-verificacion-caudal');
+        } else {
+            // Firma pendiente de una ficha: Solicitudes > Firmas pendientes.
+            nav.setFirmaPendienteId(id);
+            setActiveModule('solicitudes');
+            setActiveSubmodule('');
+        }
+        return;
+    }
+
     const titulo = (notif.titulo || '').toLowerCase();
     const area = (notif.area || '').toLowerCase();
 
