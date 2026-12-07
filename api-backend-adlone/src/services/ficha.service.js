@@ -18,6 +18,9 @@ import { ubicacionDesdeUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
 import { sqlAnalisisVigentes, sqlQuitarSobrantes } from '../utils/analisisDelMuestreo.js';
 import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
+
+// Columnas observaciones_jefaturatecnica y observaciones_coordinador.
+const LARGO_OBSERVACION = 1000;
 import { SQL_VERSION_OI } from '../utils/informeLab.js';
 
 class FichaIngresoService {
@@ -2306,6 +2309,12 @@ class FichaIngresoService {
         return completo;
     }
 
+    // Las observaciones de Técnica y Coordinación tienen un tope en la base: con una más larga SQL Server aborta la transacción.
+    _exigirLargoObservacion(observaciones) {
+        const largo = String(observaciones ?? '').length;
+        if (largo > LARGO_OBSERVACION) throw this._errorDatos(`La observación tiene ${largo} caracteres y el máximo es ${LARGO_OBSERVACION}. Acorte el texto.`);
+    }
+
     // Suma la indicación de Técnica o Coordinación a la ficha, dentro de la misma transacción de su validación
     async _sumarIndicacionMuestreador(transaction, { id, texto, etapa, userId, estado }) {
         if (!String(texto ?? '').trim()) return;
@@ -2399,6 +2408,7 @@ class FichaIngresoService {
     }
 
     async approveFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
@@ -2406,7 +2416,7 @@ class FichaIngresoService {
             await transaction.begin();
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones || '');
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones || '');
             request.input('userId', sql.Numeric(10, 0), user.id);
 
             // Get current state (optional, for history) - Skipping for speed, assume known flow
@@ -2469,7 +2479,7 @@ class FichaIngresoService {
 
             return { success: true, message: 'Ficha aprobada técnica' };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
@@ -2484,6 +2494,7 @@ class FichaIngresoService {
     // mismas observaciones. Se envía un solo aviso (el de la ficha desde la que se aprueba). etapa: 'tecnica' | 'coordinacion'.
     // Una ficha que no es parte de un grupo se aprueba sola.
     async aprobarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
@@ -2529,6 +2540,7 @@ class FichaIngresoService {
     // de la ficha desde la que se rechaza). Una ficha que no es parte de un grupo se rechaza sola.
     async rechazarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
         if (!String(observaciones || '').trim()) throw this._errorDatos('Para devolver la visita debe indicar el motivo.');
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
         const ids = grupo ? grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)) : [Number(id)];
@@ -2920,13 +2932,14 @@ class FichaIngresoService {
     }
 
     async rejectFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
         try {
             await transaction.begin();
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones || '');
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones || '');
             // 2 = Rechazada
             await request.query("UPDATE App_Ma_FichaIngresoServicio_ENC SET id_validaciontecnica = 2, estado_ficha = 'Rechazada Técnica', observaciones_jefaturatecnica = @obs WHERE id_fichaingresoservicio = @id");
 
@@ -2985,13 +2998,14 @@ class FichaIngresoService {
 
             return { success: true, message: 'Ficha rechazada' };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
 
 
     async approveCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool); // Require transaction for history consistency
@@ -3011,7 +3025,7 @@ class FichaIngresoService {
 
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones);
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones);
             // We set id_validaciontecnica = 6 (Pendiente Programación)
             // Una ficha que ya tenía fecha y muestreador (volvió a validación por una edición) regresa a «En Proceso»; si no, queda pendiente de programar.
             const yaProgramada = Number((await new sql.Request(transaction).input('pid', sql.Numeric(10, 0), id).query(
@@ -3076,12 +3090,13 @@ class FichaIngresoService {
 
             return { success: true };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
 
     async reviewCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
 
@@ -3092,7 +3107,7 @@ class FichaIngresoService {
             if (Number(estadoActual.v) === 6) await this._exigirSinEjecucion(transaction, [id], 'devolver la ficha a Comercial');
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones);
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones);
             // Reset validacion tecnica? -> 3 (Pendiente Técnica) per requirements? Or 4 (Revisar)? 
             // Previous code said 3. Let's keep 3 (Pendiente Técnica) or introduce 4 (Rechazada Coordinacion / Revisar)
             // Using 4 as per workflow status logic comments
@@ -3154,7 +3169,7 @@ class FichaIngresoService {
 
             return { success: true };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }

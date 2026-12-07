@@ -57,6 +57,9 @@ interface Props {
 type ModoObs = 'sin' | 'texto' | null;
 
 // Observación de una validación: o se marca «Sin observaciones» o se elige «Ingresar observación» y aparece el campo.
+// Lo que cabe en la base para las observaciones de Técnica y Coordinación.
+const LARGO_OBSERVACION = 1000;
+
 const SelectorObservacion = ({ modo, onModo, texto, onTexto, placeholder, permiteSin = true }: {
     modo: ModoObs; onModo: (m: ModoObs) => void; texto: string; onTexto: (t: string) => void; placeholder: string; permiteSin?: boolean;
 }) => (
@@ -73,18 +76,24 @@ const SelectorObservacion = ({ modo, onModo, texto, onTexto, placeholder, permit
                 Ingresar observación
             </label>
         </div>
-        {modo === 'texto' && <DeferredTextarea placeholder={placeholder} value={texto} onChange={onTexto} minRows={3} />}
+        {modo === 'texto' && (
+            <>
+                <DeferredTextarea placeholder={placeholder} value={texto} onChange={onTexto} minRows={3} maxLength={LARGO_OBSERVACION} />
+                <p className="text-right text-xs text-muted-foreground">{texto.length} de {LARGO_OBSERVACION} caracteres</p>
+            </>
+        )}
     </div>
 );
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
 
 // F-36: Textarea con estado local — actualiza al padre via startTransition para evitar lag por re-render del componente grande.
-const DeferredTextarea = React.memo(({ value, onChange, placeholder, minRows }: {
+const DeferredTextarea = React.memo(({ value, onChange, placeholder, minRows, maxLength }: {
     value: string;
     onChange: (val: string) => void;
     placeholder?: string;
     minRows?: number;
+    maxLength?: number;
 }) => {
     const [local, setLocal] = useState(value);
     React.useEffect(() => { setLocal(value); }, [value]);
@@ -99,6 +108,7 @@ const DeferredTextarea = React.memo(({ value, onChange, placeholder, minRows }: 
             onChange={handleChange}
             placeholder={placeholder}
             rows={minRows || 3}
+            maxLength={maxLength}
         />
     );
 });
