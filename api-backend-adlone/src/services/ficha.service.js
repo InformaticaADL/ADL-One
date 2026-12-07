@@ -22,6 +22,7 @@ import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/
 // Columnas observaciones_jefaturatecnica y observaciones_coordinador.
 const LARGO_OBSERVACION = 1000;
 import { SQL_VERSION_OI } from '../utils/informeLab.js';
+import { filaVigente, textoCambioFrecuencia, ESTADO_QUITADO, quitadoPorFrecuencia, sqlNoQuitado } from '../utils/frecuenciaAgenda.js';
 
 class FichaIngresoService {
 
@@ -1303,6 +1304,7 @@ class FichaIngresoService {
 
 
             }
+            let cambioFrecuencia = null;
             if (!soloAnalisis) {
             // 4. SMART SYNC AGENDA
             // ---------------------------------------------------------
@@ -1331,6 +1333,16 @@ class FichaIngresoService {
             }
 
             logger.info(`Agenda Sync: Active=${currentCount}, Anuladas=${anuladaRows.length}, New=${newTotalServicios}, Freq=${newFrecuencia}`);
+
+            // Para el historial: qué frecuencia tenía y cuál queda.
+            const anterior = activeRows[0];
+            if (anterior) {
+                const nombres = (await new sql.Request(transaction).query('SELECT id_frecuencia, nombre_frecuencia FROM mae_frecuencia')).recordset;
+                const nombreDe = (idf) => nombres.find((n) => Number(n.id_frecuencia) === Number(idf))?.nombre_frecuencia?.trim();
+                cambioFrecuencia = textoCambioFrecuencia(
+                    { idFrecuencia: anterior.id_frecuencia, nombre: nombreDe(anterior.id_frecuencia), frecuencia: anterior.frecuencia, total: currentCount },
+                    { idFrecuencia: newIdFrecuencia, nombre: nombreDe(newIdFrecuencia), frecuencia: newFrecuencia, total: newTotalServicios });
+            }
 
             // 4.2 Strategy: Update Existing Metadata for ALL overlapping items
             const countToUpdate = Math.min(currentCount, newTotalServicios);
@@ -1451,7 +1463,7 @@ class FichaIngresoService {
                     await reqAnul.query(`
                         UPDATE App_Ma_Agenda_MUESTREOS 
                         SET estado_caso = 'CANCELADO', 
-                            id_estadomuestreo = 99,
+                            id_estadomuestreo = ${ESTADO_QUITADO},
                             frecuencia_correlativo = @new_corr
                         WHERE id_agendamam = @id_ag
                     `);
@@ -1497,7 +1509,7 @@ class FichaIngresoService {
                 accion: 'EDICION_POR_AREA_COMERCIAL',
                 estadoAnterior: 'Modificado',
                 estadoNuevo: 'Pendiente Técnica',
-                observacion: obs // Clean obs
+                observacion: [obs, cambioFrecuencia].filter(Boolean).join('\n')
             });
 
             if (!externa) await transaction.commit();
@@ -1892,9 +1904,18 @@ class FichaIngresoService {
             const requestAgenda = pool.request();
             requestAgenda.input('xunafichacomercial', sql.Numeric(10, 0), id);
             const resultAgenda = await requestAgenda.execute('MAM_FichaComercial_ConsultaComercial_Agenda_MUESTREOS_unaficha');
-            // FIX: SP returns multiple rows (one per frequency change), take the LAST row which has the most recent data
+            // El procedimiento entrega una fila por cada frecuencia que tuvo la ficha, sin decir cuál está cancelada.
             const agendaRows = resultAgenda.recordset || [];
-            ficha.agenda = agendaRows.length > 0 ? agendaRows[agendaRows.length - 1] : {};
+            ficha.agenda = agendaRows.length > 0 ? { ...agendaRows[agendaRows.length - 1] } : {};
+            // La frecuencia vigente es la de las filas no canceladas (también la usa el formulario de edición al guardar).
+            const vigente = filaVigente((await pool.request().input('id', sql.Numeric(10, 0), id).query(`
+                SELECT a.id_frecuencia, a.frecuencia, a.frecuencia_factor, a.total_servicios, a.estado_caso, f.nombre_frecuencia
+                FROM App_Ma_Agenda_MUESTREOS a LEFT JOIN mae_frecuencia f ON f.id_frecuencia = a.id_frecuencia
+                WHERE a.id_fichaingresoservicio = @id ORDER BY a.id_agendamam`)).recordset);
+            if (vigente) {
+                const { estado_caso, ...frecuencia } = vigente;
+                Object.assign(ficha.agenda, frecuencia);
+            }
             logger.info(`Ficha ID ${id} Agenda retrieved.Inspector: ${ficha.agenda.nombre_inspector} `);
 
             // 3. Get Detalle (DET) using legacy SP
@@ -3463,6 +3484,7 @@ class FichaIngresoService {
                        MAX(CASE WHEN a.id_estadomuestreo = 3 THEN ${this._sqlFechaReal} END) AS ultimo,
                        MIN(CASE WHEN a.id_estadomuestreo IN (0, 1) THEN ${this._sqlFechaProgramada} END) AS proximo
                 FROM App_Ma_Agenda_MUESTREOS a
+                WHERE ${sqlNoQuitado()}
                 GROUP BY a.id_fichaingresoservicio`);
             const mapa = new Map(res.recordset.map((r) => [Number(r.id), r]));
             const idDe = (r) => parseInt(r.id_fichaingresoservicio || r.fichaingresoservicio || r.id);
@@ -3495,7 +3517,7 @@ class FichaIngresoService {
             LEFT JOIN mae_estadomuestreo e ON e.id_estadomuestreo = a.id_estadomuestreo
             LEFT JOIN mae_muestreador m1 ON m1.id_muestreador = a.id_muestreador
             LEFT JOIN mae_muestreador m2 ON m2.id_muestreador = a.id_muestreador2
-            WHERE a.id_fichaingresoservicio = @f`);
+            WHERE a.id_fichaingresoservicio = @f AND ${sqlNoQuitado()}`);
         const servicios = res.recordset.map((r) => ({
             id_agendamam: r.id_agendamam,
             numero: this._numeroDeServicio(r.frecuencia_correlativo),
@@ -4247,7 +4269,7 @@ class FichaIngresoService {
             });
 
             // 4. Merge baseRows with enrichment data
-            return baseRows.map(row => {
+            return baseRows.filter(row => !quitadoPorFrecuencia(enrichMap[row.id_agendamam])).map(row => {
                 const em = enrichMap[row.id_agendamam] || {};
                 return {
                     ...row,
@@ -5312,7 +5334,7 @@ class FichaIngresoService {
             LEFT JOIN mae_muestreador m1 ON a.id_muestreador = m1.id_muestreador
             LEFT JOIN mae_muestreador m2 ON a.id_muestreador2 = m2.id_muestreador
             LEFT JOIN mae_estadomuestreo e ON a.id_estadomuestreo = e.id_estadomuestreo
-            WHERE a.id_fichaingresoservicio = @id
+            WHERE a.id_fichaingresoservicio = @id AND ${sqlNoQuitado()}
             ORDER BY a.id_agendamam ASC
         `);
         const agenda = agendaRes.recordset;
@@ -5685,7 +5707,7 @@ class FichaIngresoService {
                     LEFT JOIN mae_muestreador m1 ON a.id_muestreador = m1.id_muestreador
                     LEFT JOIN mae_muestreador m2 ON a.id_muestreador2 = m2.id_muestreador
                     LEFT JOIN mae_estadomuestreo e ON a.id_estadomuestreo = e.id_estadomuestreo
-                    WHERE a.id_fichaingresoservicio = @id
+                    WHERE a.id_fichaingresoservicio = @id AND ${sqlNoQuitado()}
                     ORDER BY a.id_agendamam ASC
                 `),
                 this.getHistorial(id)

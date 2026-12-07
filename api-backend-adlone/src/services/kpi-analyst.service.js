@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import kpiAnalystConfig from '../config/kpi-analyst.config.js';
 import logger from '../utils/logger.js';
 import { analyzeExcelBufferAdvanced } from './excel-analyst.service.js';
+import { sqlNoQuitado } from '../utils/frecuenciaAgenda.js';
 
 const cache = {
     snapshot: null,
@@ -203,7 +204,7 @@ const fetchDataset = async (windowDays) => {
             COUNT(det.id_fichaingresoservicio) OVER (PARTITION BY f.id_fichaingresoservicio) AS total_analisis
         FROM App_Ma_FichaIngresoServicio_ENC f
         LEFT JOIN App_Ma_Agenda_MUESTREOS a
-            ON a.id_fichaingresoservicio = f.id_fichaingresoservicio
+            ON a.id_fichaingresoservicio = f.id_fichaingresoservicio AND ${sqlNoQuitado()}
         LEFT JOIN mae_empresa cli
             ON cli.id_empresa = f.id_empresa
         LEFT JOIN mae_empresaservicios es
