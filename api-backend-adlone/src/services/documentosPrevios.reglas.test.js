@@ -82,3 +82,16 @@ test('sin grupo o con una compuesta en la visita, cada punto conserva su folio; 
     assert.deepStrictEqual(foliosDeFoma([punto(1, 11), punto(2, 12, { tipo: 'Compuesta' })]), ['11', '12']);
     assert.deepStrictEqual(foliosDeFoma([punto(1, null), punto(2, 0)]), []);
 });
+
+test('FoMa-19: cada «Otro» marcado guarda lo escrito, sin límite de largo', () => {
+    const largo = 'Llave de paso '.repeat(30).trim();
+    const r = validarDocumento('materiales', { items: {
+        otro_riles: true, otro_riles_texto: `  ${largo}  `,
+        eq_otro: true, eq_otro_2: true, eq_otro_2_texto: 'Dron\nacuático', eq_otro_3: true, eq_otro_3_texto: '   ',
+        otro_aguas_texto: 'sin marcar', casco: true, casco_texto: 'no es un Otro',
+    } });
+    assert.deepStrictEqual(r.campos.items, {
+        otro_riles: true, otro_riles_texto: largo, eq_otro: true,
+        eq_otro_2: true, eq_otro_2_texto: 'Dron acuático', eq_otro_3: true, casco: true,
+    });
+});

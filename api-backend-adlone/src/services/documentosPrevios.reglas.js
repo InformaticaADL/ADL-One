@@ -3,7 +3,7 @@
 //   · OI-FoMa-03 (muestreador automático): solo si algún punto es compuesto.
 //   · OI-FoGe-26 (pH, oxígeno y cloro): solo si el servicio mide alguno de esos parámetros, y únicamente esas partes.
 // Ningún campo es obligatorio (decisión del 02-12): el muestreador responde por lo que envía y puede revisarlo antes en la vista previa.
-import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
+import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS, esOtro } from './verificacionTerreno.items.js';
 
 /** Técnicas de terreno de cada parte del OI-FoGe-26. */
 export const TECNICAS = {
@@ -60,7 +60,13 @@ const campos = (origen, claves, max = 40) => {
 
 const materiales = (d) => {
     const marcados = {};
-    ITEMS_MATERIALES.flatMap((g) => g.items).forEach(([clave]) => { if (d.items?.[clave] === true) marcados[clave] = true; });
+    ITEMS_MATERIALES.flatMap((g) => g.items).forEach(([clave]) => {
+        if (d.items?.[clave] !== true) return;
+        marcados[clave] = true;
+        // Sin límite de largo: lo que no cabe en la línea del formulario se imprime completo al final.
+        const escrito = esOtro(clave) ? String(d.items[`${clave}_texto`] ?? '').replace(/\s+/g, ' ').trim() : '';
+        if (escrito) marcados[`${clave}_texto`] = escrito;
+    });
     const caracteristica = CARACTERISTICAS.some(([c]) => c === d.caracteristica) ? d.caracteristica : null;
     const otro = caracteristica === 'OTROS' ? texto(d.caracteristica_otro, 100) : '';
     return {

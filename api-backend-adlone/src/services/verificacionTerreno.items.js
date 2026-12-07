@@ -144,12 +144,14 @@ export const ITEMS_MATERIALES = [
         ['eq_jarro', 'Jarro muestra manual'],
         ['eq_draga', 'Draga'],
         ['eq_otro', 'Otro'],
+        ['eq_otro_2', 'Otro 2'],
+        ['eq_otro_3', 'Otro 3'],
     ] },
 ];
 
 /**
  * Dónde va cada ítem del OI-FoMa-19 en la hoja impresa: tres columnas por tabla, fila por fila, como el Word.
- * Una clave es un ítem; { titulo } es un subtítulo en negrita; { texto } es una línea impresa sin dato; null es una fila en blanco.
+ * Una clave es un ítem; { titulo } es un subtítulo en negrita; null es una fila en blanco.
  */
 export const DISPOSICION_MATERIALES = {
     principal: [
@@ -163,11 +165,13 @@ export const DISPOSICION_MATERIALES = {
     ],
     equipos: [
         ['eq_mau', 'eq_cloro', 'eq_oxigeno', 'eq_molinete', 'eq_phmetro', 'eq_botella', 'eq_manguera', 'eq_otro'],
-        // Las líneas «Otro…» de la 2.ª y 3.ª columna se imprimen vacías: el formulario registra un solo «Otro» de equipos.
-        ['eq_sonda_ph', 'eq_sonda_av', 'eq_multiparametro', 'eq_linea_succion', 'eq_gps', 'eq_bidon', null, { texto: 'Otro' }],
-        ['eq_bateria', 'eq_jarro', 'eq_draga', null, null, null, null, { texto: 'Otro' }],
+        ['eq_sonda_ph', 'eq_sonda_av', 'eq_multiparametro', 'eq_linea_succion', 'eq_gps', 'eq_bidon', null, 'eq_otro_2'],
+        ['eq_bateria', 'eq_jarro', 'eq_draga', null, null, null, null, 'eq_otro_3'],
     ],
 };
+
+/** Las líneas «Otro…» del OI-FoMa-19: se marcan y además se escribe qué es (en items, como `<clave>_texto`). */
+export const esOtro = (clave) => /^(eq_)?otro(_[a-z0-9]+)?$/.test(clave);
 
 export const CARACTERISTICAS = [
     ['AS', 'Aguas servidas A.S.'],
