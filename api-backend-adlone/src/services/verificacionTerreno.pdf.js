@@ -59,7 +59,13 @@ const escribir = (doc, str, x, y, { size = 7, bold = false, oblique = false, wid
 /** Valor escrito sobre una línea, como un campo del formulario impreso. */
 const campoLinea = (doc, x1, x2, y, valor) => {
     linea(doc, x1, x2, y);
-    if (texto(valor)) escribir(doc, texto(valor), x1 + 2, y - 10, { size: 8, width: x2 - x1 - 4 });
+    const t = texto(valor);
+    if (!t) return;
+    // Un valor largo (varios folios) se achica para que quepa en la línea sin montarse sobre lo de abajo.
+    const ancho = x2 - x1 - 4;
+    let size = 8;
+    while (size > 5 && doc.font('Helvetica').fontSize(size).widthOfString(t) > ancho) size -= 0.5;
+    escribir(doc, t, x1 + 2, y - 10, { size, width: ancho });
 };
 
 /** Casilla con ✓ o ✗ dibujados (para la nota «Marcar con una … si cumple»). */
