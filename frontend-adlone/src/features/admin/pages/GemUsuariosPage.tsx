@@ -33,6 +33,7 @@ import type { User, CreateUserData, UpdateUserData } from '../services/rbac.serv
 import { catalogosService } from '../../medio-ambiente/services/catalogos.service';
 import { useToast } from '../../../contexts/ToastContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { GemEmpresasCard } from '../components/GemEmpresasCard';
 
 interface Props {
     onBack?: () => void;
@@ -350,15 +351,18 @@ export const GemUsuariosPage: React.FC<Props> = ({ onBack }) => {
                         </Card>
                     </div>
 
-                    <Card className="h-fit lg:sticky lg:top-4">
-                        <CardHeader>
-                            <CardTitle>Empresas que ve</CardTitle>
-                            <CardDescription>
-                                Las empresas que este usuario ve en Muestreos Ejecutados se definen en ADL WEB GO, en Administración → Resp. solicitudes.
-                                Si no tiene empresas asignadas allí, ve todas.
-                            </CardDescription>
-                        </CardHeader>
-                    </Card>
+                    {editingUser ? (
+                        <GemEmpresasCard idUsuario={editingUser.id_usuario} />
+                    ) : (
+                        <Card className="h-fit lg:sticky lg:top-4">
+                            <CardHeader>
+                                <CardTitle>Empresas que ve</CardTitle>
+                                <CardDescription>
+                                    Primero crea el usuario; después podrás asignarle los clientes que verá. Mientras no tenga clientes asignados no ve ninguna empresa.
+                                </CardDescription>
+                            </CardHeader>
+                        </Card>
+                    )}
                 </div>
 
                 <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex justify-end gap-2 border-t border-border bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">

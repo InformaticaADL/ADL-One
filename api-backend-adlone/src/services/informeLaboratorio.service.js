@@ -30,11 +30,7 @@ const leerInforme = async (req, idAgendamam) => {
 };
 
 /** Un usuario GEM con empresas asignadas solo ve los informes de esas empresas. */
-const exigirEmpresa = async (user, agendas) => {
-    if (!user?.id || !(await gemUsuariosService.isGemUser(user.id))) return;
-    const { restringido, ids } = await gemUsuariosService.getEmpresasVisibles(user.id);
-    if (restringido && agendas.some((a) => !ids.map(Number).includes(Number(a.id_empresa)))) throw error('No tiene acceso a los muestreos de esta empresa.', 403);
-};
+const exigirEmpresa = (user, agendas) => gemUsuariosService.exigirEmpresas(user, agendas.map((a) => a.id_empresa));
 
 const leerParametros = async (req, agendas) => (await req().query(`
     SELECT a.id_agendamam, r.id_referenciaanalisis, r.id_laboratorioensayo, LTRIM(RTRIM(t.nombre_tecnica)) AS parametro,

@@ -3,6 +3,7 @@ import informeLaboratorioService from '../services/informeLaboratorio.service.js
 import logger from '../utils/logger.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
+import { acotarCuerpoGem, responderErrorGem } from '../middlewares/empresaGem.middleware.js';
 
 // In-memory cache for resolved Google short URLs (goo.gl always resolves to the same destination)
 const resolvedUrlCache = new Map();
@@ -740,6 +741,7 @@ class FichaIngresoController {
             const result = await fichaService.getMuestreosEjecutados(req.user);
             return successResponse(res, result, 'Muestreos ejecutados obtenidos exitosamente');
         } catch (err) {
+            if (err.statusCode === 503) return errorResponse(res, err.message, 503); // la web de la lista de empresas no respondió: no se muestra nada
             logger.error('Error in getMuestreosEjecutados controller:', err);
             return errorResponse(res, 'Error al obtener muestreos ejecutados', 500, err.message);
         }
@@ -853,6 +855,7 @@ class FichaIngresoController {
             if (!idFicha || !correlativo || !documento) {
                 return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo, documento)', 400);
             }
+            await acotarCuerpoGem(req, { fichas: [idFicha] });
 
             const result = await fichaService.enviarDocumentosManual({ 
                 idFicha, 
@@ -865,6 +868,7 @@ class FichaIngresoController {
             
             return successResponse(res, result, 'Documento enviado exitosamente');
         } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
             logger.error('Error in enviarDocumentoManual controller:', err);
             return errorResponse(res, 'Error al enviar el documento', 500, err.message);
         }
@@ -876,6 +880,7 @@ class FichaIngresoController {
             if (!id_agendamam) {
                 return errorResponse(res, 'id_agendamam requerido', 400);
             }
+            await acotarCuerpoGem(req, { agendas: [id_agendamam] });
 
             // FoMa de una visita en el formato que se elija
             if (formatoFoma) {
@@ -890,6 +895,7 @@ class FichaIngresoController {
 
             return successResponse(res, result, 'Regeneración de documentos procesada');
         } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
             logger.error('Error in regenerarDocumentos controller:', err);
             return errorResponse(res, err.statusCode ? err.message : 'Error al regenerar documentos', err.statusCode || 500, err.message);
         }

@@ -1,6 +1,16 @@
 import apiClient from '../../../config/axios.config';
 import type { User, CreateUserData, UpdateUserData } from './rbac.service';
 
+export interface AsignacionGem {
+    cuenta: boolean;
+    nombre?: string;
+    jefatura: boolean;
+    acceso_total: boolean;
+    puede_asignarse: boolean;
+    ids_cliente: number[];
+    clientes: { id: number; nombre: string; empresas: number }[];
+}
+
 class GemUsuariosService {
     async getUsuarios(): Promise<User[]> {
         const response = await apiClient.get('/api/admin/gem-usuarios');
@@ -18,6 +28,16 @@ class GemUsuariosService {
 
     async updatePassword(userId: number, newPassword: string): Promise<void> {
         await apiClient.put(`/api/admin/gem-usuarios/${userId}/password`, { new_password: newPassword });
+    }
+
+    /** Clientes que ve la persona. La lista vive en ADL WEB GO: aquí se lee y se cambia por su API. */
+    async getEmpresas(userId: number): Promise<AsignacionGem> {
+        const response = await apiClient.get(`/api/admin/gem-usuarios/${userId}/empresas`);
+        return response.data.data;
+    }
+
+    async setEmpresas(userId: number, idsCliente: number[]): Promise<void> {
+        await apiClient.put(`/api/admin/gem-usuarios/${userId}/empresas`, { ids_cliente: idsCliente });
     }
 
     async toggleStatus(userId: number, habilitado: boolean): Promise<void> {

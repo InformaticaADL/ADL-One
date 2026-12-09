@@ -126,6 +126,48 @@ class GemUsuariosController {
         }
     }
 
+    // Empresas que ve la persona: la lista es UNA sola y vive en ADL WEB GO (Resp. solicitudes); aquí se lee y se edita por su API.
+    async getEmpresas(req, res) {
+        try {
+            const { id } = req.params;
+            if (!(await assertIsGemUser(res, id))) return;
+            return successResponse(res, await gemUsuariosService.getAsignacion(id));
+        } catch (error) {
+            if (error.statusCode && error.statusCode < 600) return errorResponse(res, error.message, error.statusCode);
+            return errorResponse(res, 'Error al leer las empresas del usuario', 500);
+        }
+    }
+
+    async setEmpresas(req, res) {
+        try {
+            const { id } = req.params;
+            if (!(await assertIsGemUser(res, id))) return;
+            const ids = req.body?.ids_cliente;
+            if (!Array.isArray(ids) || ids.some((n) => !Number.isInteger(Number(n)) || Number(n) <= 0)) {
+                return errorResponse(res, 'La lista de clientes no es válida', 400);
+            }
+            const previa = await gemUsuariosService.getAsignacion(id);
+            const resultado = await gemUsuariosService.guardarAsignacion(id, ids.map(Number), actorName(req));
+
+            auditService.log({
+                usuario_id: actorId(req),
+                area_key: 'medio_ambiente',
+                modulo_nombre: 'Usuarios GEM',
+                evento_tipo: 'GEM_EMPRESAS_UPDATE',
+                entidad_nombre: 'mae_usuario',
+                entidad_id: id,
+                descripcion_humana: `${actorName(req)} cambió los clientes (empresas) que ve el usuario GEM ${id}: ${resultado.ids_cliente.length} cliente(s) en ADL WEB GO`,
+                datos_anteriores: { ids_cliente: previa.ids_cliente },
+                datos_nuevos: { ids_cliente: resultado.ids_cliente },
+                severidad: 2
+            });
+            return successResponse(res, resultado, 'Empresas actualizadas');
+        } catch (error) {
+            if (error.statusCode && error.statusCode < 600) return errorResponse(res, error.message, error.statusCode);
+            return errorResponse(res, 'Error al guardar las empresas del usuario', 500);
+        }
+    }
+
     async toggleStatus(req, res) {
         try {
             const { id } = req.params;

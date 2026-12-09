@@ -4,6 +4,7 @@ import { verifyPermission } from '../middlewares/verifyPermission.js';
 import exportacionesService from '../services/exportaciones.service.js';
 import { errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
+import { acotarCuerpoGem } from '../middlewares/empresaGem.middleware.js';
 
 // Botón «Exportar» (exploración de fichas y calendario). Montada en /api/exportaciones.
 const router = express.Router();
@@ -17,6 +18,7 @@ const TIPOS = {
 const entregar = (fn) => async (req, res) => {
     const formato = req.body?.formato === 'excel' ? 'excel' : 'pdf';
     try {
+        await acotarCuerpoGem(req, { fichas: Array.isArray(req.body?.ids) ? req.body.ids : [] }); // el rol GEM solo exporta fichas de su lista de empresas
         const buffer = await fn(req.body || {}, formato);
         res.setHeader('Content-Type', TIPOS[formato]);
         res.setHeader('Content-Disposition', `attachment; filename="exportacion.${formato === 'excel' ? 'xlsx' : 'pdf'}"`);

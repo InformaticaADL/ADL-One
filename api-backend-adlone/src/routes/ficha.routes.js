@@ -4,8 +4,13 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { protectInternalService } from '../middlewares/protectInternalService.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
 import { validateRequest, fichaValidationSchemas } from '../middlewares/validate.middleware.js';
+import { acotarFichaGem, acotarAgendaGem } from '../middlewares/empresaGem.middleware.js';
 
 const router = express.Router();
+
+// El rol GEM solo ve las empresas de su lista: toda ruta con una ficha (:id) o una agenda (:idAgendamam) por id lo comprueba.
+router.param('id', acotarFichaGem);
+router.param('idAgendamam', acotarAgendaGem);
 
 router.get('/', authenticate, fichaController.getAll);
 router.get('/mi-resumen', authenticate, fichaController.getResumenInicio);

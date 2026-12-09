@@ -15,7 +15,7 @@ const manejar = (fn, mensaje) => async (req, res) => {
     try {
         return await fn(req, res, idAgendamam);
     } catch (e) {
-        if (e.statusCode && e.statusCode < 500) return errorResponse(res, e.message, e.statusCode);
+        if (e.statusCode && (e.statusCode < 500 || e.statusCode === 503)) return errorResponse(res, e.message, e.statusCode);
         logger.error(`${mensaje}:`, e);
         return errorResponse(res, mensaje, 500);
     }
