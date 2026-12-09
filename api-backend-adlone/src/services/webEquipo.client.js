@@ -10,9 +10,11 @@ export const errorWebNoDisponible = (detalle) => Object.assign(
 
 let webCaidaHasta = 0; // mientras dure, no se insiste (acaba de fallar): así un corte de la web no hace esperar su tiempo de espera a cada petición
 
-export const configuracionWeb = () => {
-    const base = String(process.env.WEBCLIENTES_API_URL || '').trim().replace(/\/+$/, '');
-    const llave = String(process.env.WEBCLIENTES_API_KEY || '').trim();
+// La llave es la de «ADL ONE Solicitudes» (llave 12 de la web, con equipo:read y equipo:write). En el servidor se llama WEBCLIENTES_SOLICITUDES_KEY;
+// WEBCLIENTES_API_KEY se acepta como respaldo (así se llama en otros puestos de trabajo).
+export const configuracionWeb = (env = process.env) => {
+    const base = String(env.WEBCLIENTES_API_URL || '').trim().replace(/\/+$/, '');
+    const llave = String(env.WEBCLIENTES_SOLICITUDES_KEY || env.WEBCLIENTES_API_KEY || '').trim();
     return base && llave ? { base, llave } : null;
 };
 
@@ -24,7 +26,7 @@ export const configuracionWeb = () => {
 export const llamarWeb = async (ruta, { method = 'GET', cuerpo, timeoutMs = 8000 } = {}) => {
     const cfg = configuracionWeb();
     if (!cfg) {
-        logger.warn('ADL WEB GO: faltan WEBCLIENTES_API_URL o WEBCLIENTES_API_KEY en el .env.');
+        logger.warn('ADL WEB GO: faltan WEBCLIENTES_API_URL o WEBCLIENTES_SOLICITUDES_KEY en el .env.');
         throw errorWebNoDisponible('sin configuración');
     }
     if (Date.now() < webCaidaHasta) throw errorWebNoDisponible('reintento en espera');
