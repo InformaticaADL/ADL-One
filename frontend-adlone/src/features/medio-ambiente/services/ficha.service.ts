@@ -267,9 +267,14 @@ export const fichaService = {
         const response = await apiClient.get(`/api/fichas/${id}/excel`, { responseType: 'blob' });
         return response.data;
     },
-    enviarDocumentoManual: async (data: { idFicha: number; correlativo: string; documento: string | Blob; to: string; cc: string }) => {
+    // El FoMa va al cliente: los destinatarios los define el servidor (contacto de empresa, contactos del centro y copia interna).
+    enviarDocumentoManual: async (data: { idFicha: number; correlativo: string; documento: any }) => {
         const response = await apiClient.post('/api/fichas/enviar-documento-manual', data);
         return response.data;
+    },
+    getFomaDestinatarios: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/foma-destinatarios', { params: { idFicha, correlativo } });
+        return (response.data.data || response.data) as { centro: string | null; ya_enviado: { veces: number; fecha: string | null } | null; para: string[]; cc: string[]; por_confirmar: string[] };
     },
     bulkParse: async (formData: FormData) => {
         const response = await apiClient.post('/api/fichas/bulk-parse', formData, {

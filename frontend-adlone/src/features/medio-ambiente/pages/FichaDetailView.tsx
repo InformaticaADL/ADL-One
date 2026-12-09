@@ -84,8 +84,11 @@ export const FichaDetailView = () => {
 
     const [resendModalOpen, setResendModalOpen] = useState(false);
     const [selectedDocument, setSelectedDocument] = useState<any>(null);
-    const [resendTo, setResendTo] = useState(user?.email || '');
-    const [resendCc, setResendCc] = useState('');
+    // El FoMa va al cliente: se muestra a quién llegará y se pide confirmar antes de enviar (igual que en ADL SAMPLING)
+    const [resendPaso, setResendPaso] = useState<1 | 2>(1);
+    const [fomaDest, setFomaDest] = useState<{ centro: string | null; ya_enviado: { veces: number; fecha: string | null } | null; para: string[]; cc: string[]; por_confirmar: string[] } | null>(null);
+    const [fomaYaEnviado, setFomaYaEnviado] = useState<{ veces: number; fecha: string | null } | null>(null);
+    const [fomaDestCargando, setFomaDestCargando] = useState(false);
     const [resendLoading, setResendLoading] = useState(false);
     const [resendError, setResendError] = useState('');
     const [resendSuccess, setResendSuccess] = useState(false);
@@ -155,10 +158,34 @@ export const FichaDetailView = () => {
         }
     };
 
+    useEffect(() => {
+        setFomaYaEnviado(null);
+        if (!selectedFichaId || !selectedCorrelativo) return;
+        let vigente = true;
+        fichaService.getFomaDestinatarios(Number(selectedFichaId), selectedCorrelativo as string)
+            .then((d) => { if (vigente) setFomaYaEnviado(d.ya_enviado); })
+            .catch(() => { /* el aviso es informativo */ });
+        return () => { vigente = false; };
+    }, [selectedFichaId, selectedCorrelativo]);
+
     const toggleDoc = (docId: string) => {
         setExpandedDocs(prev =>
             prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]
         );
+    };
+
+    const abrirReenvio = (doc: any) => {
+        setSelectedDocument(doc);
+        setResendSuccess(false);
+        setResendError('');
+        setResendPaso(1);
+        setFomaDest(null);
+        setResendModalOpen(true);
+        setFomaDestCargando(true);
+        fichaService.getFomaDestinatarios(Number(selectedFichaId), selectedCorrelativo as string)
+            .then(setFomaDest)
+            .catch((e: any) => setResendError(e.response?.data?.message || 'No se pudieron leer los destinatarios del FoMa'))
+            .finally(() => setFomaDestCargando(false));
     };
 
     const handleResend = async () => {
@@ -169,12 +196,11 @@ export const FichaDetailView = () => {
                 idFicha: Number(selectedFichaId),
                 correlativo: selectedCorrelativo as string,
                 documento: selectedDocument,
-                to: resendTo,
-                cc: resendCc
             });
             setResendSuccess(true);
         } catch (e: any) {
-            setResendError(e.response?.data?.message || 'Error al reenviar el documento');
+            setResendError(e.response?.data?.message || 'Error al enviar el FoMa');
+            setResendPaso(1);
         } finally {
             setResendLoading(false);
         }
@@ -1192,14 +1218,19 @@ export const FichaDetailView = () => {
                                                                 <Button size="sm" variant="outline" onClick={() => window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank')}>
                                                                     <IconExternalLink size={12} /> Abrir
                                                                 </Button>
+                                                                {fomaYaEnviado && (
+                                                                    <span className="self-center rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">Ya fue enviado al cliente</span>
+                                                                )}
+                                                                {doc.tipo === 'FoMa' && (
                                                                 <Button
                                                                     size="sm"
                                                                     variant="outline"
                                                                     className="text-accent-green hover:text-accent-green"
-                                                                    onClick={(e) => { e.stopPropagation(); setSelectedDocument(doc); setResendSuccess(false); setResendTo(user?.email || ''); setResendCc(''); setResendModalOpen(true); }}
+                                                                    onClick={(e) => { e.stopPropagation(); abrirReenvio(doc); }}
                                                                 >
-                                                                    <IconSend size={12} /> Reenviar
+                                                                    <IconSend size={12} /> Enviar al cliente
                                                                 </Button>
+                                                                )}
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="sm"
@@ -1247,14 +1278,19 @@ export const FichaDetailView = () => {
                                                                         <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank'); }}>
                                                                             <IconExternalLink size={12} /> Abrir
                                                                         </Button>
+                                                                        {fomaYaEnviado && (
+                                                                    <span className="self-center rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">Ya fue enviado al cliente</span>
+                                                                )}
+                                                                        {doc.tipo === 'FoMa' && (
                                                                         <Button
                                                                             size="sm"
                                                                             variant="outline"
                                                                             className="text-accent-green hover:text-accent-green"
-                                                                            onClick={(e) => { e.stopPropagation(); setSelectedDocument(doc); setResendSuccess(false); setResendTo(user?.email || ''); setResendCc(''); setResendModalOpen(true); }}
+                                                                            onClick={(e) => { e.stopPropagation(); abrirReenvio(doc); }}
                                                                         >
-                                                                            <IconSend size={12} /> Reenviar
+                                                                            <IconSend size={12} /> Enviar al cliente
                                                                         </Button>
+                                                                        )}
                                                                         <Button
                                                                             variant="ghost"
                                                                             size="sm"
@@ -1381,7 +1417,7 @@ export const FichaDetailView = () => {
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-primary">
                             <IconWrap color="var(--sc-primary)" bg="color-mix(in srgb, var(--sc-primary) 10%, transparent)" size={28}><IconSend size={16} /></IconWrap>
-                            Gestión de Reenvío de Documentos
+                            Enviar el FoMa al cliente
                         </DialogTitle>
                     </DialogHeader>
                     {selectedDocument && (
@@ -1389,65 +1425,83 @@ export const FichaDetailView = () => {
                             {resendSuccess ? (
                                 <div className="flex flex-col items-center gap-4 py-8">
                                     <IconWrap color="var(--sc-success)" bg="color-mix(in srgb, var(--sc-success) 15%, transparent)" size={80}><IconCheck size={40} /></IconWrap>
-                                    <h3 className="m-0 text-center text-xl font-semibold">¡Documento Enviado!</h3>
-                                    <span className="text-center text-muted-foreground">El documento ha sido despachado exitosamente.</span>
+                                    <h3 className="m-0 text-center text-xl font-semibold">FoMa enviado</h3>
+                                    <span className="text-center text-muted-foreground">El correo salió al cliente con copia al equipo de ADL.</span>
                                     <Button variant="outline" className="mt-4" onClick={() => setResendModalOpen(false)}>
                                         Cerrar y volver a la ficha
                                     </Button>
                                 </div>
+                            ) : resendPaso === 2 ? (
+                                <>
+                                    <div className="flex flex-col gap-2">
+                                        <h3 className="m-0 text-lg font-semibold">¿Revisaste el informe?</h3>
+                                        <span className="text-[13px] text-muted-foreground">
+                                            Una vez enviado, el FoMa llega al cliente y no se puede deshacer. Si aún no lo revisas, cierra esta ventana, ábrelo con «Abrir» y vuelve a enviar.
+                                        </span>
+                                    </div>
+                                    {resendError && <WorkflowAlert type="error" title="Error de envío" message={resendError} />}
+                                    <div className="flex justify-end gap-2">
+                                        <Button variant="outline" disabled={resendLoading} onClick={() => setResendPaso(1)}>Aún no</Button>
+                                        <Button className="bg-success text-white hover:bg-success/90" disabled={resendLoading} onClick={handleResend}>
+                                            {resendLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+                                            <IconSend size={16} /> Sí, enviar
+                                        </Button>
+                                    </div>
+                                </>
                             ) : (
                                 <>
-                                    <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-primary">
+                                    <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
                                         <IconMailForward size={16} className="mt-0.5 shrink-0" />
-                                        <span className="text-[13px]">Está preparando el envío de: <b>{selectedDocument.label}</b> ({selectedDocument.tipo || 'Documento'})</span>
+                                        <span className="text-[13px]">
+                                            Este correo llega a clientes reales. Se adjuntan todos los FoMa de la visita, no solo este punto.
+                                        </span>
                                     </div>
 
-                                    <div className="flex flex-col gap-4">
-                                        <div>
-                                            <span className="mb-1 block text-[13px] font-semibold">Para (To)</span>
-                                            <Input
-                                                placeholder="correo@ejemplo.com"
-                                                value={resendTo}
-                                                onChange={(e) => setResendTo(e.target.value)}
-                                                disabled // Temporary for testing phase
-                                            />
-                                            <span className="text-[11px] text-muted-foreground">Destinatario bloqueado en fase de pruebas.</span>
+                                    {fomaDest && fomaDest.ya_enviado && (
+                                        <div className="flex items-start gap-2 rounded-lg border border-success/40 bg-success/10 p-3 text-[13px]">
+                                            <IconSend size={16} className="mt-0.5 shrink-0" />
+                                            <span>
+                                                Ya fue enviado al cliente{fomaDest.ya_enviado.veces > 1 ? ` (${fomaDest.ya_enviado.veces} veces)` : ''}
+                                                {fomaDest.ya_enviado.fecha ? `, el último el ${new Date(fomaDest.ya_enviado.fecha).toLocaleDateString('es-CL')}` : ''}. Si continúa, el cliente recibirá otro correo.
+                                            </span>
                                         </div>
-                                        <div>
-                                            <span className="mb-1 block text-[13px] font-semibold">Copia (CC)</span>
-                                            <Input
-                                                placeholder="copia@ejemplo.com"
-                                                value={resendCc}
-                                                onChange={(e) => setResendCc(e.target.value)}
-                                            />
-                                            <span className="text-[11px] text-muted-foreground">Separar multiplicidad con comas.</span>
-                                        </div>
+                                    )}
+                                    {fomaDestCargando && <span className="text-[13px] text-muted-foreground">Leyendo los destinatarios…</span>}
+                                    {resendError && <WorkflowAlert type="error" title="No se pudo continuar" message={resendError} />}
 
-                                        <Card className="bg-muted/40 p-3">
-                                            <div className="flex flex-nowrap items-center gap-2">
-                                                <IconWrap color="var(--sc-destructive)" bg="color-mix(in srgb, var(--sc-destructive) 10%, transparent)" size={36}><IconFileText size={20} /></IconWrap>
-                                                <div className="min-w-0 flex-1">
-                                                    <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[13px]">Archivo Adjunto</span>
-                                                    <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">
-                                                        {selectedDocument.nombre || 'Documento.pdf'}
-                                                    </span>
-                                                </div>
+                                    {fomaDest && (
+                                        <div className="flex flex-col gap-3">
+                                            <div>
+                                                <span className="mb-1 block text-[13px] font-semibold">Para{fomaDest.centro ? `: ${fomaDest.centro}` : ''}</span>
+                                                {fomaDest.para.length === 0
+                                                    ? <span className="text-[13px] text-destructive">Este muestreo no tiene correo de empresa ni contactos confirmados del centro. No se puede enviar.</span>
+                                                    : <ul className="m-0 list-none p-0 text-[13px]">{fomaDest.para.map((c) => <li key={c} className="break-all">{c}</li>)}</ul>}
                                             </div>
-                                        </Card>
-
-                                        {resendError && <WorkflowAlert type="error" title="Error de envío" message={resendError} />}
-
-                                        <div className="flex justify-end gap-2">
-                                            <Button variant="outline" disabled={resendLoading} onClick={() => setResendModalOpen(false)}>Cancelar</Button>
-                                            <Button
-                                                className="bg-success text-white hover:bg-success/90"
-                                                disabled={resendLoading}
-                                                onClick={handleResend}
-                                            >
-                                                {resendLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-                                                <IconSend size={16} /> Enviar Correo
-                                            </Button>
+                                            <div>
+                                                <span className="mb-1 block text-[13px] font-semibold">Con copia al equipo de ADL</span>
+                                                {fomaDest.cc.length === 0
+                                                    ? <span className="text-[13px] text-muted-foreground">Sin copia interna.</span>
+                                                    : <ul className="m-0 list-none p-0 text-[13px]">{fomaDest.cc.map((c) => <li key={c} className="break-all">{c}</li>)}</ul>}
+                                            </div>
+                                            {fomaDest.por_confirmar.length > 0 && (
+                                                <div>
+                                                    <span className="mb-1 block text-[13px] font-semibold">Por confirmar (no recibirán el FoMa)</span>
+                                                    <ul className="m-0 list-none p-0 text-[13px] text-muted-foreground">{fomaDest.por_confirmar.map((c) => <li key={c} className="break-all">{c}</li>)}</ul>
+                                                    <span className="text-[11px] text-muted-foreground">Se aprueban en Administración, Contactos de centro.</span>
+                                                </div>
+                                            )}
                                         </div>
+                                    )}
+
+                                    <div className="flex justify-end gap-2">
+                                        <Button variant="outline" onClick={() => setResendModalOpen(false)}>Cancelar</Button>
+                                        <Button
+                                            className="bg-success text-white hover:bg-success/90"
+                                            disabled={fomaDestCargando || !fomaDest || fomaDest.para.length === 0}
+                                            onClick={() => setResendPaso(2)}
+                                        >
+                                            <IconSend size={16} /> Continuar
+                                        </Button>
                                     </div>
                                 </>
                             )}

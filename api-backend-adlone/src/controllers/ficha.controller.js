@@ -861,7 +861,7 @@ class FichaIngresoController {
 
     async enviarDocumentoManual(req, res) {
         try {
-            const { idFicha, correlativo, documento, to, cc } = req.body;
+            const { idFicha, correlativo, documento } = req.body;
             const userData = req.user || { id: 0 };
             
             if (!idFicha || !correlativo || !documento) {
@@ -872,9 +872,7 @@ class FichaIngresoController {
             const result = await fichaService.enviarDocumentosManual({ 
                 idFicha, 
                 correlativo, 
-                documento, 
-                to, 
-                cc, 
+                documento,
                 user: userData 
             });
             
@@ -882,7 +880,23 @@ class FichaIngresoController {
         } catch (err) {
             if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
             logger.error('Error in enviarDocumentoManual controller:', err);
-            return errorResponse(res, 'Error al enviar el documento', 500, err.message);
+            return errorResponse(res, err.message || 'Error al enviar el documento', [400, 404, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    // A quién irá el FoMa (para mostrarlo antes de enviar).
+    async getFomaDestinatarios(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [idFicha] });
+            const result = await fichaService.getDestinatariosFoma({ idFicha, correlativo });
+            return successResponse(res, result, 'Destinatarios del FoMa');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in getFomaDestinatarios controller:', err);
+            return errorResponse(res, err.message || 'No se pudieron leer los destinatarios', [400, 404, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
         }
     }
 

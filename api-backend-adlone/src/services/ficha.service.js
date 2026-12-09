@@ -6519,126 +6519,59 @@ class FichaIngresoService {
         }
     }
 
-    async enviarDocumentosManual(data) {
-        const { idFicha, correlativo, documento, to, cc, user } = data;
-        const pool = await getConnection();
-
-        try {
-            // Override to and cc based on requirement
-            const finalTo = 'vremolcoy@adldiagnostic.cl';
-
-            // Get Ficha data — también traemos frecuencia_correlativo para usarlo en el template
-            const fichaResult = await pool.request()
-                .input('id', sql.Int, idFicha)
-                .input('correlativo', sql.VarChar, correlativo)
-                .query(`
-                    SELECT
-                        a.caso_adlab,
-                        a.frecuencia_correlativo
-                    FROM App_Ma_FichaIngresoServicio_ENC f
-                    INNER JOIN App_Ma_Agenda_MUESTREOS a ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
-                    WHERE f.id_fichaingresoservicio = @id AND a.frecuencia_correlativo = @correlativo
-                `);
-
-            let casoAdlab = 'Sin Caso';
-            // ✅ FIX: usar frecuencia_correlativo como identificador principal (igual que la app móvil)
-            let correlativoValor = correlativo;
-            if (fichaResult.recordset.length > 0) {
-                casoAdlab = fichaResult.recordset[0].caso_adlab || 'Sin Caso';
-                correlativoValor = fichaResult.recordset[0].frecuencia_correlativo || correlativo;
-            }
-
-            // Get Event Template (73 = FoMa, 74 = Cadena)
-            const idEvento = documento.tipo === 'FoMa' ? 73 : 74;
-            const eventResult = await pool.request()
-                .input('idEvento', sql.Int, idEvento)
-                .query('SELECT asunto_template, cuerpo_template_html FROM mae_evento_notificacion WHERE id_evento = @idEvento');
-
-            if (eventResult.recordset.length === 0) {
-                throw new Error('Plantilla de correo no encontrada.');
-            }
-            
-            const eventInfo = eventResult.recordset[0];
-            
-            // Prepare replacements
-            let asunto = eventInfo.asunto_template;
-            let html = eventInfo.cuerpo_template_html;
-
-            const labName = documento.label || 'Laboratorio';
-
-            // ✅ FIX: reemplazar {CORRELATIVO} y {CASO_ADLAB} con frecuencia_correlativo
-            // Los templates ya tienen {CORRELATIVO} como placeholder (actualizado en BD 2026-05-28).
-            // Se mantiene {CASO_ADLAB} como fallback de compatibilidad.
-            asunto = asunto.replace(/{CORRELATIVO}/g, correlativoValor)
-                           .replace(/{CASO_ADLAB}/g, correlativoValor)
-                           .replace(/{LABORATORIO_ASIGNADO}/g, labName);
-
-            html = html.replace(/{CORRELATIVO}/g, correlativoValor)
-                       .replace(/{CASO_ADLAB}/g, correlativoValor)
-                       .replace(/{LABORATORIO_ASIGNADO}/g, labName)
-                       .replace(/{LOGO_URL}/g, 'cid:logo_adl')
-                       .replace(/{ANIO_ACTUAL}/g, new Date().getFullYear().toString());
-
-            // Build attachments
-            const attachments = [];
-            const rootFotosPath = process.env.RUTA_FOTOS || 'C:\\Users\\vremolcoy\\Documents\\FOTOS APP';
-
-            // Logo
-            // El logo del frontend (si el servidor tiene esa carpeta) o, si no, el que viene con el backend.
-            const logoPath = [
-                path.resolve(process.cwd(), '../frontend-adlone/src/assets/images/logo_adl.png'),
-                path.resolve(process.cwd(), 'src/assets/logo_adl_diagnostic.png'),
-            ].find((p) => fs.existsSync(p));
-            if (logoPath) {
-                attachments.push({
-                    filename: 'logo.png',
-                    path: logoPath,
-                    cid: 'logo_adl'
-                });
-            }
-
-            // PDF Document
-            if (documento.ruta) {
-                const parts = documento.ruta.split('/fotos/');
-                if (parts.length > 1) {
-                    const relativePath = parts[1]; 
-                    const physicalPath = path.join(rootFotosPath, decodeURIComponent(relativePath));
-                    if (fs.existsSync(physicalPath)) {
-                        attachments.push({
-                            filename: documento.nombre,
-                            path: physicalPath
-                        });
-                    } else {
-                        logger.warn(`PDF not found at physical path: ${physicalPath}`);
-                        throw new Error('El archivo físico del documento no fue encontrado.');
-                    }
-                }
-            } else {
-                throw new Error('El documento no contiene una ruta válida.');
-            }
-
-            const transporter = getTransporter();
-            const mailOptions = {
-                from: process.env.SMTP_FROM || '"Notificaciones ADL" <no-reply@adldiagnostic.cl>',
-                to: finalTo,
-                subject: asunto,
-                html: html,
-                attachments: attachments,
-                headers: { 'X-ADL-Tipo': documento.tipo === 'FoMa' ? 'ENV_FOMA_MAM' : 'ENV_CADENA_MAM' }
-            };
-
-            const info = await transporter.sendMail(mailOptions);
-            logger.info(`Documento reenviado manualmente a ${finalTo} - MessageId: ${info.messageId}`);
-            
-            return {
-                success: true,
-                message: 'Documento reenviado correctamente al destinatario de prueba.'
-            };
-
-        } catch (error) {
-            logger.error('Error en enviarDocumentosManual:', error);
-            throw error;
+    // Llamada a ADL SAMPLING (api-app-mam) con la clave de servicio. Así el envío al cliente usa UNA sola lógica: la de la app.
+    async _llamarAppMam(ruta, { metodo = 'GET', cuerpo, consulta } = {}) {
+        const baseUrl = process.env.APP_MAM_API_URL;
+        if (!baseUrl || !process.env.INTERNAL_API_KEY) throw new Error('No está configurada la conexión con ADL SAMPLING (APP_MAM_API_URL / INTERNAL_API_KEY).');
+        const url = `${baseUrl}${ruta}${consulta ? `?${new URLSearchParams(consulta)}` : ''}`;
+        const r = await fetch(url, {
+            method: metodo,
+            headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_KEY },
+            body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+            signal: AbortSignal.timeout(120000),
+        });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            const e = new Error(body.message || `ADL SAMPLING respondió HTTP ${r.status}`);
+            e.statusCode = r.status === 404 || r.status === 400 ? r.status : 502;
+            throw e;
         }
+        return body;
+    }
+
+    // Id de agenda (id_agendamam) de un muestreo a partir de su ficha y correlativo.
+    async _idAgendaDe(idFicha, correlativo) {
+        const pool = await getConnection();
+        const r = await pool.request()
+            .input('id', sql.Int, idFicha)
+            .input('correlativo', sql.VarChar, correlativo)
+            .query('SELECT TOP 1 id_agendamam FROM App_Ma_Agenda_MUESTREOS WHERE id_fichaingresoservicio = @id AND frecuencia_correlativo = @correlativo');
+        if (!r.recordset.length) { const e = new Error('Muestreo no encontrado.'); e.statusCode = 404; throw e; }
+        return Number(r.recordset[0].id_agendamam);
+    }
+
+    /** A quién irá el FoMa de un muestreo: contacto de empresa, contactos confirmados del centro y copia interna. */
+    async getDestinatariosFoma({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/foma-destinatarios', { consulta: { id_agendamam: idAgenda } });
+    }
+
+    /**
+     * Envía el FoMa al cliente desde ADL ONE con la MISMA lógica que la app (ADL SAMPLING): un correo con todos los FoMa de la visita,
+     * al contacto de empresa y a los contactos confirmados del centro, con copia a la lista interna. Ya no hay destinatarios a mano.
+     * La cadena de custodia no se envía por correo.
+     */
+    async enviarDocumentosManual(data) {
+        const { idFicha, correlativo, documento, user } = data;
+        if (!documento || documento.tipo !== 'FoMa') {
+            const e = new Error('Solo el FoMa se envía por correo. La cadena de custodia se puede ver y descargar.');
+            e.statusCode = 400;
+            throw e;
+        }
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        const r = await this._llamarAppMam('/ficha/interno/enviar-foma', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda } });
+        logger.info(`FoMa de la agenda ${idAgenda} enviado desde ADL ONE por ${user && (user.username || user.email || user.id)} a ${r.enviado_a}`);
+        return { success: true, message: 'FoMa enviado al cliente.', enviado_a: r.enviado_a };
     }
 
     /**
