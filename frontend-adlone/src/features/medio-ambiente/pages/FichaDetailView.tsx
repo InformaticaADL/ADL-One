@@ -1435,6 +1435,9 @@ function SectionDivider({ label }: { label: string }) {
     );
 }
 
+// Un muestreo puntual no tiene inicio ni término: es una sola medición («muestreo»). El nombre del archivo trae «inicio» porque así lo guarda la app.
+const etiquetaDeFoto = (parametro: string, puntual: boolean) => (puntual ? parametro.replace(/^(pH|Temperatura)\s+inicio$/i, '$1 muestreo') : parametro);
+
 function MedicionPhotoGrid({ fotos, mostrarFase, onOpen }: { fotos: { ruta: string; parametro: string; fase: string | null }[]; mostrarFase: boolean; onOpen: (url: string) => void }) {
     if (!fotos || fotos.length === 0) {
         return <span className="text-[13px] italic text-muted-foreground">No hay fotos de mediciones.</span>;
@@ -1443,15 +1446,16 @@ function MedicionPhotoGrid({ fotos, mostrarFase, onOpen }: { fotos: { ruta: stri
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
             {fotos.map((foto, idx) => {
                 const url = `${apiClient.defaults.baseURL}${foto.ruta}`;
+                const etiqueta = etiquetaDeFoto(foto.parametro, !mostrarFase); // sin fases = punto puntual
                 return (
                     <Card key={idx} className="cursor-pointer p-1 transition-shadow hover:shadow-md" onClick={() => onOpen(url)}>
                         <img
                             src={url}
                             className="h-[140px] w-full rounded object-cover"
                             onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400x300?text=Sin+Imagen'; }}
-                            alt={foto.parametro}
+                            alt={etiqueta}
                         />
-                        <span className="mt-1 block truncate px-1 text-xs font-medium" title={foto.parametro}>{foto.parametro}</span>
+                        <span className="mt-1 block truncate px-1 text-xs font-medium" title={etiqueta}>{etiqueta}</span>
                         {mostrarFase && foto.fase && <span className="block px-1 text-[10px] capitalize text-muted-foreground">{foto.fase === 'instalacion' ? 'Instalación' : 'Retiro'}</span>}
                     </Card>
                 );
