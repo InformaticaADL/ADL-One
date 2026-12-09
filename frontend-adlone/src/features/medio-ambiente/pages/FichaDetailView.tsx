@@ -1218,7 +1218,7 @@ export const FichaDetailView = () => {
                                                                 <Button size="sm" variant="outline" onClick={() => window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank')}>
                                                                     <IconExternalLink size={12} /> Abrir
                                                                 </Button>
-                                                                {fomaYaEnviado && (
+                                                                {doc.tipo === 'FoMa' && fomaYaEnviado && (
                                                                     <span className="self-center rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">Ya fue enviado al cliente</span>
                                                                 )}
                                                                 {doc.tipo === 'FoMa' && (
@@ -1278,7 +1278,7 @@ export const FichaDetailView = () => {
                                                                         <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank'); }}>
                                                                             <IconExternalLink size={12} /> Abrir
                                                                         </Button>
-                                                                        {fomaYaEnviado && (
+                                                                        {doc.tipo === 'FoMa' && fomaYaEnviado && (
                                                                     <span className="self-center rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">Ya fue enviado al cliente</span>
                                                                 )}
                                                                         {doc.tipo === 'FoMa' && (
