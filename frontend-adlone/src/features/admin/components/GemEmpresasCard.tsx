@@ -114,6 +114,11 @@ export const GemEmpresasCard: React.FC<{ idUsuario: number }> = ({ idUsuario }) 
                     </span>
                     <div className="flex gap-2">
                         <Button variant="outline" size="sm" disabled={!hayCambios || guardando} onClick={() => { setElegidos(datos.ids_empresa); setVeTodas(datos.ve_todas); }}>Deshacer</Button>
+                        {!hayCambios && (
+                            <Button variant="outline" size="sm" disabled={guardando} onClick={guardar} title="Vuelve a aplicar esta lista en ADL WEB GO, sin cambiar nada">
+                                {guardando ? 'Sincronizando…' : 'Sincronizar con la web'}
+                            </Button>
+                        )}
                         <Button size="sm" disabled={!hayCambios || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar empresas'}</Button>
                     </div>
                 </div>
