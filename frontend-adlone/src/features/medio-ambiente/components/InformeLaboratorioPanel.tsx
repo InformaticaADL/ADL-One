@@ -81,7 +81,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                 numeros: cambios.map((f) => ({ id_agendamam: f.id_agendamam, id_referenciaanalisis: f.id_referenciaanalisis, numero: (borrador[f.k] ?? '').trim() })),
             });
             recibir(nuevo);
-            showToast({ type: 'success', message: `Informe de laboratorio guardado (${nuevo.oi_visible || 'sin OI'})` });
+            showToast({ type: 'success', message: `Informe de laboratorio guardado (${nuevo.oi_visible || 'sin OI'})${nuevo.documentos_regenerandose ? '. El FoMa y la Cadena de Custodia se están regenerando con el nuevo OI.' : ''}` });
         } catch (e) {
             showToast({ type: 'error', message: mensajeDe(e, 'No se pudo guardar el informe de laboratorio.') });
         } finally {

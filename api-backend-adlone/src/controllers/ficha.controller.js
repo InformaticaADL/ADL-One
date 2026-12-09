@@ -773,6 +773,18 @@ class FichaIngresoController {
         }
     }
 
+    async revertirRealizadoGem(req, res) {
+        try {
+            const result = await fichaService.revertirRealizadoGem(req.params.idAgendamam, req.body?.motivo, req.user || { id: 0 });
+            notificarCalendarioActualizado();
+            return successResponse(res, result, 'Se revirtió «Realizado por GEM»');
+        } catch (err) {
+            if (err.statusCode && err.statusCode < 500) return errorResponse(res, err.message, err.statusCode);
+            logger.error('Error in revertirRealizadoGem controller:', err);
+            return errorResponse(res, 'Error al revertir «Realizado por GEM»', 500, err.message);
+        }
+    }
+
     async updateCasoAdlab(req, res) {
         try {
             const { idAgendamam } = req.params;

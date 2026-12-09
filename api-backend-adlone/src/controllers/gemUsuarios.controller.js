@@ -126,7 +126,7 @@ class GemUsuariosController {
         }
     }
 
-    // Empresas que ve la persona: la lista es UNA sola y vive en ADL WEB GO (Resp. solicitudes); aquí se lee y se edita por su API.
+    // Empresas que ve la persona: se asignan aquí, por empresa del laboratorio, y se reflejan en ADL WEB GO (Resp. solicitudes).
     async getEmpresas(req, res) {
         try {
             const { id } = req.params;
@@ -142,12 +142,13 @@ class GemUsuariosController {
         try {
             const { id } = req.params;
             if (!(await assertIsGemUser(res, id))) return;
-            const ids = req.body?.ids_cliente;
+            const ids = req.body?.ids_empresa ?? [];
+            const veTodas = req.body?.ve_todas === true;
             if (!Array.isArray(ids) || ids.some((n) => !Number.isInteger(Number(n)) || Number(n) <= 0)) {
-                return errorResponse(res, 'La lista de clientes no es válida', 400);
+                return errorResponse(res, 'La lista de empresas no es válida', 400);
             }
             const previa = await gemUsuariosService.getAsignacion(id);
-            const resultado = await gemUsuariosService.guardarAsignacion(id, ids.map(Number), actorName(req));
+            const resultado = await gemUsuariosService.guardarAsignacion(id, { veTodas, idsEmpresa: ids.map(Number) }, actorId(req), actorName(req));
 
             auditService.log({
                 usuario_id: actorId(req),
@@ -156,9 +157,9 @@ class GemUsuariosController {
                 evento_tipo: 'GEM_EMPRESAS_UPDATE',
                 entidad_nombre: 'mae_usuario',
                 entidad_id: id,
-                descripcion_humana: `${actorName(req)} cambió los clientes (empresas) que ve el usuario GEM ${id}: ${resultado.ids_cliente.length} cliente(s) en ADL WEB GO`,
-                datos_anteriores: { ids_cliente: previa.ids_cliente },
-                datos_nuevos: { ids_cliente: resultado.ids_cliente },
+                descripcion_humana: `${actorName(req)} cambió las empresas que ve el usuario GEM ${id}: ${resultado.ve_todas ? 've todas' : `${resultado.ids_empresa.length} empresa(s)`}`,
+                datos_anteriores: { ve_todas: previa.ve_todas, ids_empresa: previa.ids_empresa },
+                datos_nuevos: { ve_todas: resultado.ve_todas, ids_empresa: resultado.ids_empresa, web: resultado.web },
                 severidad: 2
             });
             return successResponse(res, resultado, 'Empresas actualizadas');

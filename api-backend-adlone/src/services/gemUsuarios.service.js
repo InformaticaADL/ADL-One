@@ -50,41 +50,47 @@ class GemUsuariosService {
                     )
                     ORDER BY u.nombre_usuario
                 `);
-            return result.recordset;
+            // Cuántas empresas ve cada persona activa, para detectar de un vistazo a quien no ve ninguna.
+            const usuarios = result.recordset;
+            const { todas, porUsuario } = await this._resumenEmpresas(pool);
+            for (const u of usuarios) {
+                if (u.habilitado !== 'S') { u.empresas = { estado: 'inactivo' }; continue; }
+                const n = porUsuario.get(Number(u.id_usuario)) || 0;
+                u.empresas = todas.has(Number(u.id_usuario)) ? { estado: 'todas' } : n ? { estado: 'algunas', n } : { estado: 'ninguna', motivo: 'sin_asignaciones' };
+            }
+            return usuarios;
         } catch (error) {
             logger.error('Error getting GEM users:', error);
             throw error;
         }
     }
 
-    /**
-     * Empresas del laboratorio que puede ver un usuario GEM (p. ej. en Muestreos Completados).
-     * La fuente ÚNICA es ADL WEB GO (Administración → Resp. solicitudes): se le pregunta por su API.
-     * Devuelve { restringido: boolean, ids: number[] }. Sin restricción (Acceso total o jefatura) = ve todas;
-     * sin cuenta o sin asignaciones = restringido con lista vacía (no ve ninguna).
-     * Si la web no responde lanza un error 503 (WEB_NO_DISPONIBLE): no hay lista antigua de respaldo, porque ya no coincide con la oficial.
-     */
-    async getEmpresasVisibles(userId) {
-        // Caché corta: un aviso a todo el rol GEM pregunta por cada persona y la respuesta casi no cambia (se administra en ADL WEB GO).
-        const ahora = Date.now();
-        const guardado = this._cacheVisibles.get(Number(userId));
-        if (guardado && ahora - guardado.en < 5 * 60 * 1000) return guardado.valor;
-        const email = await this._correoDe(userId);
-        const data = await llamarWeb(`equipo/empresas-visibles?email=${encodeURIComponent(email)}`);
-        const valor = data.restringido
-            ? { restringido: true, ids: (data.ids_empresa || []).map(Number).filter(Boolean), motivo: data.motivo }
-            : { restringido: false, ids: [], motivo: data.motivo };
-        this._cacheVisibles.set(Number(userId), { en: ahora, valor });
-        return valor;
+    async _resumenEmpresas(pool) {
+        const [t, e] = await Promise.all([
+            pool.request().query('SELECT id_usuario FROM cfg_gem_ve_todas'),
+            pool.request().query('SELECT id_usuario, COUNT(*) AS n FROM rel_gem_usuario_empresa GROUP BY id_usuario'),
+        ]);
+        return { todas: new Set(t.recordset.map((r) => Number(r.id_usuario))), porUsuario: new Map(e.recordset.map((r) => [Number(r.id_usuario), Number(r.n)])) };
     }
 
-    async _correoDe(userId) {
+    /**
+     * Empresas del laboratorio que puede ver un usuario GEM (p. ej. en Muestreos completados).
+     * La fuente es ADL ONE (Usuarios GEM → Empresas que ve): sus empresas asignadas o la casilla «Ve todas».
+     * Devuelve { restringido: boolean, ids: number[] }. Sin asignaciones queda restringido con lista vacía (no ve ninguna).
+     */
+    async getEmpresasVisibles(userId) {
+        const ahora = Date.now();
+        const guardado = this._cacheVisibles.get(Number(userId));
+        if (guardado && ahora - guardado.en < 60 * 1000) return guardado.valor;
         const pool = await getConnection();
-        const r = await pool.request()
-            .input('userId', sql.Numeric(10, 0), userId)
-            .query('SELECT correo_electronico FROM mae_usuario WHERE id_usuario = @userId');
-        // Sin correo no se puede buscar su cuenta en la web: se consulta con un valor vacío y la web responde «sin cuenta» (no ve ninguna).
-        return (r.recordset[0]?.correo_electronico || '').trim().toLowerCase() || 'sin-correo@invalido';
+        const r = await pool.request().input('u', sql.Numeric(10, 0), userId).query(`
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM cfg_gem_ve_todas WHERE id_usuario = @u) THEN 1 ELSE 0 END AS todas;
+            SELECT id_empresa FROM rel_gem_usuario_empresa WHERE id_usuario = @u;`);
+        const valor = r.recordsets[0][0].todas
+            ? { restringido: false, ids: [], motivo: 've_todas' }
+            : { restringido: true, ids: r.recordsets[1].map((x) => Number(x.id_empresa)), motivo: r.recordsets[1].length ? 'asignadas' : 'sin_asignaciones' };
+        this._cacheVisibles.set(Number(userId), { en: ahora, valor });
+        return valor;
     }
 
     /** Si el usuario es GEM, lanza 403 cuando alguna de esas empresas no es de su lista. Los demás usuarios pasan. */
@@ -117,18 +123,62 @@ class GemUsuariosService {
         await this.exigirEmpresas(user, r.recordset.map((x) => x.id_empresa));
     }
 
-    /** La asignación de la persona en ADL WEB GO (para la pantalla de usuarios GEM): clientes asignados y catálogo de clientes. */
+    /** Lo que necesita la pantalla «Empresas que ve»: si ve todas, sus empresas asignadas y el catálogo completo de empresas. */
     async getAsignacion(userId) {
-        const email = await this._correoDe(userId);
-        return llamarWeb(`equipo/asignacion?email=${encodeURIComponent(email)}`);
+        const pool = await getConnection();
+        const [v, cat] = await Promise.all([
+            this.getEmpresasVisibles(userId),
+            pool.request().query(`SELECT id_empresa, nombre_empresa, rut_empresa FROM mae_empresa ORDER BY nombre_empresa`),
+        ]);
+        return {
+            ve_todas: !v.restringido,
+            ids_empresa: v.ids,
+            empresas: cat.recordset.map((e) => ({ id: Number(e.id_empresa), nombre: (e.nombre_empresa || '').trim(), rut: (e.rut_empresa || '').trim() })),
+        };
     }
 
-    /** Deja a la persona con exactamente esos clientes en ADL WEB GO (la lista es una sola). */
-    async guardarAsignacion(userId, idsCliente, actor) {
-        const email = await this._correoDe(userId);
-        const r = await llamarWeb('equipo/asignacion', { method: 'PUT', cuerpo: { email, ids_cliente: idsCliente, actor } });
-        this._cacheVisibles.delete(Number(userId)); // el cambio se ve al instante, sin esperar los 5 minutos de la caché
-        return r;
+    /**
+     * Deja a la persona con exactamente esas empresas (o «ve todas») y lo refleja en ADL WEB GO, que asigna por cliente.
+     * Si la web no responde o la persona no tiene cuenta allá, lo de ADL ONE igual queda guardado y se avisa en `web`.
+     */
+    async guardarAsignacion(userId, { veTodas, idsEmpresa }, actorId, actorNombre) {
+        const pool = await getConnection();
+        const catalogo = (await pool.request().query('SELECT id_empresa FROM mae_empresa')).recordset.map((r) => Number(r.id_empresa));
+        const validos = new Set(catalogo);
+        const ids = [...new Set((idsEmpresa || []).map(Number))];
+        if (ids.some((i) => !validos.has(i))) throw Object.assign(new Error('Alguna de las empresas no existe.'), { statusCode: 400 });
+
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        try {
+            const rq = () => new sql.Request(tx).input('u', sql.Numeric(10, 0), userId).input('por', sql.Numeric(10, 0), actorId || null);
+            await rq().query('DELETE FROM rel_gem_usuario_empresa WHERE id_usuario = @u');
+            await rq().query('DELETE FROM cfg_gem_ve_todas WHERE id_usuario = @u');
+            if (veTodas) await rq().query('INSERT INTO cfg_gem_ve_todas (id_usuario, asignado_por) VALUES (@u, @por)');
+            else if (ids.length) {
+                await rq().input('ids', sql.NVarChar(sql.MAX), ids.join(',')).query(
+                    `INSERT INTO rel_gem_usuario_empresa (id_usuario, id_empresa, asignado_por)
+                     SELECT @u, CAST(value AS INT), @por FROM STRING_SPLIT(@ids, ',')`);
+            }
+            await tx.commit();
+        } catch (e) {
+            await tx.rollback();
+            throw e;
+        }
+        this._cacheVisibles.delete(Number(userId));
+
+        let web;
+        try {
+            const r = await llamarWeb('equipo/asignacion-por-empresas', {
+                method: 'PUT',
+                cuerpo: { email: await this._correoDe(userId), ids_empresa: veTodas ? catalogo : ids, actor: actorNombre },
+            });
+            web = r.aplicado ? { aplicado: true, clientes: r.clientes } : { aplicado: false, motivo: r.motivo };
+        } catch (e) {
+            logger.warn(`No se pudo reflejar las empresas del usuario ${userId} en ADL WEB GO: ${e.message}`);
+            web = { aplicado: false, motivo: 'web_no_disponible' };
+        }
+        return { ve_todas: !!veTodas, ids_empresa: veTodas ? [] : ids, web };
     }
 
 }

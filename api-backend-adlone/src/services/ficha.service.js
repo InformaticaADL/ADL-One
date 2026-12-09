@@ -6008,6 +6008,43 @@ class FichaIngresoService {
         }
     }
 
+    /**
+     * Deshace «Realizado por GEM» de un muestreo (lo marcado por error). Lo hace la Jefatura Técnica, con un motivo, y queda en el historial de la ficha.
+     * El OI no se toca: se corrige aparte en el informe de laboratorio.
+     */
+    async revertirRealizadoGem(idAgendamam, motivo, user) {
+        const texto = String(motivo ?? '').trim();
+        if (texto.length < 3 || texto.length > 300) throw this._errorDatos('Escriba el motivo (entre 3 y 300 caracteres).');
+        const pool = await getConnection();
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        let previo;
+        try {
+            previo = (await new sql.Request(tx).input('id', sql.Numeric(10, 0), Number(idAgendamam)).query(`
+                SELECT a.id_fichaingresoservicio AS ficha, a.realizado_por_gem AS por, CONVERT(VARCHAR(16), a.fecha_realizado_gem, 120) AS cuando
+                FROM App_Ma_Agenda_MUESTREOS a WITH (UPDLOCK, ROWLOCK) WHERE a.id_agendamam = @id`)).recordset[0];
+            if (!previo) throw this._errorDatos('No se encontró el muestreo.', 404);
+            if (!String(previo.por || '').trim()) throw this._errorDatos('Este muestreo no está marcado como realizado.', 409);
+            await new sql.Request(tx).input('id', sql.Numeric(10, 0), Number(idAgendamam))
+                .query('UPDATE App_Ma_Agenda_MUESTREOS SET realizado_por_gem = NULL, fecha_realizado_gem = NULL WHERE id_agendamam = @id');
+            await this.logHistorial(tx, {
+                idFicha: previo.ficha, idUsuario: user?.id || 0, accion: 'GEM_REVERTIR_REALIZADO', estadoAnterior: 'Realizado por GEM', estadoNuevo: 'Pendiente',
+                observacion: `Se revirtió «Realizado por GEM» (lo había marcado ${previo.por} el ${previo.cuando}). Motivo: ${texto}`,
+            });
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            throw e;
+        }
+        auditService.log({
+            usuario_id: user?.id || 0, area_key: 'medio_ambiente', modulo_nombre: 'Muestreos completados', evento_tipo: 'GEM_REVERTIR_REALIZADO',
+            entidad_nombre: 'App_Ma_Agenda_MUESTREOS', entidad_id: idAgendamam,
+            descripcion_humana: `${user?.nombre_usuario || user?.usuario || 'Un usuario'} revirtió «Realizado por GEM» del muestreo ${idAgendamam}. Motivo: ${texto}`,
+            datos_anteriores: { realizado_por_gem: previo.por, fecha_realizado_gem: previo.cuando }, datos_nuevos: { realizado_por_gem: null }, severidad: 2,
+        });
+        return { success: true };
+    }
+
     // Programa (objetivo de muestreo) de una ficha: de él depende el valor por defecto del reparto del OI (ver utils/modoOi.js).
     async _programaDeFicha(pool, idFicha) {
         const r = await pool.request().input('f', sql.Numeric, idFicha).query(`
