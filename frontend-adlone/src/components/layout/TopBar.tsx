@@ -32,6 +32,9 @@ const STATIC_MODULE_LABELS: Record<string, string> = {
     medio_ambiente: 'Medio Ambiente',
     'bm-historico': 'Biología Molecular Histórico',
     'bm-consulta': 'Consulta de Muestras',
+    // Vistas de Medio Ambiente que se abren desde una ficha y no están en el menú lateral.
+    'ma-ficha-detalle': 'Detalle de la visita',
+    'ma-remuestreo': 'Remuestreo',
     // Gestión de Calidad: vistas que se abren desde su portada y no están en el menú lateral.
     gestion_calidad: 'Gestión de Calidad',
     'gc-dashboard-equipos': 'Dashboard',
