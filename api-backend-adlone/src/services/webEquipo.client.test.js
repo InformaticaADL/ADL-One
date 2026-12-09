@@ -16,3 +16,25 @@ test('sin dirección o sin llave no hay configuración (el servicio avisa que no
     assert.strictEqual(configuracionWeb({ WEBCLIENTES_API_URL: 'http://a' }), null);
     assert.strictEqual(configuracionWeb({}), null);
 });
+
+const conRespuesta = async (status, cuerpo, fn) => {
+    const original = globalThis.fetch;
+    process.env.WEBCLIENTES_API_URL = 'http://web.local';
+    process.env.WEBCLIENTES_SOLICITUDES_KEY = 'sk_12_x';
+    globalThis.fetch = async () => ({ ok: status < 400, status, json: async () => { if (cuerpo === undefined) throw new Error('sin JSON'); return cuerpo; } });
+    try { return await fn(); } finally { globalThis.fetch = original; }
+};
+
+test('un 404 sin mensaje (la ruta no existe) se explica como web desactualizada', async () => {
+    const { llamarWeb } = await import('./webEquipo.client.js');
+    await conRespuesta(404, undefined, async () => {
+        await assert.rejects(() => llamarWeb('equipo/asignacion?email=a@b.c'), (e) => e.codigo === 'WEB_DESACTUALIZADA' && /actualizarla/.test(e.message) && e.statusCode === 502);
+    });
+});
+
+test('un 404 con mensaje de la web (por ejemplo persona sin cuenta) pasa tal cual', async () => {
+    const { llamarWeb } = await import('./webEquipo.client.js');
+    await conRespuesta(404, { error: 'Esa persona no tiene cuenta activa en ADL WEB GO.' }, async () => {
+        await assert.rejects(() => llamarWeb('equipo/asignacion', { method: 'PUT', cuerpo: {} }), (e) => e.statusCode === 404 && /no tiene cuenta/.test(e.message));
+    });
+});
