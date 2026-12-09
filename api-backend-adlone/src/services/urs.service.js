@@ -8,7 +8,34 @@ import { muestreoAAnular } from '../utils/anulacionSolicitada.js';
 import { idMuestreadorDeApp, nombreComoMuestreador, nombreSolicitanteSql } from '../utils/solicitanteApp.js';
 import { avisarEnLaApp } from './fichaFirmaRecibe.js';
 
+// Área a la que entran primero las solicitudes de los Muestreadores de Sede.
+const AREA_TECNICA = 'TECNICA';
+// Rol cuyos usuarios enrutan por Área Técnica (hoy: los muestreadores de sede).
+const ROL_MUESTREADOR_SEDE = 28;
+// Rol del Área Técnica, destino de la derivación automática.
+const ROL_AREA_TECNICA = 3;
+
 class UrsService {
+    /**
+     * ¿El usuario que envía la solicitud es un Muestreador de Sede (rol 28)?
+     * Se usa para enrutar sus solicitudes primero al Área Técnica.
+     */
+    async _esMuestreadorSede(idSolicitante, transaction = null) {
+        const id = Number(idSolicitante);
+        if (!Number.isInteger(id) || id <= 0) return false;
+        try {
+            const req = transaction ? new sql.Request(transaction) : (await getConnection()).request();
+            const r = await req
+                .input('u', sql.Numeric(10, 0), id)
+                .input('rol', sql.Numeric(10, 0), ROL_MUESTREADOR_SEDE)
+                .query('SELECT TOP 1 1 AS ok FROM rel_usuario_rol WHERE id_usuario = @u AND id_rol = @rol');
+            return r.recordset.length > 0;
+        } catch (e) {
+            logger.error('URS: error verificando rol Muestreador de Sede:', e);
+            return false;
+        }
+    }
+
     /**
      * Obtiene los tipos de solicitud configurados
      */
@@ -383,6 +410,15 @@ class UrsService {
                 }
             }
 
+            // Ruteo especial: toda solicitud enviada por un Muestreador de Sede (rol id 28)
+            // entra PRIMERO al Área Técnica, sin importar el tipo. Desde ahí el Área Técnica
+            // puede aprobarla/cerrarla, rechazarla o derivarla a Gestión de Calidad (o a donde
+            // corresponda). Para el resto de los usuarios el ruteo no cambia.
+            const esSede = await this._esMuestreadorSede(idSolicitante, transaction);
+            if (esSede) {
+                areaActual = AREA_TECNICA;
+            }
+
 
             const result = await new sql.Request(transaction)
                 .input('idTipo', sql.Numeric(10, 0), idTipo)
@@ -398,6 +434,25 @@ class UrsService {
                 `);
 
             const idSolicitud = result.recordset[0].id_solicitud;
+
+            // Para los Muestreadores de Sede: dejar la solicitud DERIVADA al Área Técnica
+            // (rol id 3). Así el Área Técnica la ve en su bandeja y puede actuar sobre ella
+            // (aprobar/cerrar, rechazar o derivar a Calidad), SIN darle permiso de gestión
+            // global sobre el tipo — es decir, sin que vea las solicitudes de otros usuarios.
+            if (esSede) {
+                await new sql.Request(transaction)
+                    .input('idSol', sql.Numeric(10, 0), idSolicitud)
+                    .input('usrOr', sql.Numeric(10, 0), idSolicitante)
+                    .input('areaOr', sql.VarChar(50), 'SOLICITANTE')
+                    .input('rolDs', sql.Numeric(10, 0), ROL_AREA_TECNICA)
+                    .input('areaDs', sql.VarChar(50), AREA_TECNICA)
+                    .input('motivo', sql.NVarChar(sql.MAX), 'Ingreso automático: solicitud de muestreador de sede para revisión del Área Técnica.')
+                    .query(`
+                        INSERT INTO mae_solicitud_derivacion
+                            (id_solicitud, usuario_origen, area_origen, usuario_destino, id_rol_destino, area_destino, motivo, fecha)
+                        VALUES (@idSol, @usrOr, @areaOr, NULL, @rolDs, @areaDs, @motivo, GETUTCDATE())
+                    `);
+            }
 
             // Process Attachments (Phase 27) - Passing transaction
             if (files && files.length > 0) {

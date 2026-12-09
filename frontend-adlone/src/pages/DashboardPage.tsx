@@ -28,8 +28,8 @@ import { GcEquiposDashboardPage } from '../features/admin/pages/GcEquiposDashboa
 import { GcCalendarioVencimientosPage } from '../features/admin/pages/GcCalendarioVencimientosPage';
 import { GcVerificacionTemperaturaPage } from '../features/admin/pages/GcVerificacionTemperaturaPage';
 import { GcArchivoFichasPage } from '../features/admin/pages/GcArchivoFichasPage';
-import { GcFichasGestionCalidadPage } from '../features/admin/pages/GcFichasGestionCalidadPage';
-import { temaFichasPorId } from '../features/admin/utils/fichasGestionCalidad';
+import { GcContratacionesPage, GcContratacionesMaPage } from '../features/admin/pages/GcContratacionesPage';
+import { areaRutaPorId, esPantallaContrataciones, ID_CONTRATACIONES_MA } from '../features/admin/utils/rutaIngreso';
 import { GcNuevoEquipoPage } from '../features/admin/pages/GcNuevoEquipoPage';
 import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
 import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
@@ -152,10 +152,14 @@ const DashboardPage = () => {
                 <GcArchivoFichasPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
             </ProtectedContent>
         );
-        // Fichas: todas juntas (gc-fichas-gc) o las de un tema (gc-fichas-contratacion, -capacitacion, …).
-        if (activeSubmodule === 'gc-fichas-gc' || temaFichasPorId(activeSubmodule)) return (
+        // Contrataciones: la ruta de ingreso y capacitación, general (gc-contrat-general) o de un área (gc-contrat-muestreador, …).
+        if (esPantallaContrataciones(activeSubmodule)) return (
             <ProtectedContent permission={['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']}>
-                <GcFichasGestionCalidadPage key={activeSubmodule} tema={temaFichasPorId(activeSubmodule)} onBack={() => setActiveSubmodule('')} />
+                {activeSubmodule === ID_CONTRATACIONES_MA
+                    ? <GcContratacionesMaPage onBack={() => setActiveSubmodule('')} />
+                    // Un cargo de Medio Ambiente vuelve a su panel; los demás, a la portada.
+                    : <GcContratacionesPage key={activeSubmodule} area={areaRutaPorId(activeSubmodule)}
+                        onBack={() => setActiveSubmodule(areaRutaPorId(activeSubmodule)?.unidad === 'ma' ? ID_CONTRATACIONES_MA : '')} />}
             </ProtectedContent>
         );
         if (activeSubmodule === 'gc-nuevo-equipo') return (

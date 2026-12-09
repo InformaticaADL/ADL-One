@@ -582,6 +582,8 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
 };
 
 const esArchivoPermitido = (f: File) => f.type === 'application/pdf' || f.type.startsWith('image/');
+// Máximo por archivo (el mismo que acepta el servidor): PDF escaneados de gran tamaño.
+const MAX_MB = 200;
 
 const formatTamano = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
 
@@ -595,6 +597,8 @@ interface ArchivoPendiente {
     nombre: string;
     estado: 'pendiente' | 'subiendo' | 'error';
     error?: string;
+    // Avance de la subida (0 a 100) mientras sube.
+    avance?: number;
     // Vista previa local (solo imágenes), para reconocer el archivo antes de subirlo.
     preview?: string;
 }
@@ -631,8 +635,10 @@ const SubirDocumentoCompetencia: React.FC<{
 
     const agregar = (lista: FileList | null) => {
         const todos = Array.from(lista ?? []);
-        const validos = todos.filter(esArchivoPermitido);
-        if (validos.length < todos.length) showToast({ type: 'error', message: 'Solo se aceptan archivos PDF o imágenes; los demás se omitieron' });
+        const permitidos = todos.filter(esArchivoPermitido);
+        if (permitidos.length < todos.length) showToast({ type: 'error', message: 'Solo se aceptan archivos PDF o imágenes; los demás se omitieron' });
+        const validos = permitidos.filter((f) => f.size <= MAX_MB * 1024 * 1024);
+        if (validos.length < permitidos.length) showToast({ type: 'error', message: `Cada archivo puede pesar hasta ${MAX_MB} MB; los más grandes se omitieron` });
         if (inputRef.current) inputRef.current.value = '';
         if (validos.length === 0) return;
         setPendientes((prev) => {
@@ -673,9 +679,10 @@ const SubirDocumentoCompetencia: React.FC<{
         setProgreso({ hecho: 0, total: cola.length });
         let ok = 0;
         for (const p of cola) {
-            setPendientes((prev) => prev.map((x) => (x.key === p.key ? { ...x, estado: 'subiendo', error: undefined } : x)));
+            setPendientes((prev) => prev.map((x) => (x.key === p.key ? { ...x, estado: 'subiendo', error: undefined, avance: 0 } : x)));
             try {
-                await adminService.uploadDocumentoMuestreador(idMuestreador, p.file, p.nombre.trim() || p.file.name, undefined, competencia.id_competencia);
+                await adminService.uploadDocumentoMuestreador(idMuestreador, p.file, p.nombre.trim() || p.file.name, undefined, competencia.id_competencia,
+                    (avance) => setPendientes((prev) => prev.map((x) => (x.key === p.key ? { ...x, avance } : x))));
                 ok++;
                 liberar(p);
                 setPendientes((prev) => prev.filter((x) => x.key !== p.key));
@@ -728,7 +735,7 @@ const SubirDocumentoCompetencia: React.FC<{
                 </div>
                 <p className="min-w-0 flex-1 text-xs text-muted-foreground">
                     {total === 0 ? (
-                        <><span className="font-medium text-foreground">Arrastre uno o varios archivos aquí</span> o haga clic para seleccionarlos · PDF o imagen</>
+                        <><span className="font-medium text-foreground">Arrastre uno o varios archivos aquí</span> o haga clic para seleccionarlos · PDF o imagen, hasta {MAX_MB} MB cada uno</>
                     ) : (
                         <><span className="font-medium text-foreground">Agregar más archivos</span> · arrastre o haga clic</>
                     )}
@@ -802,7 +809,7 @@ const SubirDocumentoCompetencia: React.FC<{
                                             {p.estado === 'error'
                                                 ? p.error
                                                 : p.estado === 'subiendo'
-                                                    ? 'Subiendo...'
+                                                    ? (p.avance !== undefined && p.avance < 100 ? `Subiendo... ${p.avance}% de ${formatTamano(p.file.size)}` : 'Guardando...')
                                                     : `${ext ? ext.toUpperCase() : 'Archivo'} · ${formatTamano(p.file.size)}`}
                                         </p>
                                     </div>

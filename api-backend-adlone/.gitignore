@@ -31,6 +31,9 @@ uploads/*
 !uploads/avatars/
 !uploads/.gitkeep
 
+# Documentos de contrataciones, capacitaciones y competencias (esquema rhu): datos personales, nunca al repositorio
+archivos/
+
 # Diagnostic / one-off scripts (root level)
 check-cols.js
 create-clean-template.js

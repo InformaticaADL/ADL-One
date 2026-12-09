@@ -13,7 +13,7 @@ import { getIconComponent } from '../../config/iconRegistry';
 import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
 import { esAreaSistemaCalidad } from '../../features/admin/utils/areasRoles';
-import { TEMAS_FICHAS_GC } from '../../features/admin/utils/fichasGestionCalidad';
+import { AREAS_MA, AREAS_SIN_UNIDAD, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA } from '../../features/admin/utils/rutaIngreso';
 import { CommandMenu } from './CommandMenu';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -261,16 +261,17 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
         // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») ve solo Medio Ambiente y Muestreadores.
         gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : []),
-            // Formularios OI-FoGe-Rhu (solo ver), para quien entra a Gestión de Calidad.
-            ...(hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']) ? ['Fichas Gestión de Calidad'] : [])],
+            // Contrataciones (ruta de ingreso y capacitación). Las Fichas (formularios OI-FoGe-Rhu) viven dentro de
+            // Contrataciones › General, ya no como sección aparte.
+            ...(hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']) ? ['Contrataciones'] : [])],
     };
     // Cada subcategoría no lista sus enlaces en el árbol del sidebar: lleva a su propia pantalla con
     // tarjetas (una por submódulo), igual que los demás hubs de Admin. Información.
     const HUB_DESTINO_POR_SUBGRUPO: Record<string, Record<string, string>> = {
-        gestion_calidad: { 'Medio Ambiente': 'gc-hub-mam', Calidad: 'gc-hub-cal', Laboratorio: 'gc-hub-lab', 'Fichas Gestión de Calidad': 'gc-fichas-gc' },
+        gestion_calidad: { 'Medio Ambiente': 'gc-hub-mam', Calidad: 'gc-hub-cal', Laboratorio: 'gc-hub-lab', Contrataciones: ID_CONTRATACIONES_GENERAL },
     };
     // Nombre que se muestra en el menú; el subgrupo guardado en mae_menu_link sigue siendo "Medio Ambiente" / "Laboratorio".
-    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'Gestión de Calidad Medio Ambiente', Calidad: 'Calidad', Laboratorio: 'Gestión de Calidad Laboratorio', 'Fichas Gestión de Calidad': 'Fichas' };
+    const ETIQUETA_SUBGRUPO: Record<string, string> = { 'Medio Ambiente': 'Medio Ambiente', Calidad: 'Calidad', Laboratorio: 'Gestión de Calidad Laboratorio' };
     // Subcategorías que en vez de abrir su pantalla se despliegan en el menú con sus propias opciones; cada opción abre
     // su panel de tarjetas. `pantallas` son los submódulos que la marcan como activa (su panel y lo que se abre desde él).
     // `permiso`: quién ve la opción (sin él, todos los que ven la subcategoría). Un enlace del módulo cuya pantalla está en las
@@ -279,7 +280,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         gestion_calidad: {
             'Medio Ambiente': [
                 {
-                    etiqueta: 'Equipos MAM',
+                    etiqueta: 'Equipos',
                     destino: 'gc-hub-mam',
                     pantallas: ['gc-hub-mam', 'admin-equipos-gestion', 'gc-nuevo-equipo', 'gc-traspasos', 'gc-dashboard-equipos', 'gc-calendario-vencimientos',
                         'gc-puesta-marcha', 'gc-verificacion-temperatura', 'gc-verificacion-caudal', 'gc-verif-equipos-campo', 'gc-verif-mau', 'gc-lista-materiales', 'gc-archivo-fichas'],
@@ -291,8 +292,12 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                     permiso: ['MA_MUESTREADORES', 'GC_ACCESO'],
                 },
             ],
-            // Fichas: un botón por tema; cada uno abre el panel con los formularios de ese tema.
-            'Fichas Gestión de Calidad': TEMAS_FICHAS_GC.map((t) => ({ etiqueta: t.etiqueta, destino: t.id, pantallas: [t.id] })),
+            // Contrataciones: la ruta general; Medio Ambiente (panel con sus cargos, como Equipos) y las demás áreas sueltas.
+            Contrataciones: [
+                { etiqueta: 'Información General', destino: ID_CONTRATACIONES_GENERAL, pantallas: [ID_CONTRATACIONES_GENERAL] },
+                { etiqueta: 'Medio Ambiente', destino: ID_CONTRATACIONES_MA, pantallas: [ID_CONTRATACIONES_MA, ...AREAS_MA.map((a) => a.id)] },
+                ...AREAS_SIN_UNIDAD.map((a) => ({ etiqueta: a.etiqueta, destino: a.id, pantallas: [a.id] })),
+            ],
         },
     };
     const CLASE_ITEM_SUBMENU = 'relative flex min-h-7 w-full min-w-0 data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:-left-[10px] data-[active=true]:before:w-0.5 data-[active=true]:before:rounded-full data-[active=true]:before:bg-primary -translate-x-px items-center gap-2 rounded-md px-2 py-1 text-left text-[0.875rem] leading-5 text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:shadow-[inset_2px_0_0_var(--sc-mark)]';

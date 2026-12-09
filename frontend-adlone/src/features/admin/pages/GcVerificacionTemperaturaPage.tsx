@@ -173,7 +173,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 title="Verificación de Temperatura"
                 subtitle="Formulario OI-FoGe-39 · Verificación intermedia de temperatura de los equipos de medición."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación de Temperatura' }]}
+                breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación de Temperatura' }]}
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
                         <BotonFormatoFicha codigos={['OI-FoGe-39']} />

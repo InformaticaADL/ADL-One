@@ -17,8 +17,8 @@ class UserController {
     // Firma guardada del usuario (para firmar formularios sin dibujarla cada vez).
     async getFirma(req, res) {
         try {
-            const firma = await firmaDigitalService.obtener('USUARIO', req.user.id);
-            return successResponse(res, { firma, disponible: await firmaDigitalService.disponible() }, 'Firma del usuario');
+            const { firma, origen } = await firmaDigitalService.firmaDePerfil(req.user.id);
+            return successResponse(res, { firma, origen, disponible: await firmaDigitalService.disponible() }, 'Firma del usuario');
         } catch (err) {
             return responderError(res, err, 'Error al leer la firma');
         }

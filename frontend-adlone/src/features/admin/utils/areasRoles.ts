@@ -5,6 +5,10 @@
 // En el frontend solo decide qué se muestra (menú y tarjetas).
 const sinTildes = (t: string) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+/** ¿Es del área de Informática? (soporte y pruebas; permite acciones restringidas como eliminar una contratación). */
+export const esAreaInformatica = (roles: string[] | undefined | null): boolean =>
+    (Array.isArray(roles) ? roles : []).some((x) => sinTildes(x).includes('informatica'));
+
 export const esAreaCalidad = (roles: string[] | undefined | null): boolean => {
     const r = (Array.isArray(roles) ? roles : []).map(sinTildes);
     return r.some((x) => x.includes('informatica') || x.includes('gestion de calidad'));

@@ -1423,7 +1423,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 label: 'Historial por año (OI-FoGe-24)',
                 icon: <IconHistory size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'historial', equipo }),
-                hidden: soloAlcance,
+                // Quien solo consulta (muestreador con alcance) también lo ve, en modo solo lectura.
             },
             {
                 label: 'Observaciones de historial eliminadas',
@@ -1545,7 +1545,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     subtitle="Administra y supervisa los equipos de medición del sistema."
                     onBack={onBack}
                     rightSection={<BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />}
-                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
+                    breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
                 />
 
                 {/* Misma botonera segmentada que el resto de los listados (borde, fondo
@@ -2196,6 +2196,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 idEquipo={fichaEquipo?.equipo.id_equipo}
                 equipo={fichaEquipo?.equipo}
                 desdeTraspaso={!!fichaEquipo?.traspaso}
+                soloLectura={soloAlcance}
                 onClose={() => setFichaEquipo(null)}
             />
             <ObservacionesEliminadasDialog

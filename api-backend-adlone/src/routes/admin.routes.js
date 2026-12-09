@@ -44,7 +44,17 @@ const docStorage = multer.diskStorage({
         cb(null, `doc-${unique}${path.extname(file.originalname)}`);
     }
 });
-const uploadDoc = multer({ storage: docStorage, limits: { fileSize: 20 * 1024 * 1024 } });
+// Documentos de los técnicos (certificados de competencias, cursos): pueden ser PDF escaneados de gran tamaño.
+export const MAX_MB_DOC_MUESTREADOR = 200;
+const uploadDoc = multer({ storage: docStorage, limits: { fileSize: MAX_MB_DOC_MUESTREADOR * 1024 * 1024 } });
+// Un archivo que se pasa del máximo responde 400 con el motivo, no un 500 genérico.
+const subirDocumentoMuestreador = (req, res, next) => uploadDoc.single('archivo')(req, res, (err) => {
+    if (!err) return next();
+    const message = err.code === 'LIMIT_FILE_SIZE'
+        ? `El archivo supera el máximo de ${MAX_MB_DOC_MUESTREADOR} MB`
+        : (err.message || 'No se pudo procesar el archivo');
+    return res.status(400).json({ success: false, message });
+});
 
 // Multer para documentos de equipo (informes de mantención, fotos del equipo
 // intervenido) → <UPLOAD_PATH>/equipos/ (servido en /uploads/equipos/).
@@ -130,7 +140,7 @@ router.patch('/muestreadores/:id/entrenamiento', verifyToken, verifyPermission([
 // desde el formulario completo) y Calidad (MU_COMPETENCIAS, desde el modal de
 // competencias) — mismo listado para ambos, sin importar quién subió qué.
 router.get('/muestreadores/:id/documentos', verifyToken, verifyPermission(['MA_MUESTREADORES', 'MA_A_GEST_EQUIPO', 'MU_COMPETENCIAS']), adminController.getDocumentosMuestreador);
-router.post('/muestreadores/:id/documentos', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_COMPETENCIAS']), uploadDoc.single('archivo'), adminController.addDocumentoMuestreador);
+router.post('/muestreadores/:id/documentos', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_COMPETENCIAS']), subirDocumentoMuestreador, adminController.addDocumentoMuestreador);
 router.delete('/muestreadores/documentos/:idDoc', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_COMPETENCIAS']), adminController.deleteDocumentoMuestreador);
 
 // --- COMPETENCIAS (maestro) --- exclusivo de Calidad (MU_COMPETENCIAS), ver y editar.

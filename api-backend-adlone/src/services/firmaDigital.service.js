@@ -1,6 +1,7 @@
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
 import logger from '../utils/logger.js';
+import { alcanceDe } from '../utils/alcanceEquipos.js';
 
 // Firmas digitales (migrations/add_firma_digital.sql). Cada persona —usuario
 // de ADL One o muestreador— tiene una firma vigente; al cambiarla, la anterior
@@ -76,6 +77,29 @@ const firmaDigitalService = {
             .input('id', sql.Numeric(10, 0), id)
             .query(`SELECT imagen FROM ${TABLA} WHERE tipo_firmante = @tipo AND id_firmante = @id AND vigente = 1`);
         return r.recordset[0]?.imagen || null;
+    },
+
+    /**
+     * Firma para el Perfil de ADL One de un usuario.
+     * Prioridad: su firma propia de ADL One (tipo USUARIO). Si no tiene una, y el usuario
+     * está vinculado a un muestreador (alcance tipo MUESTREADOR), se refleja la firma que
+     * ese muestreador registró en ADL Sampling (mae_muestreador.firma_muestreador).
+     * Devuelve { firma, origen }: origen = 'USUARIO' | 'SAMPLING' | null.
+     */
+    async firmaDePerfil(idUsuario) {
+        const propia = await this.obtener('USUARIO', idUsuario);
+        if (propia) return { firma: propia, origen: 'USUARIO' };
+        try {
+            const alcance = await alcanceDe(idUsuario);
+            const idMuestreador = alcance?.muestreador;
+            if (idMuestreador) {
+                const deSampling = await this.imagenRegistrada('MUESTREADOR', idMuestreador);
+                if (deSampling) return { firma: deSampling, origen: 'SAMPLING' };
+            }
+        } catch (e) {
+            logger.warn(`No se pudo reflejar la firma de ADL Sampling en el perfil del usuario ${idUsuario}: ${e.message}`);
+        }
+        return { firma: null, origen: null };
     },
 
     /**

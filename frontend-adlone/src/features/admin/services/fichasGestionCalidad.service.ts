@@ -14,10 +14,20 @@ export interface FichaGestionCalidad {
     tiene_vista: boolean;
 }
 
+/** Un formulario cuyo contenido incluye lo buscado: cuántas veces y un extracto de la primera. */
+export interface CoincidenciaFicha {
+    id: string;
+    veces: number;
+    extracto: string;
+}
+
 const BASE = '/api/fichas-gestion-calidad';
 
 export const fichasGestionCalidadService = {
     listar: async () => (await apiClient.get(BASE)).data.data as FichaGestionCalidad[],
     /** Vista en PDF del formulario (para mostrarla en el visor). */
     vista: async (id: string) => (await apiClient.get(`${BASE}/${encodeURIComponent(id)}/vista`, { responseType: 'blob' })).data as Blob,
+    /** Busca dentro del contenido de todos los formularios (mínimo 3 letras; sin distinguir mayúsculas ni tildes). */
+    buscar: async (q: string, signal?: AbortSignal) =>
+        (await apiClient.get(`${BASE}/buscar`, { params: { q }, signal })).data.data as CoincidenciaFicha[],
 };

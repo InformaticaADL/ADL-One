@@ -239,7 +239,7 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
                     title="Técnicos"
                     subtitle="Personal técnico de Medio Ambiente."
                     onBack={onBack}
-                    breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Técnicos' }]}
+                    breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Técnicos' }]}
                 />
                 <HubGrid options={opcionesTecnicos} onNavigate={onNavigate} emptyText="No tiene permisos para acceder a los técnicos." />
             </div>
@@ -265,10 +265,10 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
     return (
         <div className="shadcn-scope w-full p-4 md:p-6">
             <PageHeader
-                title="Equipos MAM"
+                title="Equipos"
                 subtitle="Inventario, puesta en marcha y verificaciones de los equipos de Medio Ambiente."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM' }]}
+                breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos' }]}
             />
             <HubGrid options={visibleOptions} onNavigate={onNavigate} emptyText="No tiene permisos para acceder a las funcionalidades de este hub." />
         </div>

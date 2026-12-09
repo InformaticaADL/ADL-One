@@ -56,11 +56,14 @@ import verificacionCaudalRoutes from './routes/verificacionCaudal.routes.js';
 import quejasApelacionesRoutes from './routes/quejasApelaciones.routes.js';
 import calidadRoutes from './routes/calidad.routes.js';
 import fichasGestionCalidadRoutes from './routes/fichasGestionCalidad.routes.js';
+import contratacionesRoutes from './routes/contrataciones.routes.js';
 import verificacionTerrenoRoutes from './routes/verificacionTerreno.routes.js';
 import programaMantencionRoutes from './routes/programaMantencion.routes.js';
 
 const app = express();
 const httpServer = createServer(app);
+// Subidas grandes (PDF de cientos de MB con conexiones lentas): Node corta por defecto a los 5 minutos.
+httpServer.requestTimeout = 30 * 60 * 1000;
 
 // CORS: whitelist from env, fallback to localhost dev origins
 const allowedOrigins = process.env.CORS_ORIGIN
@@ -259,6 +262,7 @@ app.use('/api/revision-documental', revisionDocumentalRoutes); // fechas de revi
 app.use('/api/calidad/quejas-apelaciones', quejasApelacionesRoutes); // G. Calidad → Calidad: quejas y apelaciones (datos en la base de ADLWeb)
 app.use('/api/calidad', calidadRoutes); // G. Calidad → Calidad: archivo de quejas cerradas, listado OI-FoGe-06 y auditorías internas (base ADL-One)
 app.use('/api/fichas-gestion-calidad', fichasGestionCalidadRoutes); // G. Calidad → Fichas Gestión de Calidad: formularios OI-FoGe-Rhu (solo ver)
+app.use('/api/contrataciones', contratacionesRoutes); // G. Calidad → Contrataciones: ruta de ingreso y capacitación paso a paso
 app.use('/api/programa-mantencion', programaMantencionRoutes); // OI-FoGe-23: programa de mantención y calibración externa (Plan y Revisión documental)
 app.use('/api/verificaciones-terreno', verificacionTerrenoRoutes); // G.C. MAM: OI-FoGe-26, OI-FoMa-03 y OI-FoMa-19, llenados desde el folio del muestreo
 app.use('/api/urs-interno', ursInternaRoutes); // chat de solicitudes desde ADL SAMPLING (clave interna)

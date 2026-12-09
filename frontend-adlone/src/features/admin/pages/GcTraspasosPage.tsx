@@ -141,7 +141,7 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                 title="Traspaso de Equipos"
                 subtitle="Fichas de entrega (OI-FoGe-36) de cada traspaso, con el estado de sus firmas."
                 onBack={onBack}
-                breadcrumbItems={[{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Traspaso de Equipos' }]}
+                breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Traspaso de Equipos' }]}
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
                         <BotonFormatoFicha codigos={['OI-FoGe-36']} />

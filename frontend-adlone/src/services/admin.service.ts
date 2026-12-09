@@ -56,14 +56,17 @@ export const adminService = {
         const response = await apiClient.get(`/api/admin/muestreadores/${id}/documentos`);
         return response.data.data;
     },
-    uploadDocumentoMuestreador: async (id: number, file: File, nombre_documento: string, descripcion?: string, id_competencia?: number) => {
+    uploadDocumentoMuestreador: async (id: number, file: File, nombre_documento: string, descripcion?: string, id_competencia?: number, onProgreso?: (porcentaje: number) => void) => {
         const form = new FormData();
         form.append('archivo', file);
         form.append('nombre_documento', nombre_documento);
         if (descripcion) form.append('descripcion', descripcion);
         if (id_competencia) form.append('id_competencia', String(id_competencia));
         const response = await apiClient.post(`/api/admin/muestreadores/${id}/documentos`, form, {
-            headers: { 'Content-Type': 'multipart/form-data' }
+            headers: { 'Content-Type': 'multipart/form-data' },
+            // Un PDF grande puede tardar varios minutos: sin el corte de 30 s del cliente.
+            timeout: 0,
+            onUploadProgress: (e) => { if (onProgreso && e.total) onProgreso(Math.round((e.loaded / e.total) * 100)); },
         });
         return response.data.data;
     },

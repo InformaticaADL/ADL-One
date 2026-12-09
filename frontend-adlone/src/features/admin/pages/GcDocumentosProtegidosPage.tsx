@@ -231,16 +231,28 @@ const VisorProtegido: React.FC<{ doc: DocumentoProtegido; onCerrar: () => void }
             const k = e.key.toLowerCase();
             if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'c', 'u', 'a'].includes(k)) { e.preventDefault(); e.stopPropagation(); avisar(); }
             if (e.key === 'PrintScreen') { setOculto(true); avisar(); setTimeout(() => setOculto(false), 1500); }
+            // Tecla Windows (Win+Shift+S abre el recorte) o Cmd en Mac (Cmd+Shift+3/4/5): se cubre antes de que llegue la combinación.
+            if (e.key === 'Meta' || e.key === 'OS') {
+                if (e.type === 'keydown') setOculto(true);
+                else setTimeout(() => { if (document.hasFocus() && !document.hidden) setOculto(false); }, 400);
+            }
         };
         // Herramientas de recorte y cambio de ventana: el contenido se oculta mientras la ventana no tiene el foco.
         const sinFoco = () => setOculto(true);
         const conFoco = () => setOculto(false);
         const visibilidad = () => setOculto(document.hidden);
+        // Cursor fuera de la pestaña (hacia otra ventana, la barra de tareas o una herramienta de recorte): se difumina
+        // en el mismo evento; al volver el cursor, se muestra si la ventana sigue activa.
+        const cursorFuera = (e: MouseEvent) => { if (!e.relatedTarget) setOculto(true); };
+        const cursorDentro = () => { if (document.hasFocus() && !document.hidden) setOculto(false); };
         window.addEventListener('keydown', teclas, true);
         window.addEventListener('keyup', teclas, true);
         window.addEventListener('blur', sinFoco);
         window.addEventListener('focus', conFoco);
         document.addEventListener('visibilitychange', visibilidad);
+        document.addEventListener('mouseout', cursorFuera);
+        document.documentElement.addEventListener('mouseleave', sinFoco);
+        document.addEventListener('mouseover', cursorDentro);
         return () => {
             document.documentElement.classList.remove(CLASE_PROTEGIDO);
             window.removeEventListener('keydown', teclas, true);
@@ -248,6 +260,9 @@ const VisorProtegido: React.FC<{ doc: DocumentoProtegido; onCerrar: () => void }
             window.removeEventListener('blur', sinFoco);
             window.removeEventListener('focus', conFoco);
             document.removeEventListener('visibilitychange', visibilidad);
+            document.removeEventListener('mouseout', cursorFuera);
+            document.documentElement.removeEventListener('mouseleave', sinFoco);
+            document.removeEventListener('mouseover', cursorDentro);
         };
     }, [avisar]);
 
@@ -295,7 +310,7 @@ const VisorProtegido: React.FC<{ doc: DocumentoProtegido; onCerrar: () => void }
                 </div>
                 {oculto && (
                     <div className="pointer-events-none sticky inset-x-0 bottom-6 mx-auto w-fit rounded-full bg-foreground/85 px-4 py-2 text-sm text-background shadow-lg">
-                        Documento oculto mientras la ventana no está activa
+                        Documento oculto: vuelva con el cursor a la ventana
                     </div>
                 )}
             </div>
@@ -341,7 +356,7 @@ const PaginaProtegida: React.FC<{ doc: DocumentoProtegido; n: number; marca: str
         <div ref={caja} data-pagina={n} className="relative overflow-hidden rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_10px_28px_-10px_rgba(15,40,70,0.3)] ring-1 ring-black/5" style={{ aspectRatio: `${doc.ancho} / ${doc.alto}` }}>
             <canvas
                 ref={lienzo}
-                className={cn('block h-full w-full transition-[filter] duration-150', oculto && 'blur-2xl', estado !== 'lista' && 'invisible')}
+                className={cn('block h-full w-full', oculto && 'blur-[40px] saturate-0', estado !== 'lista' && 'invisible')}
                 draggable={false}
                 aria-label={`Página ${n} de ${doc.paginas}`}
             />

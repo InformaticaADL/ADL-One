@@ -906,6 +906,40 @@ frontend-adlone/
 - **Consultas de equipo**: las notificaciones de una solicitud solo llegan a quien la gestiona (o al destino de una derivación), y quien no participa la ve **solo lectura**, sin poder escribir en su chat (`canActOnRequest` en `addComment`).
 - **Nombres completos**: «Gestión de Calidad», «Gestión de Calidad Medio Ambiente» y «Gestión de Calidad Laboratorio» en menú, paneles, rutas y avisos.
 
+### 91. Contrataciones (esquema `rhu`), perfiles de sede, V°B° de verificaciones y ajustes de Gestión de Calidad (Diciembre 2026) 🧑‍💼🔐✅
+
+**Equipos, verificaciones y Puesta en Marcha**
+- **Rol «Muestreador Sede»** (rol 28): usuarios de las sedes Villarrica y Aysén limitados a sus propios equipos por el alcance (`rel_usuario_alcance_equipo`, `utils/alcanceEquipos.js`). Tipos de alcance: `SEDE` (todos los equipos de una sede, ej. `AY`), `RESPONSABLE` y `MUESTREADOR` (equipos a cargo de ese muestreador). Ven Inventario (solo lectura), Calendario de Vencimientos y Verificación de Temperatura, que firman con su propio muestreador.
+- **V°B° de Gestión de Calidad en las verificaciones**: la verificación de temperatura firmada por el muestreador queda `PENDIENTE_VOBO`; recién con el V°B° se aplica al equipo y queda `FIRMADA`. Si Calidad la rechaza, queda `RECHAZADA` y se crea otra en borrador.
+- **Equipo fuera de servicio hasta completar el proceso**: un equipo entregado queda fuera de servicio hasta que firman quien recibe y quien entrega, y hasta que Gestión de Calidad aprueba su Puesta en Marcha. Un equipo con fecha de baja se da de baja solo al llegar esa fecha.
+- **Puesta en Marcha al muestreador**: al firmar la recepción del equipo, el muestreador recibe la Puesta en Marcha «Por rellenar» en ADL SAMPLING; después la firma el Área Técnica y Gestión de Calidad da el visto bueno. El aviso de una puesta en marcha abre directamente ese registro.
+- **Historial por año (OI-FoGe-24)**: las observaciones se pueden eliminar con motivo, cambiar de año al corregir su fecha y revisar en un registro interno de eliminadas. Los muestreadores con alcance lo ven **solo en lectura** (años, observaciones y PDF), sin agregar, editar, eliminar ni guardar (`FichasEquipoDialog` con `soloLectura`); el backend ya lo limitaba a su alcance.
+- **Archivo de Fichas**: cada ficha de entrega se mantiene al día en el archivo a medida que se firma.
+- **Exportar a Excel**: el inventario de equipos y el resumen de temperaturas se exportan en los mismos formatos que se suben para el análisis.
+
+**Formularios y documentos**
+- **Formularios de terreno** OI-FoGe-26, OI-FoMa-03 y OI-FoMa-19 impresos con el diseño de sus documentos Word; OI-FoGe-30 sin la tabla Elaboró/Revisó/Aprobó y con «ADL ONE» en el pie del documento controlado. Formularios previos a la visita que llena el muestreador e historial de solicitudes.
+- **Documentos protegidos de Calidad**: visor de documentos protegidos; Informática y administradores los agregan y quitan desde la pantalla Documentos.
+- **Resumen de Calidad de Medio Ambiente** en la página de inicio.
+- **Informes de laboratorio por análisis** con sufijo de versión de la OI (se pueden ingresar antes de que el muestreo tenga OI), botón único **Exportar** (PDF o Excel) para fichas y calendario, historial de firmas, chat en vivo de solicitudes para muestreadores y mensajes de validación en español.
+
+**Contrataciones (Gestión de Calidad → Contrataciones)**
+- **Ruta de ingreso de 11 pasos** (`utils/rutaIngreso.js`, espejo en `frontend-adlone/src/features/admin/utils/rutaIngreso.ts`): las 38 fichas OI-FoGe-Rhu ordenadas por paso y por cargo, con las reglas de avance (entrevista, rondas de Rhu-06, monitoreo Rhu-39 en el paso 11 para todos los cargos y reentrenamiento si no cumple). Tests en `rutaIngreso.test.js`.
+- **Esquema SQL `rhu`** (migraciones `add_esquema_rhu_contrataciones.sql` y `add_rhu_contratacion_documento.sql`): `rhu.contratacion`, `rhu.contratacion_formulario` y `rhu.contratacion_documento`, separados de las fichas de equipos y de Medio Ambiente. Cada contratación tiene su carpeta y su **expediente** se descarga en ZIP (`utils/zip.js`).
+- **Datos confidenciales cifrados** (`utils/cifrado.js`, AES-256-GCM, formato `enc:v1:…`): los datos personales sensibles de cada formulario se guardan cifrados y se descifran al leer. La llave sale de `DATA_ENCRYPTION_KEY` o, si no está, se deriva de `JWT_SECRET`. Tests en `cifrado.test.js`.
+- **Formularios Rhu-02, Rhu-14 y Rhu-01** autocompletados y editables, con los campos confidenciales marcados, los campos vacíos resaltados en el formulario abierto, entrevistadores dinámicos (hasta 4) y llenado sobre el PDF original. Firma dibujada, importada o **con el celular**, recortada y centrada en su línea.
+- **Nuevo candidato**: el diálogo se cierra solo con la X y recupera el borrador. La **eliminación** de una contratación la hace solo el área de **Informática**, no deja registro de auditoría ni envía avisos (`scripts/limpiar_auditoria_contrataciones.sql` limpia registros antiguos). Contrataciones no envía notificaciones.
+- **Información General**: diagrama de flujo de la ruta, «Qué cambia en cada cargo» (al elegir un cargo se refleja en el diagrama) y las **Fichas de Gestión de Calidad** por tema en acordeón, que se abren en una ventana mostrando el formato. Buscador general dentro del contenido de todas las fichas (`GET /api/fichas-gestion-calidad/buscar`). Se quitó el menú «Fichas» independiente.
+
+**Solicitudes, firmas y otros**
+- **Solicitudes de los Muestreadores de Sede pasan primero por el Área Técnica** (`urs.service.js`, `createRequest`): sea cual sea el tipo, entran con área `TECNICA` y derivadas al rol Área Técnica MAM (rol 3), que puede aprobar o cerrar, rechazar o derivar a Gestión de Calidad (o a donde corresponda). Para el resto de los usuarios el ruteo no cambia. La migración `add_ruteo_tecnica_muestreador_sede.sql` agrega «derivar a Gestión de Calidad» en Baja, Traspaso, Reporte de Problema y Solicitud de Baja. No se da gestión global al Área Técnica, para que no vea las solicitudes de otros.
+- **Una solicitud no la ve un área hasta que se le deriva.**
+- **Firma de ADL SAMPLING en el perfil** (`firmaDigital.service.js` → `firmaDePerfil`): ADL SAMPLING guarda la firma del muestreador en `mae_muestreador.firma_muestreador` (misma base de datos). Si el usuario no tiene firma propia en ADL One y está vinculado a un muestreador, su Perfil muestra esa firma. La firma propia de ADL One tiene prioridad.
+- **Firma con el celular en Puesta en Marcha**: la firma que llega del teléfono ahora se fija en el campo de la web.
+- **Tareas automáticas solo en producción**: los avisos programados (solicitudes, muestreos, vencimientos) corren solo con `EMAIL_PRODUCCION=1`, para que una copia local que comparte la base no tome los avisos pendientes.
+- **Recuperación de contraseña**: el enlace apunta a la raíz del sitio publicado. La contraseña del muestreador se cambia solo a pedido.
+- **Logs**: el backend sigue funcionando aunque no pueda escribir un archivo de log.
+
 ---
 
 ## 🔧 Configuración para Desarrollo
@@ -940,6 +974,12 @@ EMAIL_BCC_LIST=tu_correo_dev@adldiagnostic.cl
 ```env
 FRONTEND_URL=http://localhost:5173   # URL base del frontend (usada en links de reset de contraseña)
 EMAIL_FROM=no-reply@adldiagnostic.cl # Dirección remitente de correos del sistema
+DATA_ENCRYPTION_KEY=                 # Llave dedicada (32 bytes en hex o base64) para cifrar datos confidenciales de Contrataciones. Si falta, se deriva de JWT_SECRET; cambiarla impide leer lo ya cifrado
+```
+
+### Variables de Entorno — Producción
+```env
+EMAIL_PRODUCCION=1   # SOLO en el servidor: apaga la redirección de correos y activa las tareas automáticas (avisos y vencimientos)
 ```
 
 ### Ejecución Local
@@ -1020,6 +1060,13 @@ npm run dev       # Puerto 5173
 | **Traspaso de Equipos** | Fichas de entrega con estado de firmas, nuevo traspaso con buscador, anulación con observación y paso a Puesta en Marcha | ✅ Implementado |
 | **Programa de Mantención (OI-FoGe-23)** | Programa anual generado del inventario y las revisiones, PDF y versiones oficiales | ✅ Implementado |
 | **Firmas proporcionales en PDF** | Recorte automático del lienzo vacío de cada firma (`pngjs`) | ✅ Implementado |
+| **Rol Muestreador Sede** | Usuarios de sede limitados a sus equipos por alcance (`SEDE` / `RESPONSABLE` / `MUESTREADOR`); inventario de lectura, calendario, verificación de temperatura e historial por año en solo lectura | ✅ Implementado |
+| **V°B° de Calidad en Verificaciones** | Verificación firmada queda `PENDIENTE_VOBO`; Calidad da el V°B° o la rechaza | ✅ Implementado |
+| **Contrataciones (esquema `rhu`)** | Ruta de ingreso de 11 pasos, 38 fichas por cargo, formularios Rhu-02/14/01, carpeta y expediente ZIP por contratación + migraciones `add_esquema_rhu_contrataciones.sql` y `add_rhu_contratacion_documento.sql` | ✅ Implementado (requiere migración) |
+| **Cifrado de datos confidenciales** | AES-256-GCM a nivel de campo (`utils/cifrado.js`), llave `DATA_ENCRYPTION_KEY` | ✅ Implementado |
+| **Buscador de Fichas de Calidad** | Búsqueda dentro del contenido de todas las fichas PDF desde Información General | ✅ Implementado |
+| **Solicitudes de sede por Área Técnica** | Derivación automática al Área Técnica de lo que envía un Muestreador Sede; Técnica aprueba, rechaza o deriva a Calidad + migración `add_ruteo_tecnica_muestreador_sede.sql` | ✅ Implementado (requiere migración) |
+| **Firma de ADL SAMPLING en el perfil** | El perfil refleja la firma del muestreador vinculado si el usuario no tiene una propia | ✅ Implementado |
 
 ---
 

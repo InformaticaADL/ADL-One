@@ -427,7 +427,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                     subtitle={!isMobile ? 'Administra el personal de muestreo técnico y sus firmas digitales autorizadas.' : undefined}
                     onBack={onBack}
                     breadcrumbItems={activeModule === 'gestion_calidad'
-                        ? [{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Técnicos', onClick: () => setActiveSubmodule('gc-hub-tecnicos') }, { label: 'Muestreadores' }]
+                        ? [{ label: 'Medio Ambiente' }, { label: 'Técnicos', onClick: () => setActiveSubmodule('gc-hub-tecnicos') }, { label: 'Muestreadores' }]
                         : [{ label: 'Muestreadores' }]}
                     rightSection={
                         <div className="flex w-full gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">

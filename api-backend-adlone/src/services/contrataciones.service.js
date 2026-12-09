@@ -1,0 +1,393 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import sql from 'mssql';
+import { getConnection } from '../config/database.js';
+import {
+    AREAS_RUTA, areaPorId, formulariosDelPaso, instanciaDe, avance, rutaDocumento, carpetaProceso, CARPETA_PASO,
+    PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS,
+} from '../utils/rutaIngreso.js';
+import { LLENADO } from './contrataciones.pdf.js';
+import { cifrarCampos, descifrarCampos } from '../utils/cifrado.js';
+
+// Campos confidenciales por formulario (datos personales sensibles): se guardan CIFRADOS en la base y se descifran solo al
+// leerlos para la pantalla o el PDF. El nombre del candidato NO se cifra: va aparte en rhu.contratacion (listas, carpeta).
+const CONFIDENCIAL = {
+    'Rhu-02': ['rut', 'fecha_nacimiento', 'domicilio', 'telefono', 'contacto', 'telefono_contacto', 'banco', 'cuenta', 'afp', 'isapre_nombre', 'remuneracion'],
+    'Rhu-14': ['remuneracion', 'cuenta_banco'],
+    'Rhu-01': ['rut', 'fecha_nacimiento', 'domicilio', 'sueldo'],
+};
+const confidencialesDe = (codigo) => CONFIDENCIAL[codigo] ?? [];
+
+// Gestión de Calidad › Contrataciones: cada candidato recorre la ruta de ingreso y capacitación (11 pasos, ver
+// utils/rutaIngreso.js) paso a paso. Cada paso tiene sus formularios OI-FoGe-Rhu; al completarlos, el proceso avanza.
+//   · Paso 1 (Rhu-43): inicio de contratación → paso 2; pausa → queda pausado; no continúa → el proceso termina.
+//   · Paso 6: basta la capacitación interna (Rhu-05) o la externa (Rhu-18).
+//   · Paso 7: se salta si el cargo no tiene evaluación teórica/práctica propia.
+//   · Paso 9 (Rhu-06): si no aprueba, vuelve al paso 6 en una ronda nueva.
+//   · Paso 10 (Rhu-04): entrega la competencia y el proceso queda en monitoreo (paso 11), un registro por año.
+//   · Paso 11: la conclusión del Rhu-35 decide: cumple → el año siguiente; no cumple → vuelve al paso 4 (reentrena).
+// Un formulario que todavía no se llena en ADL One (sin diseño en contrataciones.pdf.js) se registra como realizado,
+// con su fecha y una observación.
+
+// Apartado propio de contrataciones, capacitaciones y competencias: el esquema «rhu» (migración add_esquema_rhu_contrataciones.sql),
+// separado de equipos y de las fichas de Medio Ambiente.
+const T = 'rhu.contratacion';
+const TF = 'rhu.contratacion_formulario';
+const TD = 'rhu.contratacion_documento';
+
+// Documentos firmados: una carpeta por proceso, ordenada por paso (ver rutaDocumento). Fuera de /uploads —que se sirve
+// público— para que solo se entreguen por la API, con sesión y permiso. RHU_ARCHIVOS_PATH permite llevarla a otro disco.
+export const RAIZ_ARCHIVOS = process.env.RHU_ARCHIVOS_PATH
+    || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'archivos', 'rhu');
+/** Donde multer deja el archivo mientras llega; dentro de la misma raíz para moverlo sin copiar. */
+export const CARPETA_TEMPORAL = path.join(RAIZ_ARCHIVOS, '_temporal');
+const TIPOS_DOCUMENTO = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
+export const tiposDocumento = Object.keys(TIPOS_DOCUMENTO);
+
+/** Ruta absoluta de un documento; nunca fuera de la raíz (la ruta viene de la base, pero se revisa igual). */
+const rutaAbsoluta = (relativa) => {
+    const abs = path.resolve(RAIZ_ARCHIVOS, relativa);
+    if (!abs.startsWith(path.resolve(RAIZ_ARCHIVOS) + path.sep)) throw error('Ruta de documento no válida.', 400);
+    return abs;
+};
+const borrarSilencioso = (archivo) => { try { if (archivo) fs.unlinkSync(archivo); } catch { /* ya no está */ } };
+const ESTADOS_ABIERTOS = ['EN_CURSO', 'PAUSADO', 'EN_MONITOREO'];
+const error = (mensaje, statusCode = 400) => Object.assign(new Error(mensaje), { statusCode });
+const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const texto = (v, max = 4000) => String(v ?? '').trim().slice(0, max);
+
+const exigirTablas = async (pool) => {
+    const r = await pool.request().query(`SELECT OBJECT_ID('${T}', 'U') AS a, OBJECT_ID('${TF}', 'U') AS b, COL_LENGTH('${T}', 'ciclo') AS ciclo`);
+    if (!r.recordset[0].a || !r.recordset[0].b || !r.recordset[0].ciclo) throw error('Falta ejecutar la migración add_esquema_rhu_contrataciones.sql.', 503);
+};
+const exigirDocumentos = async (pool) => {
+    await exigirTablas(pool);
+    const r = await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`);
+    if (!r.recordset[0].d) throw error('Falta ejecutar la migración add_rhu_contratacion_documento.sql.', 503);
+};
+
+const documentosDe = async (pool, id) => (await pool.request().input('id', sql.Int, Number(id)).query(`
+    SELECT d.id_documento, d.paso, d.codigo, d.instancia, d.version, d.nombre_original, d.tipo_mime, d.tamano, d.ruta,
+           CONVERT(VARCHAR(19), d.fecha_subida, 120) AS fecha_subida, u.nombre_usuario AS subido_por
+    FROM ${TD} d LEFT JOIN mae_usuario u ON u.id_usuario = d.id_usuario
+    WHERE d.id_contratacion = @id ORDER BY d.paso, d.instancia, d.codigo, d.version`)).recordset;
+
+// Contrataciones NO deja rastro en la auditoría: los datos del candidato son personales y un proceso se puede eliminar
+// por completo (la tabla App_Audit_Log es inmutable, no se podría borrar lo que se escribiera). Por eso no se audita nada.
+const auditar = () => {};
+
+/** Lo que cada formulario necesita para darse por completo. */
+const validar = (codigo, d, paso) => {
+    if (codigo === 'Rhu-43') {
+        if (!texto(d.nombre)) throw error('Indique el nombre del candidato.');
+        if (!esFecha(d.fecha)) throw error('Indique la fecha de la entrevista.');
+        if (!texto(d.cargo)) throw error('Indique el cargo al que opta.');
+        if (!['INICIO', 'PAUSA', 'NO_CONTINUA'].includes(d.definicion)) throw error('Elija la definición del proceso (punto 5).');
+        if (!texto(d.responsable_nombre)) throw error('Indique el responsable del proceso.');
+        return;
+    }
+    if (codigo === 'Rhu-06' && paso === PASO_EVALUACION && !['SI', 'NO'].includes(d.aprueba)) throw error('Indique si aprueba la evaluación para capacitación.');
+    if (codigo === 'Rhu-35' && paso === PASO_MONITOREO && !['SI', 'NO'].includes(d.cumple)) throw error('Indique la conclusión del monitoreo: si cumple o no.');
+    if (!LLENADO[codigo] && !esFecha(d.fecha)) throw error('Indique la fecha en que se realizó.');
+};
+
+const cargar = async (pool, id) => {
+    const c = (await pool.request().input('id', sql.Int, Number(id)).query(`SELECT * FROM ${T} WHERE id_contratacion = @id`)).recordset[0];
+    if (!c) throw error('Proceso de contratación no encontrado.', 404);
+    return c;
+};
+
+const formulariosDe = async (pool, id) => (await pool.request().input('id', sql.Int, Number(id)).query(`
+    SELECT id_formulario, paso, codigo, instancia, datos, estado, CONVERT(VARCHAR(19), fecha_completado, 120) AS fecha_completado,
+           CONVERT(VARCHAR(19), fecha_modificacion, 120) AS fecha_modificacion
+    FROM ${TF} WHERE id_contratacion = @id ORDER BY paso, instancia, codigo`)).recordset
+    .map((f) => {
+        let datos;
+        try { datos = JSON.parse(f.datos || '{}'); } catch { datos = {}; }
+        return { ...f, datos: descifrarCampos(datos, confidencialesDe(f.codigo)) };
+    });
+
+const publica = (c) => ({
+    id_contratacion: c.id_contratacion,
+    id_area: c.id_area,
+    cargo: areaPorId(c.id_area)?.cargo ?? c.id_area,
+    nombre: c.nombre,
+    rut: c.rut,
+    correo: c.correo,
+    paso_actual: c.paso_actual,
+    ronda: c.ronda,
+    ciclo: c.ciclo,
+    estado: c.estado,
+    fecha_creacion: c.fecha_creacion,
+});
+
+const contratacionesService = {
+    async listar({ area } = {}) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const req = pool.request();
+        let filtro = '';
+        if (area) { req.input('a', sql.VarChar(40), String(area)); filtro = 'WHERE id_area = @a'; }
+        const r = await req.query(`SELECT * FROM ${T} ${filtro}
+            ORDER BY CASE estado WHEN 'EN_CURSO' THEN 0 WHEN 'PAUSADO' THEN 0 WHEN 'EN_MONITOREO' THEN 1 ELSE 2 END, fecha_modificacion DESC`);
+        return r.recordset.map(publica);
+    },
+
+    async obtener(id) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        const area = areaPorId(c.id_area);
+        return {
+            ...publica(c),
+            formularios: await formulariosDe(pool, id),
+            // Formularios del paso en que va (los que se llenan ahora).
+            pendientes: formulariosDelPaso(c.paso_actual, area),
+        };
+    },
+
+    async crear(body = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const area = areaPorId(body.id_area);
+        if (!area) throw error('Elija un cargo válido.');
+        const nombre = texto(body.nombre, 150);
+        if (!nombre) throw error('Indique el nombre del candidato.');
+        const r = await pool.request()
+            .input('a', sql.VarChar(40), area.id)
+            .input('n', sql.NVarChar(150), nombre)
+            .input('rut', sql.VarChar(20), texto(body.rut, 20) || null)
+            .input('c', sql.NVarChar(150), texto(body.correo, 150) || null)
+            .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+            .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, id_usuario_crea) OUTPUT INSERTED.id_contratacion VALUES (@a, @n, @rut, @c, @u)`);
+        const id = r.recordset[0].id_contratacion;
+        auditar(usuario, 'CREACION', id, `Nuevo proceso de contratación: ${nombre} (${area.cargo})`);
+        return this.obtener(id);
+    },
+
+    /** Guarda lo llenado de un formulario del paso actual sin darlo por completo. */
+    async guardar(id, codigo, datos = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (!ESTADOS_ABIERTOS.includes(c.estado)) throw error('El proceso ya terminó: no se puede modificar.', 409);
+        const area = areaPorId(c.id_area);
+        if (!formulariosDelPaso(c.paso_actual, area).includes(codigo)) throw error('Ese formulario no corresponde al paso en que va el proceso.', 409);
+        await this._escribir(pool, c, codigo, datos, 'BORRADOR', usuario);
+        return this.obtener(id);
+    },
+
+    /** Completa un formulario del paso actual y, si con él se cierra el paso, avanza el proceso. */
+    async completar(id, codigo, datos = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (!ESTADOS_ABIERTOS.includes(c.estado)) throw error('El proceso ya terminó: no se puede modificar.', 409);
+        const area = areaPorId(c.id_area);
+        const delPaso = formulariosDelPaso(c.paso_actual, area);
+        if (!delPaso.includes(codigo)) throw error('Ese formulario no corresponde al paso en que va el proceso.', 409);
+        if (c.estado === 'PAUSADO' && codigo !== 'Rhu-43') throw error('El proceso está pausado en la entrevista.', 409);
+        // En orden: el Rhu-07 (antecedentes) va después de la evaluación de capacitación de esta ronda.
+        if (codigo === 'Rhu-07') {
+            const r06 = (await formulariosDe(pool, id)).find((f) => f.paso === PASO_EVALUACION && f.codigo === 'Rhu-06' && f.instancia === c.ronda);
+            if (r06?.estado !== 'COMPLETO') throw error('Primero complete la evaluación de capacitación (Rhu-06).', 409);
+        }
+        validar(codigo, datos, c.paso_actual);
+        await this._escribir(pool, c, codigo, datos, 'COMPLETO', usuario);
+
+        // Qué pasa con el proceso (regla en utils/rutaIngreso.js).
+        const { paso, estado, ronda, ciclo } = avance(c, area, codigo, datos, await formulariosDe(pool, id));
+        await pool.request()
+            .input('id', sql.Int, Number(id)).input('p', sql.Int, paso).input('e', sql.VarChar(20), estado)
+            .input('r', sql.Int, ronda).input('ci', sql.Int, ciclo)
+            .query(`UPDATE ${T} SET paso_actual = @p, estado = @e, ronda = @r, ciclo = @ci, fecha_modificacion = GETDATE() WHERE id_contratacion = @id`);
+        auditar(usuario, 'EDICION', Number(id), `${c.nombre}: ${codigo} completo · paso ${paso} · ${estado}`);
+        return this.obtener(id);
+    },
+
+    async _escribir(pool, c, codigo, datos, estado, usuario) {
+        const paso = c.paso_actual;
+        const instancia = instanciaDe(c, paso);
+        // Los campos confidenciales se guardan cifrados; el resto, normal.
+        const json = JSON.stringify(cifrarCampos(datos ?? {}, confidencialesDe(codigo)));
+        if (json.length > 2_000_000) throw error('El formulario es demasiado grande (revise la firma).');
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, paso).input('cod', sql.VarChar(20), codigo).input('i', sql.Int, instancia)
+            .input('d', sql.NVarChar(sql.MAX), json).input('e', sql.VarChar(20), estado)
+            .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+            .query(`
+                MERGE ${TF} AS t
+                USING (SELECT @id AS id_contratacion, @p AS paso, @cod AS codigo, @i AS instancia) AS s
+                  ON t.id_contratacion = s.id_contratacion AND t.paso = s.paso AND t.codigo = s.codigo AND t.instancia = s.instancia
+                WHEN MATCHED THEN UPDATE SET datos = @d, estado = @e, id_usuario = @u, fecha_modificacion = GETDATE(),
+                    fecha_completado = CASE WHEN @e = 'COMPLETO' THEN GETDATE() ELSE NULL END
+                WHEN NOT MATCHED THEN INSERT (id_contratacion, paso, codigo, instancia, datos, estado, id_usuario, fecha_completado)
+                    VALUES (@id, @p, @cod, @i, @d, @e, @u, CASE WHEN @e = 'COMPLETO' THEN GETDATE() ELSE NULL END);`);
+    },
+
+    /** Datos guardados de un formulario para su PDF: el de ese paso (si se indica) en su último registro. */
+    async datosFormulario(id, codigo, paso) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const formularios = (await formulariosDe(pool, id)).filter((f) => f.codigo === codigo && (!paso || f.paso === Number(paso)));
+        return formularios.at(-1)?.datos ?? {};
+    },
+
+    /**
+     * Elimina un proceso por completo, sin dejar rastro: sus documentos (tabla y carpeta), sus formularios, el proceso y
+     * los registros de auditoría de ese proceso (su creación y cada formulario completado). No se notifica a nadie ni se
+     * registra la eliminación. No se puede deshacer.
+     */
+    async eliminar(id) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        const hayDocs = (await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`)).recordset[0].d;
+        // Solo tablas del esquema rhu: Contrataciones no escribe en la auditoría, así que no hay nada que borrar allí.
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        try {
+            const req = () => new sql.Request(tx).input('id', sql.Int, c.id_contratacion);
+            if (hayDocs) await req().query(`DELETE FROM ${TD} WHERE id_contratacion = @id`);
+            await req().query(`DELETE FROM ${TF} WHERE id_contratacion = @id`);
+            await req().query(`DELETE FROM ${T} WHERE id_contratacion = @id`);
+            await tx.commit();
+        } catch (e) {
+            await tx.rollback().catch(() => {});
+            throw e;
+        }
+        // La carpeta del proceso con sus documentos firmados.
+        const carpeta = rutaAbsoluta(carpetaProceso(c.id_contratacion));
+        fs.rmSync(carpeta, { recursive: true, force: true });
+        return { id_contratacion: c.id_contratacion };
+    },
+
+    // ── Documentos firmados (carpeta por proceso) ──────────────────────────────────────────────────────────────────
+
+    /** Documentos subidos de un proceso, por paso; sin la ruta en disco. */
+    async documentos(id) {
+        const pool = await getConnection();
+        await exigirDocumentos(pool);
+        await cargar(pool, id);
+        return (await documentosDe(pool, id)).map(({ ruta, ...d }) => ({ ...d, archivo: ruta.split('/').pop() }));
+    },
+
+    /**
+     * Guarda el documento firmado de un formulario en la carpeta del proceso. `archivo`: el que dejó multer en la carpeta
+     * temporal ({ path, originalname, mimetype, size }). Va al paso indicado, si ya se llegó a él, en la ronda o año en que
+     * se llenó; si ya había uno, queda como versión nueva (no se sobrescribe).
+     */
+    async subirDocumento(id, paso, codigo, archivo, usuario) {
+        try {
+            const pool = await getConnection();
+            await exigirDocumentos(pool);
+            const c = await cargar(pool, id);
+            const area = areaPorId(c.id_area);
+            const n = Number(paso);
+            if (!Number.isInteger(n) || n < 1 || n > TOTAL_PASOS) throw error('Paso no válido.');
+            if (!formulariosDelPaso(n, area).includes(codigo)) throw error('Ese formulario no corresponde a ese paso para este cargo.');
+            if (!archivo) throw error('Adjunte el documento (PDF o imagen).');
+            const ext = TIPOS_DOCUMENTO[archivo.mimetype];
+            if (!ext) throw error('Formato no permitido: adjunte un PDF, JPG o PNG.');
+
+            const formularios = (await formulariosDe(pool, id)).filter((f) => f.paso === n && f.codigo === codigo);
+            // Instancia: la vigente si es el paso en que va; si es un paso anterior, la última en que se llenó.
+            let instancia;
+            if (n === c.paso_actual) instancia = instanciaDe(c, n);
+            else if (formularios.length) instancia = Math.max(...formularios.map((f) => f.instancia));
+            else if (n < c.paso_actual) instancia = instanciaDe(c, n);
+            else throw error('El proceso todavía no llega a ese paso.', 409);
+
+            const r = await pool.request()
+                .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, n).input('cod', sql.VarChar(20), codigo).input('i', sql.Int, instancia)
+                .query(`SELECT ISNULL(MAX(version), 0) + 1 AS v FROM ${TD} WHERE id_contratacion = @id AND paso = @p AND codigo = @cod AND instancia = @i`);
+            const version = r.recordset[0].v;
+            const relativa = rutaDocumento({ id: c.id_contratacion, paso: n, instancia, codigo, version, ext });
+            const destino = rutaAbsoluta(relativa);
+            if (fs.existsSync(destino)) throw error('Ya existe un documento con esa versión; vuelva a intentarlo.', 409);
+            fs.mkdirSync(path.dirname(destino), { recursive: true });
+            fs.renameSync(archivo.path, destino);
+            try {
+                await pool.request()
+                    .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, n).input('cod', sql.VarChar(20), codigo)
+                    .input('i', sql.Int, instancia).input('v', sql.Int, version).input('ruta', sql.NVarChar(400), relativa)
+                    .input('nom', sql.NVarChar(255), texto(archivo.originalname, 255) || null).input('mime', sql.VarChar(100), archivo.mimetype)
+                    .input('tam', sql.BigInt, archivo.size).input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+                    .query(`INSERT INTO ${TD} (id_contratacion, paso, codigo, instancia, version, ruta, nombre_original, tipo_mime, tamano, id_usuario)
+                            VALUES (@id, @p, @cod, @i, @v, @ruta, @nom, @mime, @tam, @u)`);
+            } catch (e) {
+                borrarSilencioso(destino); // sin registro en la base, el archivo no debe quedar suelto
+                throw e;
+            }
+            auditar(usuario, 'CREACION', c.id_contratacion, `${c.nombre}: documento ${codigo} del paso ${n} (versión ${version})`);
+            return this.documentos(id);
+        } finally {
+            borrarSilencioso(archivo?.path && fs.existsSync(archivo.path) ? archivo.path : null);
+        }
+    },
+
+    /** Un documento para verlo o descargarlo: su ruta en disco y un nombre legible. */
+    async archivoDocumento(id, idDocumento) {
+        const pool = await getConnection();
+        await exigirDocumentos(pool);
+        const d = (await documentosDe(pool, id)).find((x) => x.id_documento === Number(idDocumento));
+        if (!d) throw error('Documento no encontrado.', 404);
+        const ruta = rutaAbsoluta(d.ruta);
+        if (!fs.existsSync(ruta)) throw error('El archivo del documento no está en el servidor.', 404);
+        return { ruta, mime: d.tipo_mime, nombre: `OI-FoGe-${d.ruta.split('/').pop()}` };
+    },
+
+    /**
+     * Expediente completo de un proceso para el ZIP: cada documento subido con su ruta dentro de la carpeta del proceso
+     * (01-entrevista/Rhu-43.pdf…) y los formularios que se llenan en ADL One, ya completos, para generarlos en PDF.
+     */
+    async expediente(id) {
+        const pool = await getConnection();
+        await exigirDocumentos(pool);
+        const c = await cargar(pool, id);
+        const prefijo = `${carpetaProceso(c.id_contratacion)}/`;
+        const documentos = (await documentosDe(pool, id)).map((d) => ({
+            nombre: d.ruta.startsWith(prefijo) ? d.ruta.slice(prefijo.length) : d.ruta.split('/').pop(),
+            ruta: rutaAbsoluta(d.ruta),
+            fecha: d.fecha_subida ? new Date(d.fecha_subida.replace(' ', 'T')) : new Date(),
+        })).filter((d) => fs.existsSync(d.ruta));
+        const generados = (await formulariosDe(pool, id))
+            .filter((f) => f.estado === 'COMPLETO' && LLENADO[f.codigo])
+            .map((f) => ({ codigo: f.codigo, datos: f.datos, nombre: `${CARPETA_PASO[f.paso]}/${f.codigo} (llenado en ADL One).pdf` }));
+        // El nombre del candidato va solo en el nombre del ZIP que se descarga, no en el servidor.
+        const nombreZip = `${String(c.id_contratacion).padStart(6, '0')} - ${c.nombre}`.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+        return { documentos, generados, nombreZip };
+    },
+
+    /**
+     * Fichas registradas de un formulario Rhu en todos los procesos (para «Fichas registradas» en Fichas): quién, cargo,
+     * paso, ronda/año, estado y fecha, y el último documento subido si lo hay. Sin los datos llenados (datos personales).
+     */
+    async registrosFormulario(codigo) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const r = await pool.request().input('cod', sql.VarChar(20), codigo).query(`
+            SELECT f.id_contratacion, c.nombre, c.id_area, f.paso, f.instancia, f.estado,
+                   CONVERT(VARCHAR(19), f.fecha_completado, 120) AS fecha_completado,
+                   CONVERT(VARCHAR(19), f.fecha_modificacion, 120) AS fecha_modificacion
+            FROM ${TF} f JOIN ${T} c ON c.id_contratacion = f.id_contratacion
+            WHERE f.codigo = @cod AND c.estado <> 'ANULADO'
+            ORDER BY f.fecha_modificacion DESC`);
+        let docs = [];
+        const hayDocs = (await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`)).recordset[0].d;
+        if (hayDocs) {
+            docs = (await pool.request().input('cod', sql.VarChar(20), codigo).query(`
+                SELECT id_documento, id_contratacion, paso, instancia, version FROM ${TD} WHERE codigo = @cod`)).recordset;
+        }
+        return r.recordset.map((f) => {
+            const delRegistro = docs.filter((d) => d.id_contratacion === f.id_contratacion && d.paso === f.paso && d.instancia === f.instancia)
+                .sort((a, b) => b.version - a.version);
+            return { ...f, cargo: areaPorId(f.id_area)?.cargo ?? f.id_area, documento: delRegistro[0]?.id_documento ?? null, digital: !!LLENADO[codigo] };
+        });
+    },
+
+    areas: () => AREAS_RUTA,
+};
+
+export default contratacionesService;

@@ -16,7 +16,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import { firmaUsuarioService } from '../../../services/firmaUsuario.service';
 import PdfViewerModal from '../../facturacion/components/PdfViewerModal';
-import { CampoFirma } from '../components/CampoFirma';
+import { CampoFirma, type CampoFirmaHandle } from '../components/CampoFirma';
 import { FirmaCelularDialog } from '../components/FirmaCelularDialog';
 import { equipoService } from '../services/equipo.service';
 import { ITEMS_RECEPCION, type ItemRecepcion } from '../services/fichasEquipo.service';
@@ -122,7 +122,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 title="Puesta en Marcha"
                 subtitle="Recepción, puesta en marcha y verificación de equipos (OI-FoGe-42)."
                 onBack={onBack}
-                breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Puesta en Marcha' }]}
+                breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Puesta en Marcha' }]}
                 rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
             />
 
@@ -678,6 +678,8 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const [ocupado, setOcupado] = useState(false);
     const [documento, setDocumento] = useState('');
     const archivo = useRef<HTMLInputElement>(null);
+    // La firma que llega del celular se fija en el campo con su ref (igual que en Fichas de Equipo), no remontando el campo.
+    const firmaRef = useRef<CampoFirmaHandle | null>(null);
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
     const [editando, setEditando] = useState(false);
@@ -933,6 +935,7 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                                 <div className="max-w-md">
                                                     <CampoFirma
                                                         key={claveFirma}
+                                                        ref={firmaRef}
                                                         titulo={muestreadorElegido ? `Firma de ${muestreadorElegido.nombre}` : 'Su firma'}
                                                         nombre={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
                                                         guardada={muestreadorElegido ? null : miFirma}
@@ -957,7 +960,7 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                                     titulo={`Firma · ${p.codigo_equipo || p.nombre_equipo}`}
                                                     subtitulo={muestreadorElegido ? muestreadorElegido.nombre : (user?.name || '')}
                                                     slots={[{ id: 'firma', titulo: 'Firma', nombre: muestreadorElegido ? muestreadorElegido.nombre : (user?.name || ''), firmada: false }]}
-                                                    onFirma={(_id, imagen) => { setFirma({ imagen, usar: false }); setClaveFirma((k) => k + 1); setQrAbierto(false); }}
+                                                    onFirma={(_id, imagen) => { firmaRef.current?.fijar(imagen); setQrAbierto(false); }}
                                                 />
                                                 <p className="text-[11px] text-muted-foreground">Quien realiza y quien aprueba son personas distintas (salvo Informática).</p>
                                             </>

@@ -71,4 +71,77 @@ export const rutaVista = (id) => {
     return { ruta: ficha._pdf, nombre: `${path.parse(ficha.archivo).name}.pdf` };
 };
 
-export default { listar, rutaVista };
+// ---- Búsqueda dentro del contenido de los formularios ----
+// El texto de cada vista PDF se extrae una vez y queda en memoria; si el archivo cambia (otra fecha de modificación) se vuelve
+// a leer. Se quitan el encabezado y el pie que repiten todos los formularios, para que «calidad» o «documento» no los
+// encuentre a todos.
+const textos = new Map(); // id → { mtime, texto }
+const REPETIDO = [
+    /Este documento es v[aá]lido s[oó]lo.{0,250}?controlados\.?/gi,
+    /La copia original administrada.{0,80}?correspondientes\./gi,
+    /Versi[oó]n\s*\d+\s*Fecha Vigencia\s*[\d/]+\s*Fecha Revisi[oó]n\s*[\d/]+/gi,
+];
+
+export const normalizar = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/**
+ * Versión para buscar de un texto que mide lo mismo que el original, letra por letra (á→a, Ñ→n), para que una posición
+ * encontrada sirva para cortar el extracto del texto con tildes. Una letra que cambiaría de largo se deja como está.
+ */
+export const planoMismoLargo = (texto) => texto.replace(/[^ -~]/g, (c) => {
+    const b = normalizar(c);
+    return b.length === c.length ? b : c;
+}).toLowerCase();
+
+const textoDe = async (ficha) => {
+    const mtime = fs.statSync(ficha._pdf).mtimeMs;
+    const guardado = textos.get(ficha.id);
+    if (guardado && guardado.mtime === mtime) return guardado.texto;
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const tarea = getDocument({ data: new Uint8Array(fs.readFileSync(ficha._pdf)), isEvalSupported: false, verbosity: 0 });
+    try {
+        const doc = await tarea.promise;
+        const partes = [];
+        for (let n = 1; n <= doc.numPages; n++) {
+            const pagina = await doc.getPage(n);
+            partes.push((await pagina.getTextContent()).items.map((i) => i.str ?? '').join(' '));
+            pagina.cleanup();
+        }
+        let texto = partes.join(' ').normalize('NFC').replace(/\s+/g, ' ');
+        for (const re of REPETIDO) texto = texto.replace(re, ' ');
+        texto = texto.replace(/\s+/g, ' ').trim();
+        textos.set(ficha.id, { mtime, texto });
+        return texto;
+    } finally {
+        await tarea.destroy();
+    }
+};
+
+/** Extracto del texto alrededor de la posición `i`, con `margen` letras a cada lado. */
+export const extracto = (texto, i, largo, margen = 70) => {
+    const desde = Math.max(0, i - margen), hasta = Math.min(texto.length, i + largo + margen);
+    return `${desde > 0 ? '…' : ''}${texto.slice(desde, hasta).trim()}${hasta < texto.length ? '…' : ''}`;
+};
+
+/**
+ * Formularios cuyo contenido incluye `q` (sin distinguir mayúsculas ni tildes): id, cuántas veces aparece y un extracto
+ * de la primera. Los que no tienen vista PDF no se pueden leer y quedan fuera.
+ */
+export const buscar = async (q) => {
+    const consulta = normalizar(String(q ?? '').trim());
+    if (consulta.length < 3) throw error('Escriba al menos 3 letras para buscar dentro de los formularios.');
+    const resultados = [];
+    for (const ficha of leerFichas().filter((f) => f.tiene_vista)) {
+        let texto;
+        try { texto = await textoDe(ficha); } catch { continue; }
+        const plano = planoMismoLargo(texto);
+        const primera = plano.indexOf(consulta);
+        if (primera === -1) continue;
+        let veces = 0;
+        for (let i = primera; i !== -1; i = plano.indexOf(consulta, i + consulta.length)) veces++;
+        resultados.push({ id: ficha.id, veces, extracto: extracto(texto, primera, consulta.length) });
+    }
+    return resultados;
+};
+
+export default { listar, rutaVista, buscar };

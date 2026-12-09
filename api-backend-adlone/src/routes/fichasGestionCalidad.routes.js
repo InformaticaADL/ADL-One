@@ -19,6 +19,17 @@ router.get('/', (req, res) => {
     }
 });
 
+// Búsqueda dentro del contenido de todos los formularios (?q=). Va antes de /:id para que «buscar» no se tome como id.
+router.get('/buscar', async (req, res) => {
+    try {
+        return successResponse(res, await fichasGestionCalidadService.buscar(req.query.q));
+    } catch (e) {
+        if (e.statusCode) return errorResponse(res, e.message, e.statusCode);
+        logger.error('No se pudo buscar en las fichas de Gestión de Calidad:', e);
+        return errorResponse(res, 'No se pudo buscar en las fichas', 500);
+    }
+});
+
 router.get('/:id/vista', (req, res) => {
     try {
         const { ruta, nombre } = fichasGestionCalidadService.rutaVista(req.params.id);

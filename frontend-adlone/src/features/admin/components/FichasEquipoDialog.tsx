@@ -135,6 +135,8 @@ interface Props {
     equipo?: Partial<Equipo> | null;
     /** La ficha de entrega cierra un traspaso: al enviarla a firma se pregunta si se realiza la puesta en marcha. */
     desdeTraspaso?: boolean;
+    /** Solo consulta (muestreadores con alcance): ve el historial por año y su PDF, sin agregar, editar, eliminar ni guardar. */
+    soloLectura?: boolean;
     onClose: () => void;
 }
 
@@ -277,7 +279,7 @@ const ListaResponsables: React.FC<{ label: string; valor: string; lista: Respons
  * generar se ven y se pueden ajustar los datos que van en la hoja; generar no
  * modifica el equipo.
  */
-export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, desdeTraspaso, onClose }) => {
+export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, desdeTraspaso, soloLectura = false, onClose }) => {
     const { showToast } = useToast();
     const { user, hasPermission } = useAuth();
     const { setPmRecepcionEquipoId, setPmTraspaso, setActiveModule, setActiveSubmodule } = useNavStore();
@@ -308,7 +310,9 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
     const [editObs, setEditObs] = useState<{ original: string; fecha: string; cuerpo: string; anio: number } | null>(null);
     // Registro interno de observaciones eliminadas (Informática y Gestión de Calidad).
     const [verEliminadas, setVerEliminadas] = useState(false);
-    const veEliminadas = esAreaCalidad(user?.roles);
+    const veEliminadas = esAreaCalidad(user?.roles) && !soloLectura;
+    // Agregar años y observaciones, corregirlas o eliminarlas: solo quien no está en modo consulta.
+    const editable = !!idEquipo && !soloLectura;
     const [guardandoEdit, setGuardandoEdit] = useState(false);
     // Eliminación de una observación escrita por equivocación: la línea y el motivo (obligatorio).
     const [borrarObs, setBorrarObs] = useState<{ original: string; motivo: string } | null>(null);
@@ -377,7 +381,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
         setAniosExtra([]); setNuevoAnio(null);
         setGuardada(null); setGuardadas([]); setBorradorRecuperado(false); setPmRecepcion(false);
         borradorRevisado.current = false; estadoInicial.current = null;
-        if (idEquipo) {
+        if (idEquipo && !soloLectura) {
             api.guardadas(idEquipo, tipo).then((r) => { if (vigente) setGuardadas(r.fichas); }).catch(() => { /* sin tabla o sin permiso */ });
         }
         const cargar = async () => {
@@ -1034,7 +1038,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                         <IconCalendarEvent size={28} className="text-muted-foreground" />
                                         <p className="text-sm text-muted-foreground">Las observaciones de este equipo no tienen fechas, así que aún no hay años para el historial.</p>
                                     </div>
-                                    {formObservacion}
+                                    {!soloLectura && formObservacion}
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-4">
@@ -1055,7 +1059,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                     <span className="text-xs text-muted-foreground">{a.cantidad} {a.cantidad === 1 ? 'registro' : 'registros'}</span>
                                                 </button>
                                             ))}
-                                            {idEquipo && (nuevoAnio === null ? (
+                                            {editable && (nuevoAnio === null ? (
                                                 <button type="button"
                                                     onClick={() => setNuevoAnio(String(Math.max(new Date().getFullYear(), ...aniosVisibles.map((a) => a.anio + 1))))}
                                                     className="flex items-center gap-1 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted">
@@ -1071,7 +1075,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                 </div>
                                             ))}
                                         </div>
-                                        {anio && !historial.anios.some((a) => a.anio === anio) && (
+                                        {editable && anio && !historial.anios.some((a) => a.anio === anio) && (
                                             <span className="text-[11px] text-muted-foreground">El año {anio} aún no tiene observaciones: añade la primera abajo para que quede en el historial.</span>
                                         )}
                                     </div>
@@ -1124,7 +1128,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                         ) : (
                                                             <div className="flex items-start gap-2 px-3 py-2">
                                                                 <span className="flex-1">{l.texto}</span>
-                                                                {idEquipo && (
+                                                                {editable && (
                                                                     <span className="flex shrink-0 gap-0.5">
                                                                         <button type="button" title="Editar esta observación" aria-label="Editar esta observación"
                                                                             disabled={ocupada}
@@ -1160,7 +1164,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                             {historial.sin_fecha === 1 ? 'Una línea' : `${historial.sin_fecha} líneas`} de la observación no {historial.sin_fecha === 1 ? 'tiene' : 'tienen'} fecha y no {historial.sin_fecha === 1 ? 'entra' : 'entran'} en ningún año.
                                         </p>
                                     )}
-                                    {formObservacion}
+                                    {!soloLectura && formObservacion}
                                 </div>
                             )
                         )}
@@ -1624,7 +1628,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                 <IconSend size={16} /> Enviar a firma
                             </Button>
                         )}
-                        {guardada ? (
+                        {soloLectura ? null : guardada ? (
                             <span className="flex items-center gap-1.5 px-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                                 <IconCircleCheck size={16} /> Ficha guardada
                             </span>

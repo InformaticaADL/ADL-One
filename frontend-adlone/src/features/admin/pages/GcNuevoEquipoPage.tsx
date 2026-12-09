@@ -17,7 +17,7 @@ export const GcNuevoEquipoPage: React.FC<Props> = ({ onBack }) => {
     // EquipoForm dibuja su propio título/botón "Volver" (no usa PageHeader): la ruta de arriba
     // se publica acá directo, igual que hacen las demás pantallas de Medio Ambiente en Gestión de Calidad.
     useEffect(() => {
-        setPageBreadcrumb([{ label: 'Gestión de Calidad Medio Ambiente' }, { label: 'Equipos MAM', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Nuevo Equipo' }]);
+        setPageBreadcrumb([{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Nuevo Equipo' }]);
         return () => setPageBreadcrumb([]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

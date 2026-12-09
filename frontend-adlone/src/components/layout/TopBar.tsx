@@ -268,7 +268,9 @@ export function RouteBreadcrumb({ scrolled }: { scrolled?: boolean }) {
     const soloAlcance = hasPermission('EQ_CONSULTA_ALCANCE') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
     const moduloMostrado = soloAlcance && moduleLabel && esCalidad(moduleLabel) ? 'Gestión de Equipos' : (calidadDesdeAdmin ? 'Gestión de Calidad' : moduleLabel);
     const tramosDeLaPagina = (repiteModulo ? pageBreadcrumb.slice(1) : pageBreadcrumb)
-        .filter((t) => !(soloAlcance && ['gestiondecalidadmedioambiente', 'gestiondecalidad'].includes(normalizar(t.label))));
+        .filter((t) => !(soloAlcance && (['gestiondecalidadmedioambiente', 'gestiondecalidad'].includes(normalizar(t.label))
+            // La subsección ahora se llama «Medio Ambiente» dentro de Gestión de Calidad.
+            || (normalizar(t.label) === 'medioambiente' && !!moduleLabel && esCalidad(moduleLabel)))));
     // El módulo es un enlace cuando hay algo más abajo: lleva a la portada del módulo (la que ven al elegirlo, sin submódulo). Si la página
     // dio su propio onClick para el módulo, se usa ese.
     // Entrando desde Admin. Info, «Gestión de Calidad» vuelve a la portada de Gestión de Calidad (no a la de Admin. Info).
