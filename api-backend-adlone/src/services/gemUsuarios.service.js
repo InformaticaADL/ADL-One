@@ -137,6 +137,14 @@ class GemUsuariosService {
         };
     }
 
+    /** Correo de la persona en ADL ONE: es con lo que ADL WEB GO la reconoce. */
+    async _correoDe(userId) {
+        const pool = await getConnection();
+        const r = await pool.request().input('u', sql.Numeric(10, 0), userId)
+            .query('SELECT correo_electronico FROM mae_usuario WHERE id_usuario = @u');
+        return String(r.recordset[0]?.correo_electronico || '').trim().toLowerCase();
+    }
+
     /**
      * Deja a la persona con exactamente esas empresas (o «ve todas») y lo refleja en ADL WEB GO, que asigna por cliente.
      * Si la web no responde o la persona no tiene cuenta allá, lo de ADL ONE igual queda guardado y se avisa en `web`.
