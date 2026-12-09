@@ -21,6 +21,7 @@ import { AdminMaHub } from '../features/admin/pages/AdminMaHub';
 import { AdminGcHub } from '../features/admin/pages/AdminGcHub';
 import { MuestreadoresPage } from '../features/admin/pages/MuestreadoresPage';
 import { GemUsuariosPage } from '../features/admin/pages/GemUsuariosPage';
+import { ContactosCentroPage } from '../features/admin/pages/ContactosCentroPage';
 
 import { RevisionDuplicadosPage } from '../features/admin/pages/RevisionDuplicadosPage';
 import { EquiposPage } from '../features/admin/pages/EquiposPage';
@@ -111,6 +112,9 @@ const DashboardPage = () => {
 
         // Guard independiente para Usuarios GEM (gestión acotada del Jefe Técnico)
         if (activeSubmodule === 'admin-usuarios-gem' && !hasPermission('GEM_USUARIOS')) {
+            resetNavigation();
+        }
+        if (activeSubmodule === 'admin-contactos-centro' && !hasPermission('GEM_USUARIOS')) {
             resetNavigation();
         }
     }, [activeModule, activeSubmodule, user, resetNavigation]);
@@ -223,6 +227,7 @@ const DashboardPage = () => {
         if (activeSubmodule === 'gc-hub-lab') return <AdminGcHub seccion="lab" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
         if (activeSubmodule === 'admin-muestreadores') return <MuestreadoresPage onBack={() => setActiveSubmodule(activeModule === 'gestion_calidad' ? 'gc-hub-tecnicos' : '')} />;
         if (activeSubmodule === 'admin-usuarios-gem') return <GemUsuariosPage onBack={() => setActiveSubmodule('')} />;
+        if (activeSubmodule === 'admin-contactos-centro') return <ContactosCentroPage onBack={() => setActiveSubmodule('')} />;
 if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => setActiveSubmodule('')} />;
 
         if (activeSubmodule === 'bm-consulta') {

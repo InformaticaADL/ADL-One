@@ -4,6 +4,7 @@ import { equipoController } from '../controllers/equipo.controller.js';
 import { fichasEquipoController as fichasEquipo } from '../controllers/fichasEquipo.controller.js';
 import solicitudController from '../controllers/solicitud.controller.js';
 import gemUsuariosController from '../controllers/gemUsuarios.controller.js';
+import contactosCentroController from '../controllers/contactosCentro.controller.js';
 
 import { authenticate as verifyToken } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
@@ -168,6 +169,18 @@ router.put('/gem-usuarios/:id/password', verifyToken, verifyPermission('GEM_USUA
 router.put('/gem-usuarios/:id/status', verifyToken, verifyPermission('GEM_USUARIOS'), gemUsuariosController.toggleStatus);
 router.get('/gem-usuarios/:id/empresas', verifyToken, verifyPermission('GEM_USUARIOS'), gemUsuariosController.getEmpresas);
 router.put('/gem-usuarios/:id/empresas', verifyToken, verifyPermission('GEM_USUARIOS'), gemUsuariosController.setEmpresas);
+
+// --- CONTACTOS DE CENTRO y copia del FoMa --- maestro de correos por centro (los de terreno entran «por confirmar») y lista de copia interna.
+router.get('/contactos-centro/buscar', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.buscarCentros);
+router.get('/contactos-centro/por-confirmar', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.porConfirmar);
+router.get('/contactos-centro/centro/:idCentro', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.listar);
+router.post('/contactos-centro/centro/:idCentro', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.agregar);
+router.put('/contactos-centro/:id', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.actualizar);
+router.put('/contactos-centro/:id/estado', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.cambiarEstado);
+router.get('/foma-copia', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.listarCopia);
+router.post('/foma-copia', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.agregarCopia);
+router.put('/foma-copia/:id', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.cambiarCopia);
+router.delete('/foma-copia/:id', verifyToken, verifyPermission('GEM_USUARIOS'), contactosCentroController.quitarCopia);
 
 // --- DASHBOARD ---
 router.get('/dashboard/stats', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), adminController.getDashboardStats);

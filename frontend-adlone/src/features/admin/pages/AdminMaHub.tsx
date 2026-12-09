@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconUsers, IconUserCog } from '@tabler/icons-react';
+import { IconUsers, IconUserCog, IconAddressBook } from '@tabler/icons-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { HubGrid, type HubOption } from '../components/HubGrid';
@@ -25,11 +25,18 @@ export const AdminMaHub: React.FC<Props> = ({ onNavigate, onBack }) => {
             icon: <IconUserCog size={19} stroke={1.75} />,
             description: 'Administra las cuentas del área GEM MaM.',
         },
+        {
+            id: 'admin-contactos-centro',
+            label: 'Contactos de centro',
+            icon: <IconAddressBook size={19} stroke={1.75} />,
+            description: 'Correos de cada centro para el FoMa, los escritos en terreno y la copia interna.',
+        },
     ];
 
     const PERMISSIONS: Record<string, string> = {
         'admin-muestreadores': 'MA_MUESTREADORES',
         'admin-usuarios-gem': 'GEM_USUARIOS',
+        'admin-contactos-centro': 'GEM_USUARIOS',
     };
     const visibleOptions = OPTIONS.filter(opt => hasPermission(PERMISSIONS[opt.id]));
 
