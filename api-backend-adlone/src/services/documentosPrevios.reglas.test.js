@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { documentosDeVisita, validarDocumento, momentoDeFirma } from './documentosPrevios.reglas.js';
+import { documentosDeVisita, validarDocumento, momentoDeFirma, foliosDeFoma } from './documentosPrevios.reglas.js';
 import { ITEMS_VERIF_EQUIPOS, ITEMS_MAU } from './verificacionTerreno.items.js';
 
 const tipos = (puntos) => documentosDeVisita(puntos).map((d) => d.tipo);
@@ -63,4 +63,35 @@ test('un tipo desconocido o un cuerpo raro no pasa', () => {
     assert.match(validarDocumento('otro', {}).error, /desconocido/);
     assert.match(validarDocumento('equipos', {}, []).error, /desconocido/);
     assert.strictEqual(validarDocumento('materiales', null).error, undefined);
+});
+
+const punto = (id, folio, extra = {}) => ({ id, folio, grupo: 7, servicio: 1, programa: 'Certificación ASC', tipo: 'Puntual', oi: null, hecho: `2026-12-01 1${id}:00`, ...extra });
+
+test('Certificación ASC: un FoMa para toda la visita, un solo folio (el del primer punto muestreado)', () => {
+    assert.deepStrictEqual(foliosDeFoma([punto(1, 500488, { hecho: '2026-12-01 12:00' }), punto(2, 500487, { hecho: '2026-12-01 09:00' }), punto(3, 500490)]), ['500487']);
+});
+
+test('los demás programas llevan un FoMa por punto, salvo los que comparten OI', () => {
+    const otro = { programa: 'Agua Potable' };
+    assert.deepStrictEqual(foliosDeFoma([punto(1, 500473, otro), punto(2, 500474, otro)]), ['500473', '500474']);
+    assert.deepStrictEqual(foliosDeFoma([punto(1, 500473, { ...otro, oi: '900' }), punto(2, 500474, { ...otro, oi: '900' }), punto(3, 500475, otro)]), ['500473', '500475']);
+});
+
+test('sin grupo o con una compuesta en la visita, cada punto conserva su folio; sin folio no aparece nada', () => {
+    assert.deepStrictEqual(foliosDeFoma([punto(1, 11, { grupo: null }), punto(2, 12, { grupo: null })]), ['11', '12']);
+    assert.deepStrictEqual(foliosDeFoma([punto(1, 11), punto(2, 12, { tipo: 'Compuesta' })]), ['11', '12']);
+    assert.deepStrictEqual(foliosDeFoma([punto(1, null), punto(2, 0)]), []);
+});
+
+test('FoMa-19: cada «Otro» marcado guarda lo escrito, sin límite de largo', () => {
+    const largo = 'Llave de paso '.repeat(30).trim();
+    const r = validarDocumento('materiales', { items: {
+        otro_riles: true, otro_riles_texto: `  ${largo}  `,
+        eq_otro: true, eq_otro_2: true, eq_otro_2_texto: 'Dron\nacuático', eq_otro_3: true, eq_otro_3_texto: '   ',
+        otro_aguas_texto: 'sin marcar', casco: true, casco_texto: 'no es un Otro',
+    } });
+    assert.deepStrictEqual(r.campos.items, {
+        otro_riles: true, otro_riles_texto: largo, eq_otro: true,
+        eq_otro_2: true, eq_otro_2_texto: 'Dron acuático', eq_otro_3: true, casco: true,
+    });
 });

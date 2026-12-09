@@ -64,3 +64,33 @@ test('la línea de tiempo dice qué se escribió, cambió o borró', () => {
     });
     assert.equal(texto, 'Informe de laboratorio OI-6-1\nOI: OI-5 cambió a OI-6\nAceites y Grasas (Efluente): H-1\nCinc Total (Efluente): H-1 cambió a H-2\nCobre (Efluente): se borró H-3');
 });
+
+test('corregir o borrar un número que la misma persona guardó hace poco no es una modificación', () => {
+    const actuales = new Map([[clave(1, 10), 'H-1'], [clave(1, 11), 'H-2']]);
+    const corregibles = new Set([clave(1, 10)]);
+    const corregido = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: 'H-9' }], oiAnterior: 'OI-5', oiNuevo: 'OI-5', corregibles });
+    assert.strictEqual(corregido.hayCambios, true);
+    assert.strictEqual(corregido.esModificacion, false);
+    const borrado = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: '' }], oiAnterior: 'OI-5', oiNuevo: 'OI-5', corregibles });
+    assert.strictEqual(borrado.esModificacion, false);
+});
+
+test('un número que no es de esa ventana sigue contando, y mezclar ambos también', () => {
+    const actuales = new Map([[clave(1, 10), 'H-1'], [clave(1, 11), 'H-2']]);
+    const corregibles = new Set([clave(1, 10)]);
+    const otro = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 11, numero: 'H-8' }], oiAnterior: 'OI-5', oiNuevo: 'OI-5', corregibles });
+    assert.strictEqual(otro.esModificacion, true);
+    const mezcla = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: 'H-9' }, { id_agendamam: 1, id_referenciaanalisis: 11, numero: 'H-8' }], oiAnterior: 'OI-5', oiNuevo: 'OI-5', corregibles });
+    assert.strictEqual(mezcla.esModificacion, true);
+});
+
+test('cambiar el OI siempre es una modificación, aunque los números sean corregibles', () => {
+    const actuales = new Map([[clave(1, 10), 'H-1']]);
+    const r = compararInforme({ actuales, nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: 'H-9' }], oiAnterior: 'OI-5', oiNuevo: 'OI-6', corregibles: new Set([clave(1, 10)]) });
+    assert.strictEqual(r.esModificacion, true);
+});
+
+test('sin ventana de corrección (como antes) corregir un número guardado cuenta', () => {
+    const r = compararInforme({ actuales: new Map([[clave(1, 10), 'H-1']]), nuevos: [{ id_agendamam: 1, id_referenciaanalisis: 10, numero: 'H-9' }], oiAnterior: 'OI-5', oiNuevo: 'OI-5' });
+    assert.strictEqual(r.esModificacion, true);
+});

@@ -183,6 +183,9 @@ const enviar = async (idMuestreador, tipo, body = {}) => {
 
     const fila = await filaDe(pool, tipo, campos, visita, { id: Number(idMuestreador), nombre: m.nombre }, momento || new Date());
     const columnas = Object.keys(fila);
+    // Cubre todos los puntos de la visita (mismo centro y día) de este muestreador, también los que ya se muestrearon: antes solo los pendientes,
+    // y los puntos hechos antes de enviar el documento quedaban sin él en «Muestreos completados».
+    const agendas = [...new Set([...visita.agendas, ...(await agendasDeLaVisita(pool, idMuestreador, visita.id_centro, visita.fecha)).map((a) => Number(a.id_agendamam))])];
     const tx = new sql.Transaction(pool);
     await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
@@ -203,7 +206,7 @@ const enviar = async (idMuestreador, tipo, body = {}) => {
             INSERT INTO ${t.tabla} (${columnas.join(', ')}, estado, firma, nombre_firma, fecha_firma, id_usuario_crea, nombre_crea)
             OUTPUT INSERTED.${t.pk} AS id
             VALUES (${columnas.map((_, i) => `@p${i}`).join(', ')}, 'FIRMADA', @firma, @nombre, ISNULL(CONVERT(DATETIME, @firmado + ':00', 120), GETDATE()), 0, @nombre)`)).recordset[0].id);
-        for (const idAgenda of visita.agendas) {
+        for (const idAgenda of agendas) {
             await new sql.Request(tx).input('t', sql.VarChar(12), tipo).input('d', sql.Int, id).input('a', sql.Numeric(10, 0), idAgenda)
                 .query(`INSERT INTO ${LINK} (tipo, id_documento, id_agendamam) VALUES (@t, @d, @a)`);
         }
@@ -222,14 +225,23 @@ const PARTICIPA = '(a.id_muestreador = @m OR a.id_muestreador2 = @m)';
 const vigente = () => `(${Object.entries(TIPOS).map(([tipo, t]) =>
     `(l.tipo = '${tipo}' AND EXISTS (SELECT 1 FROM ${t.tabla} x WHERE x.${t.pk} = l.id_documento AND x.estado <> 'ANULADA'))`).join(' OR ')})`;
 
-/** Los documentos ya enviados que cubren una agenda; solo para quien la instala o la retira. */
+/**
+ * Los documentos previos de la VISITA de una agenda (mismo centro y día, del muestreador que la instala): son por visita, no por punto, así que se ven
+ * igual desde cualquier punto aunque a alguno le falte el enlace. Además los enlazados a la agenda (por si el documento es de otro día). Solo para
+ * quien la instala o la retira.
+ */
 const deAgenda = async (idMuestreador, idAgendamam) => {
     const pool = await getConnection();
+    const visita = Object.entries(TIPOS).map(([tipo, t]) => `
+        SELECT '${tipo}' AS tipo, x.${t.pk} AS id_documento FROM ${t.tabla} x
+        WHERE x.estado <> 'ANULADA' AND x.id_centro = f.id_centro AND x.fecha_visita = a.fecha_muestreo AND x.id_muestreador = a.id_muestreador`).join(' UNION ');
     const r = await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador)).input('a', sql.Numeric(10, 0), Number(idAgendamam)).query(`
-        SELECT l.tipo, l.id_documento FROM ${LINK} l
-        JOIN App_Ma_Agenda_MUESTREOS a ON a.id_agendamam = l.id_agendamam
-        WHERE l.id_agendamam = @a AND ${PARTICIPA} AND ${vigente()}
-        ORDER BY l.tipo`);
+        SELECT DISTINCT d.tipo, d.id_documento FROM App_Ma_Agenda_MUESTREOS a
+        JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
+        CROSS APPLY (${visita}
+            UNION SELECT l.tipo, l.id_documento FROM ${LINK} l WHERE l.id_agendamam = a.id_agendamam AND ${vigente()}) d
+        WHERE a.id_agendamam = @a AND ${PARTICIPA}
+        ORDER BY d.tipo`);
     return r.recordset.map((x) => ({ tipo: x.tipo, hecho: Number(x.id_documento), ...DOCUMENTOS[x.tipo] }));
 };
 
@@ -240,9 +252,12 @@ const pdfMuestreador = async (idMuestreador, tipo, id) => {
     const pool = await getConnection();
     const propio = (await pool.request().input('id', sql.Int, Number(id)).input('m', sql.Numeric(10, 0), Number(idMuestreador))
         .input('t', sql.VarChar(12), tipo)
-        .query(`SELECT 1 AS x FROM ${t.tabla} WHERE ${t.pk} = @id AND (id_muestreador = @m OR EXISTS (
+        .query(`SELECT 1 AS x FROM ${t.tabla} d WHERE d.${t.pk} = @id AND (d.id_muestreador = @m OR EXISTS (
             SELECT 1 FROM ${LINK} l JOIN App_Ma_Agenda_MUESTREOS a ON a.id_agendamam = l.id_agendamam
-            WHERE l.tipo = @t AND l.id_documento = @id AND ${PARTICIPA}))`)).recordset[0];
+            WHERE l.tipo = @t AND l.id_documento = @id AND ${PARTICIPA}) OR EXISTS (
+            -- participa en algún punto de esa visita (mismo centro, día y muestreador de instalación)
+            SELECT 1 FROM App_Ma_Agenda_MUESTREOS a JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
+            WHERE f.id_centro = d.id_centro AND a.fecha_muestreo = d.fecha_visita AND a.id_muestreador = d.id_muestreador AND ${PARTICIPA}))`)).recordset[0];
     if (!propio) throw error('Este documento no es suyo.', 404);
     return crud.pdf(tipo, id);
 };

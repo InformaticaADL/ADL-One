@@ -18,7 +18,11 @@ import { ubicacionDesdeUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
 import { sqlAnalisisVigentes, sqlQuitarSobrantes } from '../utils/analisisDelMuestreo.js';
 import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
+
+// Columnas observaciones_jefaturatecnica y observaciones_coordinador.
+const LARGO_OBSERVACION = 1000;
 import { SQL_VERSION_OI } from '../utils/informeLab.js';
+import { filaVigente, textoCambioFrecuencia, ESTADO_QUITADO, quitadoPorFrecuencia, sqlNoQuitado } from '../utils/frecuenciaAgenda.js';
 
 class FichaIngresoService {
 
@@ -1300,6 +1304,7 @@ class FichaIngresoService {
 
 
             }
+            let cambioFrecuencia = null;
             if (!soloAnalisis) {
             // 4. SMART SYNC AGENDA
             // ---------------------------------------------------------
@@ -1328,6 +1333,16 @@ class FichaIngresoService {
             }
 
             logger.info(`Agenda Sync: Active=${currentCount}, Anuladas=${anuladaRows.length}, New=${newTotalServicios}, Freq=${newFrecuencia}`);
+
+            // Para el historial: qué frecuencia tenía y cuál queda.
+            const anterior = activeRows[0];
+            if (anterior) {
+                const nombres = (await new sql.Request(transaction).query('SELECT id_frecuencia, nombre_frecuencia FROM mae_frecuencia')).recordset;
+                const nombreDe = (idf) => nombres.find((n) => Number(n.id_frecuencia) === Number(idf))?.nombre_frecuencia?.trim();
+                cambioFrecuencia = textoCambioFrecuencia(
+                    { idFrecuencia: anterior.id_frecuencia, nombre: nombreDe(anterior.id_frecuencia), frecuencia: anterior.frecuencia, total: currentCount },
+                    { idFrecuencia: newIdFrecuencia, nombre: nombreDe(newIdFrecuencia), frecuencia: newFrecuencia, total: newTotalServicios });
+            }
 
             // 4.2 Strategy: Update Existing Metadata for ALL overlapping items
             const countToUpdate = Math.min(currentCount, newTotalServicios);
@@ -1448,7 +1463,7 @@ class FichaIngresoService {
                     await reqAnul.query(`
                         UPDATE App_Ma_Agenda_MUESTREOS 
                         SET estado_caso = 'CANCELADO', 
-                            id_estadomuestreo = 99,
+                            id_estadomuestreo = ${ESTADO_QUITADO},
                             frecuencia_correlativo = @new_corr
                         WHERE id_agendamam = @id_ag
                     `);
@@ -1494,7 +1509,7 @@ class FichaIngresoService {
                 accion: 'EDICION_POR_AREA_COMERCIAL',
                 estadoAnterior: 'Modificado',
                 estadoNuevo: 'Pendiente Técnica',
-                observacion: obs // Clean obs
+                observacion: [obs, cambioFrecuencia].filter(Boolean).join('\n')
             });
 
             if (!externa) await transaction.commit();
@@ -1889,9 +1904,18 @@ class FichaIngresoService {
             const requestAgenda = pool.request();
             requestAgenda.input('xunafichacomercial', sql.Numeric(10, 0), id);
             const resultAgenda = await requestAgenda.execute('MAM_FichaComercial_ConsultaComercial_Agenda_MUESTREOS_unaficha');
-            // FIX: SP returns multiple rows (one per frequency change), take the LAST row which has the most recent data
+            // El procedimiento entrega una fila por cada frecuencia que tuvo la ficha, sin decir cuál está cancelada.
             const agendaRows = resultAgenda.recordset || [];
-            ficha.agenda = agendaRows.length > 0 ? agendaRows[agendaRows.length - 1] : {};
+            ficha.agenda = agendaRows.length > 0 ? { ...agendaRows[agendaRows.length - 1] } : {};
+            // La frecuencia vigente es la de las filas no canceladas (también la usa el formulario de edición al guardar).
+            const vigente = filaVigente((await pool.request().input('id', sql.Numeric(10, 0), id).query(`
+                SELECT a.id_frecuencia, a.frecuencia, a.frecuencia_factor, a.total_servicios, a.estado_caso, f.nombre_frecuencia
+                FROM App_Ma_Agenda_MUESTREOS a LEFT JOIN mae_frecuencia f ON f.id_frecuencia = a.id_frecuencia
+                WHERE a.id_fichaingresoservicio = @id ORDER BY a.id_agendamam`)).recordset);
+            if (vigente) {
+                const { estado_caso, ...frecuencia } = vigente;
+                Object.assign(ficha.agenda, frecuencia);
+            }
             logger.info(`Ficha ID ${id} Agenda retrieved.Inspector: ${ficha.agenda.nombre_inspector} `);
 
             // 3. Get Detalle (DET) using legacy SP
@@ -2306,6 +2330,12 @@ class FichaIngresoService {
         return completo;
     }
 
+    // Las observaciones de Técnica y Coordinación tienen un tope en la base: con una más larga SQL Server aborta la transacción.
+    _exigirLargoObservacion(observaciones) {
+        const largo = String(observaciones ?? '').length;
+        if (largo > LARGO_OBSERVACION) throw this._errorDatos(`La observación tiene ${largo} caracteres y el máximo es ${LARGO_OBSERVACION}. Acorte el texto.`);
+    }
+
     // Suma la indicación de Técnica o Coordinación a la ficha, dentro de la misma transacción de su validación
     async _sumarIndicacionMuestreador(transaction, { id, texto, etapa, userId, estado }) {
         if (!String(texto ?? '').trim()) return;
@@ -2399,6 +2429,7 @@ class FichaIngresoService {
     }
 
     async approveFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
@@ -2406,7 +2437,7 @@ class FichaIngresoService {
             await transaction.begin();
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones || '');
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones || '');
             request.input('userId', sql.Numeric(10, 0), user.id);
 
             // Get current state (optional, for history) - Skipping for speed, assume known flow
@@ -2469,7 +2500,7 @@ class FichaIngresoService {
 
             return { success: true, message: 'Ficha aprobada técnica' };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
@@ -2484,6 +2515,7 @@ class FichaIngresoService {
     // mismas observaciones. Se envía un solo aviso (el de la ficha desde la que se aprueba). etapa: 'tecnica' | 'coordinacion'.
     // Una ficha que no es parte de un grupo se aprueba sola.
     async aprobarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
@@ -2529,6 +2561,7 @@ class FichaIngresoService {
     // de la ficha desde la que se rechaza). Una ficha que no es parte de un grupo se rechaza sola.
     async rechazarVisita(id, { observaciones, indicacionMuestreador, etapa }, user) {
         if (!String(observaciones || '').trim()) throw this._errorDatos('Para devolver la visita debe indicar el motivo.');
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const grupo = await this.getGrupoDeFicha(id);
         const ids = grupo ? grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)) : [Number(id)];
@@ -2920,13 +2953,14 @@ class FichaIngresoService {
     }
 
     async rejectFicha(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
         try {
             await transaction.begin();
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones || '');
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones || '');
             // 2 = Rechazada
             await request.query("UPDATE App_Ma_FichaIngresoServicio_ENC SET id_validaciontecnica = 2, estado_ficha = 'Rechazada Técnica', observaciones_jefaturatecnica = @obs WHERE id_fichaingresoservicio = @id");
 
@@ -2985,13 +3019,14 @@ class FichaIngresoService {
 
             return { success: true, message: 'Ficha rechazada' };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
 
 
     async approveCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         await this._exigirFirmaObservadorDeVisita(id);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool); // Require transaction for history consistency
@@ -3011,7 +3046,7 @@ class FichaIngresoService {
 
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones);
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones);
             // We set id_validaciontecnica = 6 (Pendiente Programación)
             // Una ficha que ya tenía fecha y muestreador (volvió a validación por una edición) regresa a «En Proceso»; si no, queda pendiente de programar.
             const yaProgramada = Number((await new sql.Request(transaction).input('pid', sql.Numeric(10, 0), id).query(
@@ -3076,12 +3111,13 @@ class FichaIngresoService {
 
             return { success: true };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
 
     async reviewCoordinacion(id, { observaciones, indicacionMuestreador, sinNotificar = false }, user) {
+        this._exigirLargoObservacion(observaciones);
         const pool = await getConnection();
         const transaction = new sql.Transaction(pool);
 
@@ -3092,7 +3128,7 @@ class FichaIngresoService {
             if (Number(estadoActual.v) === 6) await this._exigirSinEjecucion(transaction, [id], 'devolver la ficha a Comercial');
             const request = new sql.Request(transaction);
             request.input('id', sql.Numeric(10, 0), id);
-            request.input('obs', sql.VarChar(250), observaciones);
+            request.input('obs', sql.VarChar(LARGO_OBSERVACION), observaciones);
             // Reset validacion tecnica? -> 3 (Pendiente Técnica) per requirements? Or 4 (Revisar)? 
             // Previous code said 3. Let's keep 3 (Pendiente Técnica) or introduce 4 (Rechazada Coordinacion / Revisar)
             // Using 4 as per workflow status logic comments
@@ -3154,7 +3190,7 @@ class FichaIngresoService {
 
             return { success: true };
         } catch (error) {
-            await transaction.rollback();
+            await transaction.rollback().catch(() => {});
             throw error;
         }
     }
@@ -3448,6 +3484,7 @@ class FichaIngresoService {
                        MAX(CASE WHEN a.id_estadomuestreo = 3 THEN ${this._sqlFechaReal} END) AS ultimo,
                        MIN(CASE WHEN a.id_estadomuestreo IN (0, 1) THEN ${this._sqlFechaProgramada} END) AS proximo
                 FROM App_Ma_Agenda_MUESTREOS a
+                WHERE ${sqlNoQuitado()}
                 GROUP BY a.id_fichaingresoservicio`);
             const mapa = new Map(res.recordset.map((r) => [Number(r.id), r]));
             const idDe = (r) => parseInt(r.id_fichaingresoservicio || r.fichaingresoservicio || r.id);
@@ -3480,7 +3517,7 @@ class FichaIngresoService {
             LEFT JOIN mae_estadomuestreo e ON e.id_estadomuestreo = a.id_estadomuestreo
             LEFT JOIN mae_muestreador m1 ON m1.id_muestreador = a.id_muestreador
             LEFT JOIN mae_muestreador m2 ON m2.id_muestreador = a.id_muestreador2
-            WHERE a.id_fichaingresoservicio = @f`);
+            WHERE a.id_fichaingresoservicio = @f AND ${sqlNoQuitado()}`);
         const servicios = res.recordset.map((r) => ({
             id_agendamam: r.id_agendamam,
             numero: this._numeroDeServicio(r.frecuencia_correlativo),
@@ -4232,7 +4269,7 @@ class FichaIngresoService {
             });
 
             // 4. Merge baseRows with enrichment data
-            return baseRows.map(row => {
+            return baseRows.filter(row => !quitadoPorFrecuencia(enrichMap[row.id_agendamam])).map(row => {
                 const em = enrichMap[row.id_agendamam] || {};
                 return {
                     ...row,
@@ -5297,7 +5334,7 @@ class FichaIngresoService {
             LEFT JOIN mae_muestreador m1 ON a.id_muestreador = m1.id_muestreador
             LEFT JOIN mae_muestreador m2 ON a.id_muestreador2 = m2.id_muestreador
             LEFT JOIN mae_estadomuestreo e ON a.id_estadomuestreo = e.id_estadomuestreo
-            WHERE a.id_fichaingresoservicio = @id
+            WHERE a.id_fichaingresoservicio = @id AND ${sqlNoQuitado()}
             ORDER BY a.id_agendamam ASC
         `);
         const agenda = agendaRes.recordset;
@@ -5670,7 +5707,7 @@ class FichaIngresoService {
                     LEFT JOIN mae_muestreador m1 ON a.id_muestreador = m1.id_muestreador
                     LEFT JOIN mae_muestreador m2 ON a.id_muestreador2 = m2.id_muestreador
                     LEFT JOIN mae_estadomuestreo e ON a.id_estadomuestreo = e.id_estadomuestreo
-                    WHERE a.id_fichaingresoservicio = @id
+                    WHERE a.id_fichaingresoservicio = @id AND ${sqlNoQuitado()}
                     ORDER BY a.id_agendamam ASC
                 `),
                 this.getHistorial(id)
@@ -5969,6 +6006,43 @@ class FichaIngresoService {
             logger.error('Error updating realizado_por_gem:', error);
             throw error;
         }
+    }
+
+    /**
+     * Deshace «Realizado por GEM» de un muestreo (lo marcado por error). Lo hace la Jefatura Técnica, con un motivo, y queda en el historial de la ficha.
+     * El OI no se toca: se corrige aparte en el informe de laboratorio.
+     */
+    async revertirRealizadoGem(idAgendamam, motivo, user) {
+        const texto = String(motivo ?? '').trim();
+        if (texto.length < 3 || texto.length > 300) throw this._errorDatos('Escriba el motivo (entre 3 y 300 caracteres).');
+        const pool = await getConnection();
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        let previo;
+        try {
+            previo = (await new sql.Request(tx).input('id', sql.Numeric(10, 0), Number(idAgendamam)).query(`
+                SELECT a.id_fichaingresoservicio AS ficha, a.realizado_por_gem AS por, CONVERT(VARCHAR(16), a.fecha_realizado_gem, 120) AS cuando
+                FROM App_Ma_Agenda_MUESTREOS a WITH (UPDLOCK, ROWLOCK) WHERE a.id_agendamam = @id`)).recordset[0];
+            if (!previo) throw this._errorDatos('No se encontró el muestreo.', 404);
+            if (!String(previo.por || '').trim()) throw this._errorDatos('Este muestreo no está marcado como realizado.', 409);
+            await new sql.Request(tx).input('id', sql.Numeric(10, 0), Number(idAgendamam))
+                .query('UPDATE App_Ma_Agenda_MUESTREOS SET realizado_por_gem = NULL, fecha_realizado_gem = NULL WHERE id_agendamam = @id');
+            await this.logHistorial(tx, {
+                idFicha: previo.ficha, idUsuario: user?.id || 0, accion: 'GEM_REVERTIR_REALIZADO', estadoAnterior: 'Realizado por GEM', estadoNuevo: 'Pendiente',
+                observacion: `Se revirtió «Realizado por GEM» (lo había marcado ${previo.por} el ${previo.cuando}). Motivo: ${texto}`,
+            });
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            throw e;
+        }
+        auditService.log({
+            usuario_id: user?.id || 0, area_key: 'medio_ambiente', modulo_nombre: 'Muestreos completados', evento_tipo: 'GEM_REVERTIR_REALIZADO',
+            entidad_nombre: 'App_Ma_Agenda_MUESTREOS', entidad_id: idAgendamam,
+            descripcion_humana: `${user?.nombre_usuario || user?.usuario || 'Un usuario'} revirtió «Realizado por GEM» del muestreo ${idAgendamam}. Motivo: ${texto}`,
+            datos_anteriores: { realizado_por_gem: previo.por, fecha_realizado_gem: previo.cuando }, datos_nuevos: { realizado_por_gem: null }, severidad: 2,
+        });
+        return { success: true };
     }
 
     // Programa (objetivo de muestreo) de una ficha: de él depende el valor por defecto del reparto del OI (ver utils/modoOi.js).

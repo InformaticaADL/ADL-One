@@ -27,6 +27,8 @@ export interface User {
     roles?: string[];
     habilitado?: string;
     ultimo_acceso?: string | null;
+    /** Solo en Usuarios GEM: cuántas empresas ve según la lista oficial de ADL WEB GO. */
+    empresas?: { estado: 'todas' | 'algunas' | 'ninguna' | 'sin_comprobar' | 'inactivo'; n?: number; motivo?: string };
 }
 
 export interface CreateUserData {

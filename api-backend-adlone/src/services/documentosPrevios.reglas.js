@@ -3,7 +3,7 @@
 //   · OI-FoMa-03 (muestreador automático): solo si algún punto es compuesto.
 //   · OI-FoGe-26 (pH, oxígeno y cloro): solo si el servicio mide alguno de esos parámetros, y únicamente esas partes.
 // Ningún campo es obligatorio (decisión del 02-12): el muestreador responde por lo que envía y puede revisarlo antes en la vista previa.
-import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
+import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS, esOtro } from './verificacionTerreno.items.js';
 
 /** Técnicas de terreno de cada parte del OI-FoGe-26. */
 export const TECNICAS = {
@@ -60,7 +60,13 @@ const campos = (origen, claves, max = 40) => {
 
 const materiales = (d) => {
     const marcados = {};
-    ITEMS_MATERIALES.flatMap((g) => g.items).forEach(([clave]) => { if (d.items?.[clave] === true) marcados[clave] = true; });
+    ITEMS_MATERIALES.flatMap((g) => g.items).forEach(([clave]) => {
+        if (d.items?.[clave] !== true) return;
+        marcados[clave] = true;
+        // Sin límite de largo: lo que no cabe en la línea del formulario se imprime completo al final.
+        const escrito = esOtro(clave) ? String(d.items[`${clave}_texto`] ?? '').replace(/\s+/g, ' ').trim() : '';
+        if (escrito) marcados[`${clave}_texto`] = escrito;
+    });
     const caracteristica = CARACTERISTICAS.some(([c]) => c === d.caracteristica) ? d.caracteristica : null;
     const otro = caracteristica === 'OTROS' ? texto(d.caracteristica_otro, 100) : '';
     return {
@@ -137,4 +143,28 @@ export const validarDocumento = (tipo, datos, partes = []) => {
     if (tipo === 'mau') return mau(d);
     if (tipo === 'equipos' && partes.length) return equipos(d, partes);
     return fallo('Formulario desconocido.');
+};
+
+/**
+ * Folios que debe mostrar un documento previo: uno por cada FoMa de sus muestreos, con el mismo reparto que la app (api-app-mam pdf/gruposFoma.js):
+ * en una visita de puntuales comparten FoMa los puntos con el mismo OI y, sin OI, Certificación ASC junta toda la visita; el resto, uno por punto.
+ * Un FoMa compartido lleva el folio del primer punto muestreado.
+ * `agendas`: [{ id, folio, grupo, servicio, programa, tipo, oi, hecho: 'AAAA-MM-DD HH:mm' | null }].
+ */
+export const foliosDeFoma = (agendas = []) => {
+    const visita = (a) => `${a.grupo}-${a.servicio}`;
+    const conCompuesta = new Set(agendas.filter((a) => a.grupo && esCompuesta(a.tipo)).map(visita));
+    const clave = (a) => {
+        if (!a.grupo || conCompuesta.has(visita(a))) return `punto:${a.id}`;
+        const oi = String(a.oi ?? '').trim();
+        if (oi) return `${visita(a)}:oi:${oi}`;
+        return /\bASC\b/i.test(String(a.programa || '')) ? `${visita(a)}:asc` : `punto:${a.id}`;
+    };
+    const antes = (a, b) => String(a.hecho || '9999').localeCompare(String(b.hecho || '9999')) || a.id - b.id;
+    const porFoma = new Map();
+    for (const a of [...agendas].sort(antes)) {
+        const folio = Number(a.folio);
+        if (folio > 0 && !porFoma.has(clave(a))) porFoma.set(clave(a), folio);
+    }
+    return [...new Set(porFoma.values())].sort((a, b) => a - b).map(String);
 };

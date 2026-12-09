@@ -24,6 +24,8 @@ export interface InformeLaboratorio {
     ultimo_evento: number;
     puntos: PuntoInforme[];
     historial: EventoInforme[];
+    /** El OI cambió: el FoMa y la Cadena de Custodia se están regenerando con el nuevo (en segundo plano). */
+    documentos_regenerandose?: boolean;
 }
 export interface GuardarInforme { oi?: string; ultimo_evento: number; numeros: { id_agendamam: number; id_referenciaanalisis: number; numero: string }[] }
 

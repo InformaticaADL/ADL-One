@@ -77,6 +77,8 @@ export const MuestreosEjecutadosListView: React.FC<Props> = ({ onBackToMenu }) =
     const { showToast } = useToast();
     const [muestreos, setMuestreos] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    // Si la lista de empresas de la persona no se pudo comprobar (ADL WEB GO no respondió) no se muestra nada y se explica por qué.
+    const [avisoLista, setAvisoLista] = useState<string | null>(null);
 
     const [realizadoStates, setRealizadoStates] = useState<Record<string, { realizado: boolean, userName: string, fecha: string }>>({});
 
@@ -127,6 +129,7 @@ export const MuestreosEjecutadosListView: React.FC<Props> = ({ onBackToMenu }) =
             else if (response && Array.isArray(response.recordset)) data = response.recordset;
 
             setMuestreos(data || []);
+            setAvisoLista(null);
 
             // Initialize realizadoStates from DB data
             const initialStates: Record<string, { realizado: boolean, userName: string, fecha: string }> = {};
@@ -149,7 +152,14 @@ export const MuestreosEjecutadosListView: React.FC<Props> = ({ onBackToMenu }) =
             setCasoAdlabMap(initialCasos);
         } catch (error) {
             console.error("Error loading muestreos ejecutados:", error);
-            if (!silencioso) showToast({ type: 'error', message: "Error al cargar los muestreos ejecutados" });
+            const respuesta = (error as { response?: { status?: number; data?: { message?: string } } })?.response;
+            if (respuesta?.status === 503) {
+                // En una actualización automática se conserva lo que ya se veía; al abrir o recargar a mano no se muestra nada.
+                if (!silencioso) {
+                    setMuestreos([]);
+                    setAvisoLista(respuesta.data?.message || 'No se pudo comprobar tu lista de empresas. Intenta de nuevo en unos minutos.');
+                }
+            } else if (!silencioso) showToast({ type: 'error', message: "Error al cargar los muestreos ejecutados" });
         } finally {
             if (!silencioso) setLoading(false);
         }
@@ -539,9 +549,21 @@ export const MuestreosEjecutadosListView: React.FC<Props> = ({ onBackToMenu }) =
                             <span className="text-[13px] text-muted-foreground">Cargando registros históricos...</span>
                         </div>
                     </Card>
+                ) : avisoLista ? (
+                    <Card>
+                        <div className="flex flex-col items-center gap-3 p-8 text-center" role="alert">
+                            <p className="text-foreground">{avisoLista}</p>
+                            <Button variant="outline" onClick={() => loadMuestreos()}>Reintentar</Button>
+                        </div>
+                    </Card>
                 ) : displayedGroups.length === 0 ? (
                     <Card>
                         <p className="p-8 text-center text-muted-foreground">No se encontraron muestreos ejecutados.</p>
+                        {hasPermission('GEM_REALIZADO') && (
+                            <p className="px-8 pb-8 text-center text-[13px] text-muted-foreground">
+                                Solo ves los muestreos de las empresas que tienes asignadas. Si esperabas ver alguno, pide que te asignen la empresa.
+                            </p>
+                        )}
                     </Card>
                 ) : (
                     displayedGroups.map((group) => (

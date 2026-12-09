@@ -8,6 +8,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { Radio } from '@/components/ui/radio';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -109,6 +110,10 @@ export const FichaDetailView = () => {
         return () => { vigente = false; };
     }, [idAgendaInforme, oiGuardado]);
     const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+    // Deshacer «Realizado por GEM» (solo Jefatura Técnica): pide un motivo que queda en el historial.
+    const [revertirAbierto, setRevertirAbierto] = useState(false);
+    const [motivoRevertir, setMotivoRevertir] = useState('');
+    const [revirtiendo, setRevirtiendo] = useState(false);
     const [realizadoLoading, setRealizadoLoading] = useState(false);
     const [oiNumero, setOiNumero] = useState('');
     const [oiError, setOiError] = useState('');
@@ -282,6 +287,22 @@ export const FichaDetailView = () => {
             setActiveSubmodule('gem-muestreos-completados');
         } else {
             setActiveSubmodule('ma-fichas-ingreso');
+        }
+    };
+
+    const handleRevertirRealizado = async () => {
+        if (!ficha?.id_agendamam || motivoRevertir.trim().length < 3) return;
+        setRevirtiendo(true);
+        try {
+            await fichaService.revertirRealizadoGem(Number(ficha.id_agendamam), motivoRevertir.trim());
+            setRealizadoGem(null);
+            setRevertirAbierto(false);
+            setMotivoRevertir('');
+            showToast({ type: 'success', message: 'Se revirtió «Realizado por GEM». El OI no cambió.' });
+        } catch (e) {
+            showToast({ type: 'error', message: (e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'No se pudo revertir.' });
+        } finally {
+            setRevirtiendo(false);
         }
     };
 
@@ -606,6 +627,9 @@ export const FichaDetailView = () => {
                                             <span className="text-[10px] font-semibold text-success">✓ Confirmado</span>
                                             <span className="text-[10px] text-muted-foreground"><strong>Por:</strong> {realizadoGem.userName}</span>
                                             <span className="text-[10px] text-muted-foreground"><strong>Fecha:</strong> {realizadoGem.fecha}</span>
+                                            {hasPermission('GEM_USUARIOS') && (
+                                                <Button variant="outline" size="sm" className="mt-1 h-7 px-2 text-[11px]" onClick={() => setRevertirAbierto(true)}>Revertir</Button>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -613,6 +637,26 @@ export const FichaDetailView = () => {
                         )}
                     </div>
             </div>
+
+            {/* Deshacer «Realizado por GEM»: motivo obligatorio */}
+            <Dialog open={revertirAbierto} onOpenChange={(abierto) => { if (!abierto && !revirtiendo) { setRevertirAbierto(false); setMotivoRevertir(''); } }}>
+                <DialogContent className="max-w-[460px]">
+                    <DialogHeader>
+                        <DialogTitle>Revertir «Realizado por GEM»</DialogTitle>
+                    </DialogHeader>
+                    <div className="flex flex-col gap-3 text-sm">
+                        <p className="m-0 text-muted-foreground">El muestreo vuelve a «Listo para marcar». El OI no se cambia (se corrige aparte, en el informe de laboratorio). Queda registrado en el historial con su motivo.</p>
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Motivo</span>
+                            <Textarea rows={3} maxLength={300} value={motivoRevertir} onChange={(e) => setMotivoRevertir(e.target.value)} placeholder="Por qué se revierte" autoFocus />
+                        </label>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" disabled={revirtiendo} onClick={() => { setRevertirAbierto(false); setMotivoRevertir(''); }}>Cancelar</Button>
+                        <Button variant="destructive" disabled={revirtiendo || motivoRevertir.trim().length < 3} onClick={handleRevertirRealizado}>{revirtiendo ? 'Revirtiendo…' : 'Revertir'}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Modal de confirmación Realizado por GEM + OI */}
             <Dialog
@@ -1435,6 +1479,9 @@ function SectionDivider({ label }: { label: string }) {
     );
 }
 
+// Un muestreo puntual no tiene inicio ni término: es una sola medición («muestreo»). El nombre del archivo trae «inicio» porque así lo guarda la app.
+const etiquetaDeFoto = (parametro: string, puntual: boolean) => (puntual ? parametro.replace(/^(pH|Temperatura)\s+inicio$/i, '$1 muestreo') : parametro);
+
 function MedicionPhotoGrid({ fotos, mostrarFase, onOpen }: { fotos: { ruta: string; parametro: string; fase: string | null }[]; mostrarFase: boolean; onOpen: (url: string) => void }) {
     if (!fotos || fotos.length === 0) {
         return <span className="text-[13px] italic text-muted-foreground">No hay fotos de mediciones.</span>;
@@ -1443,15 +1490,16 @@ function MedicionPhotoGrid({ fotos, mostrarFase, onOpen }: { fotos: { ruta: stri
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
             {fotos.map((foto, idx) => {
                 const url = `${apiClient.defaults.baseURL}${foto.ruta}`;
+                const etiqueta = etiquetaDeFoto(foto.parametro, !mostrarFase); // sin fases = punto puntual
                 return (
                     <Card key={idx} className="cursor-pointer p-1 transition-shadow hover:shadow-md" onClick={() => onOpen(url)}>
                         <img
                             src={url}
                             className="h-[140px] w-full rounded object-cover"
                             onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400x300?text=Sin+Imagen'; }}
-                            alt={foto.parametro}
+                            alt={etiqueta}
                         />
-                        <span className="mt-1 block truncate px-1 text-xs font-medium" title={foto.parametro}>{foto.parametro}</span>
+                        <span className="mt-1 block truncate px-1 text-xs font-medium" title={etiqueta}>{etiqueta}</span>
                         {mostrarFase && foto.fase && <span className="block px-1 text-[10px] capitalize text-muted-foreground">{foto.fase === 'instalacion' ? 'Instalación' : 'Retiro'}</span>}
                     </Card>
                 );

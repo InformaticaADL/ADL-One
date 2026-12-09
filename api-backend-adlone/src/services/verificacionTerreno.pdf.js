@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { nuevoDoc, rect, textoEnCaja, encabezado, pie, texto, NEGRO, imagenFirma, dibujarFirma } from './fichasEquipo.pdf.js';
-import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, DISPOSICION_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
+import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, DISPOSICION_MATERIALES, CARACTERISTICAS, esOtro } from './verificacionTerreno.items.js';
 
 // Los tres formularios de terreno de G.C. Medio Ambiente, réplica de sus Word (carta vertical):
 //   OI-FoGe-26 v07 (pH/oxígeno/cloro) · OI-FoMa-03 v06 (muestreador automático) · OI-FoMa-19 v00 (materiales y EPP)
@@ -59,7 +59,13 @@ const escribir = (doc, str, x, y, { size = 7, bold = false, oblique = false, wid
 /** Valor escrito sobre una línea, como un campo del formulario impreso. */
 const campoLinea = (doc, x1, x2, y, valor) => {
     linea(doc, x1, x2, y);
-    if (texto(valor)) escribir(doc, texto(valor), x1 + 2, y - 10, { size: 8, width: x2 - x1 - 4 });
+    const t = texto(valor);
+    if (!t) return;
+    // Un valor largo (varios folios) se achica para que quepa en la línea sin montarse sobre lo de abajo.
+    const ancho = x2 - x1 - 4;
+    let size = 8;
+    while (size > 5 && doc.font('Helvetica').fontSize(size).widthOfString(t) > ancho) size -= 0.5;
+    escribir(doc, t, x1 + 2, y - 10, { size, width: ancho });
 };
 
 /** Casilla con ✓ o ✗ dibujados (para la nota «Marcar con una … si cumple»). */
@@ -352,13 +358,28 @@ export const pdfVerifMau = (d = {}) => {
 // ─── OI-FoMa-19 · Materiales y EPP ───────────────────────────────────────────
 
 const ETIQUETAS_MATERIALES = new Map(ITEMS_MATERIALES.flatMap(({ items }) => items));
+const GRUPO_DE = new Map(ITEMS_MATERIALES.flatMap(({ grupo, items }) => items.map(([clave]) => [clave, grupo])));
 const PUNTOS = '……………………………………';
+
+/**
+ * Qué se imprime en una línea «Otro…»: los puntos, o lo escrito (achicado si hace falta). Si ni así cabe,
+ * la línea remite a un detalle bajo las tablas donde va completo.
+ */
+const lineaOtro = (doc, ancho, escrito, detalle, grupo) => {
+    if (!escrito) return { etq: `Otro${PUNTOS}`, size: 6.8 };
+    const etq = `Otro: ${escrito}`;
+    for (let size = 6.8; size >= 5.4; size -= 0.35) {
+        if (doc.font('Helvetica').fontSize(size).widthOfString(etq) <= ancho - 2) return { etq, size };
+    }
+    detalle.push({ grupo, escrito });
+    return { etq: `Otro: ver detalle ${detalle.length}`, size: 6.8 };
+};
 
 /**
  * Tabla de tres columnas (ítem + casilla), fila por fila según DISPOSICION_MATERIALES.
  * `titulos` = encabezados en negrita de las tres columnas (o null para no dibujar fila de encabezado).
  */
-const tablaMateriales = (doc, y, columnas, marcados, { titulos = null, hFila = 10.25 } = {}) => {
+const tablaMateriales = (doc, y, columnas, marcados, { titulos = null, hFila = 10.25, detalle = [] } = {}) => {
     const col = [72, 214, 228, 388, 402, 546, 565];
     if (titulos) {
         titulos.forEach((t, k) => {
@@ -378,9 +399,11 @@ const tablaMateriales = (doc, y, columnas, marcados, { titulos = null, hFila = 1
             rect(doc, xC, y, xF - xC, hFila, 0.5);
             if (!e) return;
             if (e.titulo) { textoEnCaja(doc, xL, y, xC - xL, hFila, e.titulo, { size: 6.8, bold: true, align: 'left', pad: 2 }); return; }
-            const etq = e.texto || ETIQUETAS_MATERIALES.get(e) || e;
-            textoEnCaja(doc, xL, y, xC - xL, hFila, etq === 'Otro' ? `Otro${PUNTOS}` : etq, { size: 6.8, align: 'left', pad: 2 });
-            if (typeof e === 'string' && marcados?.[e]) textoEnCaja(doc, xC, y, xF - xC, hFila, 'X', { size: 7, bold: true, pad: 0 });
+            let etq = ETIQUETAS_MATERIALES.get(e) || e;
+            let size = 6.8;
+            if (esOtro(e)) ({ etq, size } = lineaOtro(doc, xC - xL - 4, marcados?.[e] ? texto(marcados[`${e}_texto`]) : '', detalle, GRUPO_DE.get(e)));
+            textoEnCaja(doc, xL, y, xC - xL, hFila, etq, { size, align: 'left', pad: 2 });
+            if (marcados?.[e]) textoEnCaja(doc, xC, y, xF - xC, hFila, 'X', { size: 7, bold: true, pad: 0 });
         });
         y += hFila;
     }
@@ -431,12 +454,32 @@ export const pdfListaMateriales = (d = {}) => {
     y += 9.5 + 14;
 
     // Las tres columnas de materiales y, debajo, los equipos e instrumentos.
-    y = tablaMateriales(doc, y, DISPOSICION_MATERIALES.principal, v.items, { titulos: ['SEGURIDAD', 'RILES', 'IMPLEMENTOS GENERALES\nMUESTREO'] });
+    const detalle = [];
+    y = tablaMateriales(doc, y, DISPOSICION_MATERIALES.principal, v.items, { detalle, titulos: ['SEGURIDAD', 'RILES', 'IMPLEMENTOS GENERALES\nMUESTREO'] });
     escribir(doc, 'EQUIPOS E INSTRUMENTOS TERRENO', 0, y + 10, { size: 6.8, bold: true, width: 612, align: 'center' });
-    y = tablaMateriales(doc, y + 20, DISPOSICION_MATERIALES.equipos, v.items);
+    y = tablaMateriales(doc, y + 20, DISPOSICION_MATERIALES.equipos, v.items, { detalle });
+
+    // Detalle de los «Otro» que no cupieron en su línea; sigue en otra hoja si no alcanza.
+    if (detalle.length) y += 10;
+    detalle.forEach(({ grupo, escrito }, i) => {
+        const entero = `Detalle ${i + 1} (${grupo}): ${escrito}`;
+        doc.font('Helvetica').fontSize(6.8);
+        let resto = entero.split(' ');
+        while (resto.length) {
+            // Se corta por palabras en renglones para poder pasar de hoja en medio de un texto muy largo.
+            let n = 1;
+            while (n < resto.length && doc.widthOfString(resto.slice(0, n + 1).join(' ')) <= W - 4) n += 1;
+            if (y + 9 > LIMITE) { y = nuevaHoja(doc, F, d.encabezado); doc.font('Helvetica').fontSize(6.8); }
+            escribir(doc, resto.slice(0, n).join(' '), X, y, { size: 6.8, width: W });
+            resto = resto.slice(n);
+            y += 9;
+        }
+    });
 
     // La imagen de la firma sube 46 pt sobre su línea: con menos separación tapa las últimas filas de la tabla.
-    firmaFinal(doc, Math.max(y + 48, 625), v, 202, 409);
+    let yFirma = Math.max(y + 48, 625);
+    if (yFirma + 18 > LIMITE) yFirma = nuevaHoja(doc, F, d.encabezado) + 60;
+    firmaFinal(doc, yFirma, v, 202, 409);
     pie(doc, F);
     doc.end();
     return listo;

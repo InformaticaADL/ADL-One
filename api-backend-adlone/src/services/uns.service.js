@@ -13,8 +13,9 @@ const EVENTOS_GEM_POR_EMPRESA = new Set(['FICHA_MUESTREO_COMPLETADO']);
 
 class UnsService {
     /**
-     * Quita de los destinatarios a las personas GEM que no ven la empresa de la ficha. Quien no tiene empresas asignadas ve todas (igual que en
-     * Muestreos Ejecutados) y se queda. Las personas que no son GEM no se tocan.
+     * Quita de los destinatarios a las personas GEM que no ven la empresa de la ficha (lista oficial de ADL WEB GO; sin asignaciones no ven ninguna).
+     * Si no se puede comprobar la lista de alguien, tampoco se le avisa: mejor un aviso menos que mostrar una empresa que no le corresponde.
+     * Las personas que no son GEM no se tocan.
      */
     async _filtrarGemPorEmpresa(pool, recipientsById, context, codigoEvento) {
         if (!EVENTOS_GEM_POR_EMPRESA.has(codigoEvento) || recipientsById.size === 0) return;
@@ -29,11 +30,17 @@ class UnsService {
             const gem = await pool.request().input('rol', sql.Numeric(10, 0), ROL_GEM)
                 .query(`SELECT id_usuario FROM rel_usuario_rol WHERE id_rol = @rol AND id_usuario IN (${ids.join(',')})`);
             let quitados = 0;
+            let sinComprobar = 0;
             for (const { id_usuario } of gem.recordset) {
-                const v = await gemUsuariosService.getEmpresasVisibles(id_usuario);
-                if (v.restringido && !v.ids.includes(idEmpresa)) { recipientsById.delete(Number(id_usuario)); quitados++; }
+                try {
+                    const v = await gemUsuariosService.getEmpresasVisibles(id_usuario);
+                    if (v.restringido && !v.ids.includes(idEmpresa)) { recipientsById.delete(Number(id_usuario)); quitados++; }
+                } catch (e) {
+                    recipientsById.delete(Number(id_usuario)); sinComprobar++;
+                }
             }
             if (quitados) logger.info(`UNS: ${codigoEvento} no avisa a ${quitados} persona(s) GEM que no ven la empresa ${idEmpresa}`);
+            if (sinComprobar) logger.warn(`UNS: ${codigoEvento} no avisa a ${sinComprobar} persona(s) GEM porque no se pudo comprobar su lista de empresas (ADL WEB GO no respondió)`);
         } catch (e) {
             logger.warn(`UNS: no se pudo filtrar a las personas GEM por empresa (${e.message}); se avisa como antes`);
         }

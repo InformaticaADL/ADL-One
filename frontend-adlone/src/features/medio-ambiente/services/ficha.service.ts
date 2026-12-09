@@ -38,6 +38,11 @@ export const fichaService = {
         const response = await apiClient.patch(`/api/fichas/agenda/${idAgendamam}/realizado-gem`, { isRealizado });
         return response.data;
     },
+    // Deshace «Realizado por GEM» (solo la Jefatura Técnica); el motivo queda en el historial de la ficha. El OI no se toca.
+    revertirRealizadoGem: async (idAgendamam: number, motivo: string) => {
+        const response = await apiClient.post(`/api/fichas/agenda/${idAgendamam}/revertir-realizado`, { motivo });
+        return response.data;
+    },
     // alcance: 'punto' (solo este), 'visita' (todos los puntos) o 'puntos' (los de idsAgenda). Sin él, el valor por defecto del programa.
     updateCasoAdlab: async (idAgendamam: number, casoAdlab: string, opciones?: { alcance?: 'punto' | 'visita' | 'puntos'; idsAgenda?: number[] }) => {
         const response = await apiClient.patch(`/api/fichas/agenda/${idAgendamam}/caso-adlab`, { casoAdlab, ...(opciones || {}) });

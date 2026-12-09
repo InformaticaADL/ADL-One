@@ -4,7 +4,7 @@ import { getConnection } from '../config/database.js';
 import logger from '../utils/logger.js';
 import gemUsuariosService from './gemUsuarios.service.js';
 import fichaService from './ficha.service.js';
-import { clave, compararInforme, versionSiguiente, normalizarOi, oiConSufijo, textoDeCambios } from '../utils/informeLab.js';
+import { clave, compararInforme, versionSiguiente, normalizarOi, oiConSufijo, textoDeCambios, MINUTOS_PARA_CORREGIR } from '../utils/informeLab.js';
 
 // Número de informe de laboratorio por parámetro (Muestreos completados, GEM). Tablas: migrations/2026-11-30-informe-laboratorio.sql.
 // El informe es el de un OI: en Certificación ASC un OI cubre todos los puntos de la visita; en los demás programas cada muestreo tiene el suyo.
@@ -30,11 +30,7 @@ const leerInforme = async (req, idAgendamam) => {
 };
 
 /** Un usuario GEM con empresas asignadas solo ve los informes de esas empresas. */
-const exigirEmpresa = async (user, agendas) => {
-    if (!user?.id || !(await gemUsuariosService.isGemUser(user.id))) return;
-    const { restringido, ids } = await gemUsuariosService.getEmpresasVisibles(user.id);
-    if (restringido && agendas.some((a) => !ids.map(Number).includes(Number(a.id_empresa)))) throw error('No tiene acceso a los muestreos de esta empresa.', 403);
-};
+const exigirEmpresa = (user, agendas) => gemUsuariosService.exigirEmpresas(user, agendas.map((a) => a.id_empresa));
 
 const leerParametros = async (req, agendas) => (await req().query(`
     SELECT a.id_agendamam, r.id_referenciaanalisis, r.id_laboratorioensayo, LTRIM(RTRIM(t.nombre_tecnica)) AS parametro,
@@ -49,6 +45,12 @@ const leerParametros = async (req, agendas) => (await req().query(`
 const leerNumeros = async (req, agendas) => new Map((await req().query(
     `SELECT id_agendamam, id_referenciaanalisis, numero_informe FROM mae_informe_lab WHERE id_agendamam IN (${lista(agendas)})`
 )).recordset.map((x) => [clave(x.id_agendamam, x.id_referenciaanalisis), x.numero_informe]));
+
+/** Números que ESTA persona guardó hace poco: los puede corregir (o borrar) sin que cuente como una modificación del informe. */
+const leerCorregibles = async (req, agendas, idUsuario) => new Set((await req().input('u', sql.Numeric(10, 0), Number(idUsuario) || 0).input('min', sql.Int, MINUTOS_PARA_CORREGIR).query(
+    `SELECT id_agendamam, id_referenciaanalisis FROM mae_informe_lab
+     WHERE id_agendamam IN (${lista(agendas)}) AND id_usuario = @u AND fecha_modificacion >= DATEADD(MINUTE, -@min, GETDATE())`
+)).recordset.map((x) => clave(x.id_agendamam, x.id_referenciaanalisis)));
 
 const leerVersion = async (req, agendas) => (await req().query(
     `SELECT ISNULL(MAX(version), 0) AS version, ISNULL(MAX(id_evento), 0) AS ultimo FROM mae_informe_lab_evento WHERE id_agendamam IN (${lista(agendas)})`
@@ -104,6 +106,7 @@ const informeLaboratorioService = {
 
     /** body: { oi?, numeros: [{ id_agendamam, id_referenciaanalisis, numero }], ultimo_evento } */
     async guardar(idAgendamam, body = {}, user) {
+        let cambioDeOi = null; // agendas del informe si este guardado cambió el OI (hay que regenerar sus documentos)
         const pool = await getConnection();
         const previo = await leerInforme(() => pool.request(), idAgendamam);
         await exigirEmpresa(user, previo.agendas);
@@ -125,7 +128,8 @@ const informeLaboratorioService = {
 
             // Sin OI no se asigna desde aquí: se ingresa al marcar «Realizado por GEM».
             const oiNuevo = !oi || body.oi === undefined || body.oi === null || String(body.oi).trim() === '' ? oi : normalizarOi(body.oi);
-            const resultado = compararInforme({ actuales: await leerNumeros(req, agendas), nuevos, oiAnterior: oi, oiNuevo });
+            const resultado = compararInforme({ actuales: await leerNumeros(req, agendas), nuevos, oiAnterior: oi, oiNuevo, corregibles: await leerCorregibles(req, agendas, user?.id) });
+            cambioDeOi = resultado.cambiaOi ? agendas.map((a) => Number(a.id_agendamam)) : null;
             if (!resultado.hayCambios) { await tx.rollback(); return this.obtener(idAgendamam, user); }
 
             if (resultado.cambiaOi) {
@@ -171,7 +175,26 @@ const informeLaboratorioService = {
             try { await tx.rollback(); } catch { /* ya revertida */ }
             throw e;
         }
-        return this.obtener(idAgendamam, user);
+        // El FoMa y la Cadena de Custodia llevan el OI en su encabezado: si cambió, se regeneran con el nuevo (en segundo plano, no hacen esperar el guardado).
+        if (cambioDeOi) this._regenerarDocumentosPorOi(cambioDeOi);
+        const informe = await this.obtener(idAgendamam, user);
+        return cambioDeOi ? { ...informe, documentos_regenerandose: true } : informe;
+    },
+
+    /** Regenera FoMa y Cadena de los muestreos de un informe, uno tras otro. Si falla alguno se anota y se sigue: el OI ya quedó guardado. */
+    _regenerarDocumentosPorOi(agendas) {
+        (async () => {
+            for (const id of agendas) {
+                try {
+                    const r = await fichaService.regenerarDocumentos(id, { foma: true, cadena: true });
+                    const fallos = ['foma', 'cadena'].filter((k) => r?.[k] && r[k].ok === false).map((k) => `${k}: ${r[k].error}`);
+                    if (fallos.length) logger.warn(`OI cambiado: no se regeneró todo en la agenda ${id} (${fallos.join('; ')})`);
+                    else logger.info(`OI cambiado: documentos regenerados en la agenda ${id}`);
+                } catch (e) {
+                    logger.warn(`OI cambiado: no se pudieron regenerar los documentos de la agenda ${id}: ${e.message}`);
+                }
+            }
+        })();
     },
 
     /** Muestreos con su OI antes de asignarlo con «Realizado por GEM» (para saber después cuáles eran nuevos y cuáles cambiaron). */

@@ -75,7 +75,7 @@ export const GcListaMaterialesPage: React.FC<{ onBack: () => void }> = ({ onBack
                                             disabled={!editable}
                                             className="h-3.5 w-3.5"
                                         />
-                                        <span>{etiqueta}</span>
+                                        <span>{etiqueta}{marcados[clave] && datos.items?.[`${clave}_texto`] ? `: ${datos.items[`${clave}_texto`]}` : ''}</span>
                                     </label>
                                 ))}
                             </div>

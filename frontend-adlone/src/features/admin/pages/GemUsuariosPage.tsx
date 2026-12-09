@@ -33,6 +33,7 @@ import type { User, CreateUserData, UpdateUserData } from '../services/rbac.serv
 import { catalogosService } from '../../medio-ambiente/services/catalogos.service';
 import { useToast } from '../../../contexts/ToastContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { GemEmpresasCard } from '../components/GemEmpresasCard';
 
 interface Props {
     onBack?: () => void;
@@ -350,15 +351,18 @@ export const GemUsuariosPage: React.FC<Props> = ({ onBack }) => {
                         </Card>
                     </div>
 
-                    <Card className="h-fit lg:sticky lg:top-4">
-                        <CardHeader>
-                            <CardTitle>Empresas que ve</CardTitle>
-                            <CardDescription>
-                                Las empresas que este usuario ve en Muestreos Ejecutados se definen en ADL WEB GO, en Administración → Resp. solicitudes.
-                                Si no tiene empresas asignadas allí, ve todas.
-                            </CardDescription>
-                        </CardHeader>
-                    </Card>
+                    {editingUser ? (
+                        <GemEmpresasCard idUsuario={editingUser.id_usuario} />
+                    ) : (
+                        <Card className="h-fit lg:sticky lg:top-4">
+                            <CardHeader>
+                                <CardTitle>Empresas que ve</CardTitle>
+                                <CardDescription>
+                                    Primero crea el usuario; después podrás asignarle las empresas que verá. Mientras no tenga empresas asignadas no ve ninguna.
+                                </CardDescription>
+                            </CardHeader>
+                        </Card>
+                    )}
                 </div>
 
                 <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex justify-end gap-2 border-t border-border bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
@@ -421,6 +425,22 @@ export const GemUsuariosPage: React.FC<Props> = ({ onBack }) => {
             accessorFn: (u) => u.nombre_cargo || '',
             sortingFn: (a, b) => localeSort(a.getValue('cargo'), b.getValue('cargo')),
             cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.nombre_cargo || '-'}</span>,
+        },
+        {
+            id: 'empresas',
+            header: 'Empresas',
+            // Ordena de menos a más: primero quienes no ven ninguna (lo que más hay que atender)
+            accessorFn: (u) => ({ ninguna: 0, sin_comprobar: 1, algunas: 2 + (u.empresas?.n ?? 0) / 1000, todas: 3, inactivo: 4 })[u.empresas?.estado ?? 'inactivo'],
+            cell: ({ row }) => {
+                const e = row.original.empresas;
+                if (!e || e.estado === 'inactivo') return <span className="text-sm text-muted-foreground">-</span>;
+                if (e.estado === 'todas') return <Badge variant="secondary">Todas</Badge>;
+                if (e.estado === 'algunas') return <span className="text-sm tabular-nums text-foreground">{e.n === 1 ? '1 empresa' : `${e.n} empresas`}</span>;
+                if (e.estado === 'ninguna') {
+                    return <Badge variant="destructive" title="Sin empresas asignadas">Sin empresas</Badge>;
+                }
+                return <span className="text-sm text-muted-foreground" title="ADL WEB GO no respondió: no se pudo comprobar">Sin comprobar</span>;
+            },
         },
         {
             id: 'estado',

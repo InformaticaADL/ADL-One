@@ -3,6 +3,7 @@ import { getConnection } from '../config/database.js';
 import revisionDocumentalService from './revisionDocumental.service.js';
 import { pdfVerifEquipos, pdfVerifMau, pdfListaMateriales } from './verificacionTerreno.pdf.js';
 import { datosDeFolio } from './verificacionTerreno.service.js';
+import { foliosDeFoma } from './documentosPrevios.reglas.js';
 
 // CRUD de los tres formularios de terreno. Comparten forma (se crean desde un folio, se guardan como
 // borrador, se firman y se pueden anular), así que el tipo sólo cambia tabla, columnas y generador de PDF.
@@ -66,14 +67,22 @@ export const TIPOS = {
     },
 };
 
-/** Folios OI-FoMa-01 de los muestreos que cubre un documento, o null si aún no tienen. */
+/** Folios de los FoMa (OI-FoMa-01) de los muestreos que cubre un documento, o null si aún no tienen. */
 const foliosDeSusMuestreos = async (tipo, id) => {
     const pool = await getConnection();
     const r = await pool.request().input('t', sql.VarChar(12), tipo).input('d', sql.Int, Number(id)).query(`
-        SELECT DISTINCT a.Folio AS folio FROM mae_ma_documento_servicio l
+        SELECT a.id_agendamam AS id, a.Folio AS folio, gf.id_grupo AS grupo, LTRIM(RTRIM(a.frecuencia_correlativo)) AS correlativo,
+               o.nombre_objetivomuestreo_ma AS programa, f.tipo_fichaingresoservicio AS tipo, a.caso_adlab AS oi,
+               CASE WHEN YEAR(a.ma_muestreo_fechai) > 1900 AND NULLIF(LTRIM(CONVERT(VARCHAR(8), a.ma_muestreo_horai)), '') IS NOT NULL
+                    THEN CONVERT(VARCHAR(10), a.ma_muestreo_fechai, 23) + ' ' + LEFT(LTRIM(CONVERT(VARCHAR(8), a.ma_muestreo_horai)), 5) END AS hecho
+        FROM mae_ma_documento_servicio l
         JOIN App_Ma_Agenda_MUESTREOS a ON a.id_agendamam = l.id_agendamam
-        WHERE l.tipo = @t AND l.id_documento = @d AND a.Folio IS NOT NULL ORDER BY a.Folio`);
-    return r.recordset.map((x) => String(x.folio).trim()).filter((f) => f && f !== '0').join(', ') || null;
+        JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
+        LEFT JOIN mae_objetivomuestreo_ma o ON o.id_objetivomuestreo_ma = f.id_objetivomuestreo_ma
+        LEFT JOIN App_Ma_GrupoMuestreo_Ficha gf ON gf.id_fichaingresoservicio = a.id_fichaingresoservicio
+        WHERE l.tipo = @t AND l.id_documento = @d AND a.Folio IS NOT NULL`);
+    const agendas = r.recordset.map((x) => ({ ...x, id: Number(x.id), servicio: String(x.correlativo || '').split('-')[1] }));
+    return foliosDeFoma(agendas).join(', ') || null;
 };
 
 const tipoDe = (nombre) => TIPOS[nombre] || (() => { throw error('Formulario desconocido.', 404); })();

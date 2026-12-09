@@ -1,6 +1,7 @@
 // Reglas del número de informe de laboratorio (Muestreos completados, GEM). Un «guardado» es una intervención del informe:
 //   · la primera carga, y completar parámetros que estaban vacíos, no cuentan;
-//   · cambiar o borrar un número ya guardado, o cambiar el OI, sube el sufijo del OI en uno (OI-12345-1, -2…), sin importar cuántos parámetros toque.
+//   · cambiar o borrar un número ya guardado, o cambiar el OI, sube el sufijo del OI en uno (OI-12345-1, -2…), sin importar cuántos parámetros toque;
+//   · salvo corregir un error de tipeo: un número que la MISMA persona guardó hace menos de 30 minutos se puede corregir o borrar sin subir el sufijo.
 // Los números también se pueden cargar antes de que exista el OI: se cuentan modificaciones solo desde que el muestreo tiene uno.
 
 const LARGO_OI = 10; // App_Ma_Agenda_MUESTREOS.caso_adlab
@@ -9,6 +10,9 @@ export const LARGO_NUMERO = 50;
 export const clave = (idAgenda, idReferencia) => `${Number(idAgenda)}|${Number(idReferencia)}`;
 
 const limpio = (v) => String(v ?? '').trim().slice(0, LARGO_NUMERO);
+
+/** Minutos desde que alguien guardó un número durante los que esa misma persona lo puede corregir sin que cuente como modificación. */
+export const MINUTOS_PARA_CORREGIR = 30;
 
 /** «12345» u «oi-12345» → «OI-12345»; vacío si no viene. */
 export const normalizarOi = (valor) => {
@@ -22,9 +26,10 @@ export const normalizarOi = (valor) => {
 
 /**
  * actuales: Map clave → número guardado. nuevos: [{ id_agendamam, id_referenciaanalisis, numero }] (solo los que se envían).
+ * corregibles: Set de claves que la misma persona guardó hace menos de MINUTOS_PARA_CORREGIR (corregirlas o borrarlas no es una modificación).
  * Devuelve los cambios reales y si el guardado es una modificación.
  */
-export const compararInforme = ({ actuales, nuevos, oiAnterior, oiNuevo }) => {
+export const compararInforme = ({ actuales, nuevos, oiAnterior, oiNuevo, corregibles = new Set() }) => {
     const cambios = [];
     for (const x of nuevos) {
         const antes = actuales.get(clave(x.id_agendamam, x.id_referenciaanalisis)) || '';
@@ -32,7 +37,7 @@ export const compararInforme = ({ actuales, nuevos, oiAnterior, oiNuevo }) => {
         if (antes !== despues) cambios.push({ id_agendamam: Number(x.id_agendamam), id_referenciaanalisis: Number(x.id_referenciaanalisis), antes, despues });
     }
     const cambiaOi = !!oiNuevo && !!oiAnterior && oiNuevo !== oiAnterior;
-    return { cambios, cambiaOi, hayCambios: cambios.length > 0 || cambiaOi, esModificacion: cambiaOi || (!!oiAnterior && cambios.some((c) => c.antes !== '')) };
+    return { cambios, cambiaOi, hayCambios: cambios.length > 0 || cambiaOi, esModificacion: cambiaOi || (!!oiAnterior && cambios.some((c) => c.antes !== '' && !corregibles.has(clave(c.id_agendamam, c.id_referenciaanalisis)))) };
 };
 
 export const versionSiguiente = (actual, esModificacion) => Number(actual || 0) + (esModificacion ? 1 : 0);

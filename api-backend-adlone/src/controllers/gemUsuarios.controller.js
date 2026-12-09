@@ -126,6 +126,49 @@ class GemUsuariosController {
         }
     }
 
+    // Empresas que ve la persona: se asignan aquí, por empresa del laboratorio, y se reflejan en ADL WEB GO (Resp. solicitudes).
+    async getEmpresas(req, res) {
+        try {
+            const { id } = req.params;
+            if (!(await assertIsGemUser(res, id))) return;
+            return successResponse(res, await gemUsuariosService.getAsignacion(id));
+        } catch (error) {
+            if (error.statusCode && error.statusCode < 600) return errorResponse(res, error.message, error.statusCode);
+            return errorResponse(res, 'Error al leer las empresas del usuario', 500);
+        }
+    }
+
+    async setEmpresas(req, res) {
+        try {
+            const { id } = req.params;
+            if (!(await assertIsGemUser(res, id))) return;
+            const ids = req.body?.ids_empresa ?? [];
+            const veTodas = req.body?.ve_todas === true;
+            if (!Array.isArray(ids) || ids.some((n) => !Number.isInteger(Number(n)) || Number(n) <= 0)) {
+                return errorResponse(res, 'La lista de empresas no es válida', 400);
+            }
+            const previa = await gemUsuariosService.getAsignacion(id);
+            const resultado = await gemUsuariosService.guardarAsignacion(id, { veTodas, idsEmpresa: ids.map(Number) }, actorId(req), actorName(req));
+
+            auditService.log({
+                usuario_id: actorId(req),
+                area_key: 'medio_ambiente',
+                modulo_nombre: 'Usuarios GEM',
+                evento_tipo: 'GEM_EMPRESAS_UPDATE',
+                entidad_nombre: 'mae_usuario',
+                entidad_id: id,
+                descripcion_humana: `${actorName(req)} cambió las empresas que ve el usuario GEM ${id}: ${resultado.ve_todas ? 've todas' : `${resultado.ids_empresa.length} empresa(s)`}`,
+                datos_anteriores: { ve_todas: previa.ve_todas, ids_empresa: previa.ids_empresa },
+                datos_nuevos: { ve_todas: resultado.ve_todas, ids_empresa: resultado.ids_empresa, web: resultado.web },
+                severidad: 2
+            });
+            return successResponse(res, resultado, 'Empresas actualizadas');
+        } catch (error) {
+            if (error.statusCode && error.statusCode < 600) return errorResponse(res, error.message, error.statusCode);
+            return errorResponse(res, 'Error al guardar las empresas del usuario', 500);
+        }
+    }
+
     async toggleStatus(req, res) {
         try {
             const { id } = req.params;
