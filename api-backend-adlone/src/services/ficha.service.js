@@ -2804,8 +2804,16 @@ class FichaIngresoService {
         )).recordset;
         const bloqueadas = filas.filter((f) => ![0, 1, 2, 3, 4, 5, 6].includes(Number(f.v))).map((f) => f.id);
         if (bloqueadas.length > 0) throw this._errorDatos(`No se puede editar la visita: las fichas ${bloqueadas.join(', ')} ya están en otra etapa.`);
-        // Con antecedentes (centro, programa, etc.) la visita no puede cambiar si algo ya se ejecutó. Si solo se cambian los análisis sí se puede: vale para los muestreos que faltan.
-        if (antecedentes) await this._exigirSinEjecucion(pool, filas.filter((f) => [5, 6].includes(Number(f.v))).map((f) => f.id), 'editar la visita');
+        // Con servicios ya ejecutados los antecedentes (centro, programa, etc.) no cambian, pero los análisis sí: valen para los muestreos que faltan.
+        // Si llegan antecedentes junto con análisis no se rechaza: se guardan los análisis y los antecedentes se ignoran (se avisa en la respuesta).
+        // Con antecedentes solos, sin análisis, se rechaza como siempre.
+        let antecedentesIgnorados = false;
+        if (antecedentes) {
+            try { await this._exigirSinEjecucion(pool, filas.filter((f) => [5, 6].includes(Number(f.v))).map((f) => f.id), 'editar la visita'); }
+            catch (e) {
+                if (e.statusCode === 409 && hayAnalisis) { antecedentes = null; antecedentesIgnorados = true; } else throw e;
+            }
+        }
         if (hayAnalisis) {
             for (const a of analisisPorFicha) {
                 if (!ids.includes(Number(a.id))) throw this._errorDatos(`La ficha ${a.id} no pertenece a esta visita.`);
@@ -2847,7 +2855,7 @@ class FichaIngresoService {
                 const reenviados = await this._reenviarVisitaATecnica(tx, unicos, user, 'Visita editada: vuelve a validación técnica');
                 await tx.commit();
                 for (const fn of despues) { try { fn(); } catch (e) { logger.warn('[actualizarVisita] post-confirmación:', e); } }
-                return { actualizados: unicos, fallidos: [], reenviados, total: ids.length, muestreosAjustados: resumenMuestreos.actualizados, muestreosSinCambio: resumenMuestreos.conservados };
+                return { actualizados: unicos, fallidos: [], reenviados, total: ids.length, muestreosAjustados: resumenMuestreos.actualizados, muestreosSinCambio: resumenMuestreos.conservados, antecedentesIgnorados };
             } catch (e) {
                 try { await tx.rollback(); } catch (_) { /* ya revertida */ }
                 throw e;

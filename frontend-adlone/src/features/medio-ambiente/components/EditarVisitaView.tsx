@@ -149,7 +149,14 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
     const iniciales = useMemo(() => mapToAntecedentes(data, data?.agenda), []); // eslint-disable-line react-hooks/exhaustive-deps
     const [antValidos, setAntValidos] = useState(true);
     const [faltantes, setFaltantes] = useState<string[]>([]);
-    const [antTocado, setAntTocado] = useState(false); // el usuario interactuó con el formulario: se guardan de nuevo
+    const [antTocado, setAntTocado] = useState(false); // el usuario interactuó con el formulario
+    // Cómo estaban los antecedentes justo antes de la primera interacción: solo se guardan si de verdad cambiaron (un clic en un campo no es un cambio).
+    // Importa porque, con servicios ya ejecutados, el servidor solo deja cambiar los análisis.
+    const antInicial = useRef<string | null>(null);
+    const marcarAntTocado = () => {
+        if (antInicial.current === null) { try { antInicial.current = JSON.stringify(antecedentesRef.current?.getData() ?? null); } catch { antInicial.current = ''; } }
+        setAntTocado(true);
+    };
     const alValidar = useCallback((ok: boolean, missing?: string[]) => { setAntValidos(ok); setFaltantes(missing || []); }, []);
 
     // ─── Puntos ───────────────────────────────────────────────────────────────────────────────────────
@@ -338,7 +345,8 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         if (!hayCambios) { showToast({ type: 'info', message: 'No hay cambios para guardar.' }); return; }
         // Los puntos nuevos nacen con los antecedentes del formulario (igual que al crear la visita): deben estar completos.
         const antActuales = (antTocado || nuevos.length > 0) ? antecedentesRef.current?.getData() : null;
-        const ant = antTocado ? antActuales : null;
+        const antCambiaron = antTocado && !!antActuales && (antInicial.current === null || antInicial.current === '' || JSON.stringify(antActuales) !== antInicial.current);
+        const ant = antCambiaron ? antActuales : null;
         if ((antTocado || nuevos.length > 0) && (!antActuales || !antValidos)) {
             setActiveTab('antecedentes');
             const i = PASOS_ANT.findIndex((p) => faltantes.some((l) => ETIQUETAS_BLOQUE[p.id].includes(l)));
@@ -360,6 +368,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         const fallos: string[] = [];
         let reenviados = 0;
         let muestreosSinCambio = 0;
+        let antecedentesIgnorados = false;
         let agregados = 0;
         let quitadosN = 0;
         // Las llamadas posteriores a quitar puntos se hacen desde un punto que sigue en la visita
@@ -411,6 +420,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                     const r = (await fichaService.actualizarVisita(refId, { ...(ant ? { antecedentes: ant } : {}), ...(hayAnalisisAGuardar ? { analisisPorFicha } : {}), observaciones }))?.data;
                     reenviados = Math.max(reenviados, r?.reenviados?.length ?? 0);
                     muestreosSinCambio = Math.max(muestreosSinCambio, Number(r?.muestreosSinCambio) || 0);
+                    if (r?.antecedentesIgnorados) antecedentesIgnorados = true;
                 } catch (e: any) { fallos.push(`Antecedentes y análisis: ${e?.response?.data?.message || 'no se pudieron guardar'}`); }
             }
         } finally { setGuardando(false); }
@@ -419,7 +429,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
             showToast({ type: 'error', message: `No se pudo guardar todo. ${fallos.join('. ')}` });
             return;
         }
-        showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}${muestreosSinCambio > 0 ? ` ${muestreosSinCambio === 1 ? 'El servicio ya realizado queda' : `Los ${muestreosSinCambio} servicios ya realizados quedan`} como estaban.` : ''}` });
+        showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}${muestreosSinCambio > 0 ? ` ${muestreosSinCambio === 1 ? 'El servicio ya realizado queda' : `Los ${muestreosSinCambio} servicios ya realizados quedan`} como estaban.` : ''}${antecedentesIgnorados ? ' Los antecedentes no se cambiaron porque hay servicios ya realizados.' : ''}` });
         onGuardado();
     };
 
@@ -608,7 +618,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                 pieExtra={atajoGuardar}
                             >
                                 {/* Los eventos del formulario suben hasta aquí (también los de los menús): si el usuario lo tocó, se guardan los antecedentes */}
-                                <div onChangeCapture={() => setAntTocado(true)} onInputCapture={() => setAntTocado(true)} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('input,select,textarea,button,[role=combobox],[role=option],[role=radio],[role=checkbox]')) setAntTocado(true); }}>
+                                <div onChangeCapture={marcarAntTocado} onInputCapture={marcarAntTocado} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('input,select,textarea,button,[role=combobox],[role=option],[role=radio],[role=checkbox]')) marcarAntTocado(); }}>
                                     <AntecedentesForm ref={antecedentesRef} initialData={iniciales} onValidationChange={alValidar} ocultarPunto modoPasos pasoActivo={PASOS_ANT[pasoAnt].id} />
                                 </div>
                             </PasosLayout>
