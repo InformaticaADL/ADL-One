@@ -40,6 +40,8 @@ router.post('/:id/agregar-puntos', authenticate, verifyPermission('FI_EDITAR'), 
 router.post('/:id/editar-visita', authenticate, verifyPermission('FI_EDITAR'), fichaController.actualizarVisita);
 router.post('/:id/puntos-visita', authenticate, verifyPermission('FI_EDITAR'), fichaController.actualizarPuntosVisita);
 router.post('/:id/observacion-comercial', authenticate, verifyPermission('FI_EDITAR'), fichaController.actualizarObservacionComercial);
+router.post('/:id/indicacion-muestreador/tecnica', authenticate, verifyPermission('FI_APROBAR_TEC'), (req, res) => fichaController.agregarIndicacionMuestreador(Object.assign(req, { params: { ...req.params, etapa: 'tecnica' } }), res));
+router.post('/:id/indicacion-muestreador/coordinacion', authenticate, verifyPermission('FI_APROBAR_COO'), (req, res) => fichaController.agregarIndicacionMuestreador(Object.assign(req, { params: { ...req.params, etapa: 'coordinacion' } }), res));
 router.post('/:id/observacion-muestreador', authenticate, verifyPermission('FI_EDITAR'), fichaController.actualizarObservacionMuestreador);
 router.post('/:id/reject-visita/tecnica', authenticate, verifyPermission('FI_RECHAZAR_TEC'), validateRequest(fichaValidationSchemas.reject), (req, res) => fichaController.rechazarVisita(Object.assign(req, { params: { ...req.params, etapa: 'tecnica' } }), res));
 router.post('/:id/reject-visita/coordinacion', authenticate, verifyPermission('FI_RECHAZAR_COO'), validateRequest(fichaValidationSchemas.reviewCoordinacion), (req, res) => fichaController.rechazarVisita(Object.assign(req, { params: { ...req.params, etapa: 'coordinacion' } }), res));

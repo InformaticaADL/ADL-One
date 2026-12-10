@@ -153,6 +153,12 @@ export const fichaService = {
         return response.data;
     },
 
+    /** Suma una observación para el muestreador (Técnica o Coordinación) sin validar la ficha; queda en todos los puntos de la visita. */
+    agregarIndicacionMuestreador: async (id: number, etapa: 'tecnica' | 'coordinacion', texto: string) => {
+        const response = await apiClient.post(`/api/fichas/${id}/indicacion-muestreador/${etapa}`, { texto });
+        return response.data;
+    },
+
     quitarPuntosVisita: async (id: number, data: { ids: number[]; idMotivo: number; observacion: string }) => {
         const response = await apiClient.post(`/api/fichas/${id}/quitar-puntos`, data);
         return response.data;

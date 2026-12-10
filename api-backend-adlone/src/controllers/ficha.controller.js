@@ -406,6 +406,18 @@ class FichaIngresoController {
     }
 
     // Observación para el muestreador de uno o varios puntos de la visita
+    // Suma una observación para el muestreador (Técnica o Coordinación) sin validar la ficha
+    async agregarIndicacionMuestreador(req, res) {
+        try {
+            const etapa = req.params.etapa === 'coordinacion' ? 'coordinacion' : 'tecnica';
+            const result = await fichaService.agregarIndicacionMuestreador(req.params.id, { texto: req.body?.texto, etapa }, req.user || { id: 0 });
+            return successResponse(res, result, 'Observación guardada');
+        } catch (err) {
+            logger.error('Error in agregarIndicacionMuestreador controller:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al guardar la observación', err.statusCode || 500, err.message);
+        }
+    }
+
     async actualizarObservacionMuestreador(req, res) {
         try {
             const result = await fichaService.actualizarObservacionMuestreador(req.params.id, req.body?.cambios, req.user || { id: 0 });

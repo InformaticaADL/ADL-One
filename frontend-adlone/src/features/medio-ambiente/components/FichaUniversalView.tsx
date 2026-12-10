@@ -3,7 +3,8 @@ import { PuntosVisitaTabla, MatrizPrecioVisita, useDatosVisita } from './PuntosV
 import { EditarVisitaView } from './EditarVisitaView';
 import { fichaService } from '../services/ficha.service';
 import { ObservationTimeline } from './ObservationTimeline';
-import { SumarIndicacionMuestreador } from './SumarIndicacionMuestreador';
+import { PanelValidacion } from './PanelValidacion';
+import { NotasParaMuestreador } from './NotasParaMuestreador';
 import { WorkflowAlert } from '../../../components/ui/WorkflowAlert';
 import { AntecedentesForm, type AntecedentesFormHandle } from './AntecedentesForm';
 import { AnalysisForm } from './AnalysisForm';
@@ -19,12 +20,10 @@ import { ProgramacionEjecucion, type ProgramacionFicha, type ServicioProgramado 
 import { estadoVisible, estaCompletada } from '../utils/avanceFicha';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Card } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -41,7 +40,6 @@ import {
     IconHistory,
     IconCheck,
     IconRotate,
-    IconMessageDots,
     IconFileDownload,
     IconListDetails,
     IconCalendarEvent
@@ -54,64 +52,7 @@ interface Props {
     onCambiarFicha?: (id: number) => void;
 }
 
-type ModoObs = 'sin' | 'texto' | null;
-
-// Observación de una validación: o se marca «Sin observaciones» o se elige «Ingresar observación» y aparece el campo.
-// Lo que cabe en la base para las observaciones de Técnica y Coordinación.
-const LARGO_OBSERVACION = 1000;
-
-const SelectorObservacion = ({ modo, onModo, texto, onTexto, placeholder, permiteSin = true }: {
-    modo: ModoObs; onModo: (m: ModoObs) => void; texto: string; onTexto: (t: string) => void; placeholder: string; permiteSin?: boolean;
-}) => (
-    <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-x-6 gap-y-1.5">
-            {permiteSin && (
-                <label className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
-                    <Checkbox checked={modo === 'sin'} onCheckedChange={(v) => onModo(v === true ? 'sin' : null)} />
-                    Sin observaciones
-                </label>
-            )}
-            <label className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
-                <Checkbox checked={modo === 'texto'} onCheckedChange={(v) => onModo(v === true ? 'texto' : null)} />
-                Ingresar observación
-            </label>
-        </div>
-        {modo === 'texto' && (
-            <>
-                <DeferredTextarea placeholder={placeholder} value={texto} onChange={onTexto} minRows={3} maxLength={LARGO_OBSERVACION} />
-                <p className="text-right text-xs text-muted-foreground">{texto.length} de {LARGO_OBSERVACION} caracteres</p>
-            </>
-        )}
-    </div>
-);
-
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
-
-// F-36: Textarea con estado local — actualiza al padre via startTransition para evitar lag por re-render del componente grande.
-const DeferredTextarea = React.memo(({ value, onChange, placeholder, minRows, maxLength }: {
-    value: string;
-    onChange: (val: string) => void;
-    placeholder?: string;
-    minRows?: number;
-    maxLength?: number;
-}) => {
-    const [local, setLocal] = useState(value);
-    React.useEffect(() => { setLocal(value); }, [value]);
-    const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        const next = e.currentTarget.value;
-        setLocal(next);
-        React.startTransition(() => onChange(next));
-    };
-    return (
-        <Textarea
-            value={local}
-            onChange={handleChange}
-            placeholder={placeholder}
-            rows={minRows || 3}
-            maxLength={maxLength}
-        />
-    );
-});
 
 const getStatusProps = (status: string): { variant: BadgeVariant; label: string } => {
     const s = (status || '').toUpperCase();
@@ -188,13 +129,9 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     const [newObservation, setNewObservation] = useState(''); // Comercial
     const [tecnicaObs, setTecnicaObs] = useState(''); // Técnica
     const [coordinacionObs, setCoordinacionObs] = useState(''); // Coordinación
-    // Cómo se declara la observación de la validación: «sin observaciones» o con texto (nada elegido = falta decidir)
-    const [modoObsTec, setModoObsTec] = useState<ModoObs>(null);
-    const [modoObsCoord, setModoObsCoord] = useState<ModoObs>(null);
-    const textoObs = (modo: ModoObs, texto: string) => (modo === 'sin' ? 'Sin observaciones.' : texto.trim());
+    // Observación de la validación: vacía al aprobar = «Sin observaciones»; al devolver es obligatoria.
+    const textoObs = (texto: string) => texto.trim() || 'Sin observaciones.';
     // Lo que Técnica o Coordinación suman a la observación para el muestreador al validar
-    const [indicacionTec, setIndicacionTec] = useState('');
-    const [indicacionCoord, setIndicacionCoord] = useState('');
 
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [confirmAction, setConfirmAction] = useState<{
@@ -385,24 +322,14 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     // Tech & Coord Actions
     const handleActionClick = (type: 'approve_tech' | 'reject_tech' | 'approve_coord' | 'reject_coord') => {
         const esTec = type === 'approve_tech' || type === 'reject_tech';
-        const modo = esTec ? modoObsTec : modoObsCoord;
         const texto = esTec ? tecnicaObs : coordinacionObs;
         const rechaza = type === 'reject_tech' || type === 'reject_coord';
-        if (!modo) {
-            showToast({ type: 'warning', message: rechaza ? 'Marque «Ingresar observación» y explique el motivo.' : 'Elija «Sin observaciones» o «Ingresar observación» antes de continuar.' });
-            return;
-        }
-        if (rechaza && modo === 'sin') {
-            showToast({ type: 'warning', message: 'Para solicitar una corrección debe ingresar una observación con el motivo.' });
-            return;
-        }
-        if (modo === 'texto' && !texto.trim()) {
-            showToast({ type: 'warning', message: 'Escriba la observación o marque «Sin observaciones».' });
+        if (rechaza && !texto.trim()) {
+            showToast({ type: 'warning', message: 'Para devolver la ficha a Comercial escriba el motivo en «Observación de la ficha».' });
             return;
         }
 
         const todaLaVisita = esVisita;
-        const sumaIndicacion = !!(esTec ? indicacionTec : indicacionCoord).trim();
         const actionConfig = {
             approve_tech: { title: 'Confirmar Aprobación Técnica', message: '¿Está seguro de ACEPTAR esta ficha técnicamente? Esta acción habilitará la ficha para coordinación.' },
             reject_tech: { title: 'Solicitar Revisión Técnica', message: todaLaVisita ? `¿Está seguro de devolver los ${grupo!.total} puntos de la VISITA a Comercial para su corrección?` : '¿Está seguro de solicitar una REVISIÓN para esta ficha? Volverá al área comercial para su corrección.' },
@@ -413,7 +340,7 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
         setConfirmAction({
             type,
             ...actionConfig[type],
-            message: actionConfig[type].message + (sumaIndicacion ? ' También se guardará su observación para el muestreador.' : '')
+            message: actionConfig[type].message
         });
         setShowConfirmModal(true);
     };
@@ -453,11 +380,11 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     const processAction = async () => {
         if (!confirmAction) return;
         setActionLoading(true);
-        const datosDe = (modo: ModoObs, texto: string, indicacion: string) => ({
-            observaciones: textoObs(modo, texto), indicacionMuestreador: indicacion.trim(), user: { id: user?.id || 0 }
+        const datosDe = (texto: string) => ({
+            observaciones: textoObs(texto), user: { id: user?.id || 0 }
         });
-        const tec = datosDe(modoObsTec, tecnicaObs, indicacionTec);
-        const coord = datosDe(modoObsCoord, coordinacionObs, indicacionCoord);
+        const tec = datosDe(tecnicaObs);
+        const coord = datosDe(coordinacionObs);
         try {
             switch (confirmAction.type) {
                 case 'approve_tech':
@@ -544,6 +471,8 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
 
     const det = data?.detalles || [];
     const rejected = data?.id_validaciontecnica === 2 || data?.id_validaciontecnica === 4;
+    // Pestañas que faltan por revisar antes de poder aprobar
+    const pestanasFaltantes = ([!visitedTabs.antecedentes && 'Antecedentes', !visitedTabs.analisis && 'Análisis', !visitedTabs.observaciones && 'Observaciones'].filter(Boolean)) as string[];
 
     const analisisRows = det.filter((row: any) => row.tipo_analisis !== 'CostoOperativo');
     const coRow = det.find((r: any) => r.tipo_analisis === 'CostoOperativo');
@@ -954,99 +883,85 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                         <div style={{ padding: `${isMobile ? 16 : 32}px ${panelPad}px` }}>
                             <div className="flex flex-col gap-6">
                                 {isEditing && (
-                                    <div className="rounded-[10px] border border-success/25 bg-success/10 p-4">
-                                        <h5 className="m-0 text-sm font-semibold text-success">Nueva Observación Comercial Requerida</h5>
-                                        <span className="mb-2 mt-1 block text-xs text-success">
-                                            Describa los motivos de los cambios realizados comercialmente.
-                                        </span>
-                                        <DeferredTextarea value={newObservation} onChange={setNewObservation} placeholder="Describa aquí los cambios..." minRows={3} />
-                                    </div>
+                                    <PanelValidacion
+                                        titulo="Motivo de los cambios"
+                                        descripcion="Describa lo que cambió Comercial en esta ficha."
+                                        etiquetaObservacion="Observación comercial"
+                                        ayudaObservacion="Es obligatoria y queda en el historial."
+                                        observacion={newObservation} onObservacion={setNewObservation}
+                                        placeholder="Describa aquí los cambios..."
+                                    />
                                 )}
 
                                 {!isEditing && canProcessTech && (
-                                    <div className="rounded-[10px] border border-primary/20 bg-primary/5 p-4">
-                                        <div className="flex items-center gap-2">
-                                            <IconMessageDots size={20} className="text-primary" />
-                                            <h5 className="m-0 text-sm font-semibold text-primary">Gestión Técnica: Validación</h5>
-                                        </div>
-                                        <span className="my-1 mb-2 block text-xs text-primary">
-                                            Para aprobar, elija «Sin observaciones» o escriba una. Para pedir una corrección es obligatorio explicar el motivo.
-                                        </span>
-                                        <SelectorObservacion modo={modoObsTec} onModo={setModoObsTec} texto={tecnicaObs} onTexto={setTecnicaObs} placeholder="Ingrese sus observaciones técnicas aquí..." />
-                                        <SumarIndicacionMuestreador actual={String(data.observacion_muestreador || '')} area="Técnica" texto={indicacionTec} onTexto={setIndicacionTec} esVisita={esVisita} />
-                                        {!allTabsVisited && (
-                                            <p className="mb-0 mt-3 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
-                                                Para aprobar, revise antes las pestañas que faltan: {[!visitedTabs.antecedentes && 'Antecedentes', !visitedTabs.analisis && 'Análisis', !visitedTabs.observaciones && 'Observaciones'].filter(Boolean).join(', ')}.
-                                            </p>
-                                        )}
-                                        {esVisita && (
-                                            <p className="mb-0 mt-3 rounded-md bg-muted px-3 py-2 text-[13px] text-muted-foreground">
-                                                Es una visita: lo que decidas se aplica a los {grupo!.total} puntos a la vez.
-                                            </p>
-                                        )}
-                                        <div className="mt-4 flex justify-end gap-2.5">
-                                            <ProtectedContent permission="FI_APROBAR_TEC">
-                                                <span title={!allTabsVisited ? 'Debe visualizar todas las pestañas (Antecedentes, Análisis, Historial) antes de probar' : undefined}>
-                                                    <Button onClick={() => handleActionClick('approve_tech')} disabled={!allTabsVisited || actionLoading}>
-                                                        {actionLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-                                                        <IconCheck size={18} /> Aprobar Técnica
-                                                    </Button>
-                                                </span>
-                                            </ProtectedContent>
+                                    <PanelValidacion
+                                        titulo="Validación técnica"
+                                        descripcion="Revise la ficha y apruébela, o pida una corrección a Comercial."
+                                        etiqueta={esVisita ? `Visita · ${grupo!.total} puntos` : undefined}
+                                        observacion={tecnicaObs} onObservacion={setTecnicaObs}
+                                        placeholder="Opcional al aprobar. Obligatoria al pedir una corrección."
+                                        faltantes={pestanasFaltantes}
+                                        acciones={<>
                                             <ProtectedContent permission="FI_RECHAZAR_TEC">
-                                                <Button variant="destructive" onClick={() => handleActionClick('reject_tech')} disabled={actionLoading}>
-                                                    {actionLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+                                                <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => handleActionClick('reject_tech')} disabled={actionLoading}>
                                                     <IconRotate size={18} /> Pedir Corrección Comercial
                                                 </Button>
                                             </ProtectedContent>
-                                        </div>
-                                    </div>
+                                            <ProtectedContent permission="FI_APROBAR_TEC">
+                                                <span title={!allTabsVisited ? 'Debe visualizar todas las pestañas (Antecedentes, Análisis, Historial) antes de aprobar' : undefined}>
+                                                    <Button onClick={() => handleActionClick('approve_tech')} disabled={!allTabsVisited || actionLoading}>
+                                                        {actionLoading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <IconCheck size={18} />} Aprobar Técnica
+                                                    </Button>
+                                                </span>
+                                            </ProtectedContent>
+                                        </>}
+                                    />
                                 )}
 
                                 {!isEditing && (canProcessCoord || canDevolverCoord) && (
-                                    <div className="rounded-[10px] border border-violet-500/20 bg-violet-500/5 p-4">
-                                        <div className="flex items-center gap-2">
-                                            <IconMessageDots size={20} className="text-violet-600" />
-                                            <h5 className="m-0 text-sm font-semibold text-violet-600">{canDevolverCoord ? 'Gestión Coordinación: Devolver a Comercial' : 'Gestión Coordinación: Aprobación Logística'}</h5>
-                                        </div>
-                                        <span className="my-1 mb-2 block text-xs text-violet-600">
-                                            {canDevolverCoord ? 'Esta ficha ya está aprobada y pendiente de programar. Si hay datos que corregir, devuélvala a Comercial con el motivo: podrá editarla y volverá a validación técnica.' : 'Ingrese comentarios operativos finales antes de habilitar la Ficha para programación y asignación de terreno.'}
-                                        </span>
-                                        <SelectorObservacion modo={modoObsCoord} onModo={setModoObsCoord} texto={coordinacionObs} onTexto={setCoordinacionObs} placeholder="Ingrese las observaciones de coordinación aquí..." />
-                                        {canProcessCoord && <SumarIndicacionMuestreador actual={String(data.observacion_muestreador || '')} area="Coordinación" texto={indicacionCoord} onTexto={setIndicacionCoord} esVisita={esVisita} />}
-                                        {canProcessCoord && !allTabsVisited && (
-                                            <p className="mb-0 mt-3 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
-                                                Para aprobar, revise antes las pestañas que faltan: {[!visitedTabs.antecedentes && 'Antecedentes', !visitedTabs.analisis && 'Análisis', !visitedTabs.observaciones && 'Observaciones'].filter(Boolean).join(', ')}.
-                                            </p>
-                                        )}
-                                        {esVisita && (
-                                            <p className="mb-0 mt-3 rounded-md bg-muted px-3 py-2 text-[13px] text-muted-foreground">
-                                                Es una visita: lo que decidas se aplica a los {grupo!.total} puntos a la vez.
-                                            </p>
-                                        )}
-                                        <div className="mt-4 flex justify-end gap-2.5">
-                                            {canProcessCoord && (<ProtectedContent permission="FI_APROBAR_COO">
-                                                <span title={!allTabsVisited ? 'Debe visualizar todas las pestañas (Antecedentes, Análisis, Historial) antes de probar' : undefined}>
-                                                    <Button className="bg-violet-500 text-white hover:bg-violet-600" onClick={() => handleActionClick('approve_coord')} disabled={!allTabsVisited || actionLoading}>
-                                                        {actionLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-                                                        <IconCheck size={18} /> Aprobar Coordinación
-                                                    </Button>
-                                                </span>
-                                            </ProtectedContent>)}
+                                    <PanelValidacion
+                                        titulo={canDevolverCoord ? 'Devolver a Comercial' : 'Aprobación de Coordinación'}
+                                        descripcion={canDevolverCoord
+                                            ? 'Esta ficha ya está aprobada y pendiente de programar. Si hay datos que corregir, devuélvala a Comercial con el motivo: podrá editarla y volverá a validación técnica.'
+                                            : 'Revise la ficha y apruébela, o devuélvala a Comercial.'}
+                                        etiqueta={esVisita ? `Visita · ${grupo!.total} puntos` : undefined}
+                                        observacion={coordinacionObs} onObservacion={setCoordinacionObs}
+                                        placeholder={canDevolverCoord ? 'Escriba el motivo de la devolución.' : 'Opcional al aprobar. Obligatoria al devolver.'}
+                                        faltantes={canProcessCoord ? pestanasFaltantes : []}
+                                        acciones={<>
                                             <ProtectedContent permission="FI_RECHAZAR_COO">
-                                                <Button variant="destructive" onClick={() => handleActionClick('reject_coord')} disabled={actionLoading}>
-                                                    {actionLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+                                                <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => handleActionClick('reject_coord')} disabled={actionLoading}>
                                                     <IconRotate size={18} /> Devolver a Comercial
                                                 </Button>
                                             </ProtectedContent>
-                                        </div>
-                                    </div>
+                                            {canProcessCoord && (<ProtectedContent permission="FI_APROBAR_COO">
+                                                <span title={!allTabsVisited ? 'Debe visualizar todas las pestañas (Antecedentes, Análisis, Historial) antes de aprobar' : undefined}>
+                                                    <Button onClick={() => handleActionClick('approve_coord')} disabled={!allTabsVisited || actionLoading}>
+                                                        {actionLoading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <IconCheck size={18} />} Aprobar Coordinación
+                                                    </Button>
+                                                </span>
+                                            </ProtectedContent>)}
+                                        </>}
+                                    />
                                 )}
 
                                 <div>
-                                    <h4 className="mb-4 text-lg font-semibold">Línea de Tiempo y Validación</h4>
-                                    <ObservationTimeline fichaId={fichaId} creationData={timelineCreationData} />
+                                    <h4 className="mb-4 text-lg font-semibold">Historial de la ficha</h4>
+                                    <ObservationTimeline fichaId={fichaId} creationData={timelineCreationData} idEstado={Number(data?.id_validaciontecnica)} />
                                 </div>
+
+                                <NotasParaMuestreador
+                                    fichaId={fichaId}
+                                    actual={String(data?.observacion_muestreador || '')}
+                                    etapa={![7, 8].includes(Number(data?.id_validaciontecnica))
+                                        ? (hasPermission('FI_APROBAR_COO') && !(hasPermission('FI_APROBAR_TEC') && [0, 2, 3, 4].includes(Number(data?.id_validaciontecnica))) ? 'coordinacion'
+                                            : hasPermission('FI_APROBAR_TEC') ? 'tecnica' : null)
+                                        : null}
+                                    esVisita={esVisita}
+                                    total={grupo?.total}
+                                    onGuardado={loadData}
+                                    onError={(message) => showToast({ type: 'error', message })}
+                                />
                             </div>
                         </div>
                     </TabsContent>

@@ -2317,6 +2317,35 @@ class FichaIngresoService {
         }
     }
 
+    // Suma una observación para el muestreador en cualquier momento (sin validar la ficha): queda en todos los puntos de la visita,
+    // con el área de quien la escribe. No cambia el estado de la ficha.
+    async agregarIndicacionMuestreador(id, { texto, etapa }, user) {
+        const limpio = String(texto ?? '').trim();
+        if (!limpio) throw this._errorDatos('Escriba la observación para el muestreador.');
+        if (!['tecnica', 'coordinacion'].includes(etapa)) throw this._errorDatos('Área no válida.');
+        const pool = await getConnection();
+        const grupo = await this.getGrupoDeFicha(id);
+        const ids = grupo ? grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)) : [Number(id)];
+        const filas = (await pool.request().query(
+            `SELECT id_fichaingresoservicio id, id_validaciontecnica v, estado_ficha FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio IN (${ids.join(',')})`
+        )).recordset.filter((f) => [0, 1, 2, 3, 4, 5, 6].includes(Number(f.v)));
+        if (filas.length === 0) throw this._errorDatos('La ficha ya no admite observaciones para el muestreador (está cancelada o finalizada).');
+        await this._exigirLargoIndicacion(pool, filas.map((f) => f.id), limpio, etapa);
+        const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        try {
+            for (const f of filas) {
+                await this._sumarIndicacionMuestreador(transaction, { id: Number(f.id), texto: limpio, etapa, userId, estado: String(f.estado_ficha || '').trim() });
+            }
+            await transaction.commit();
+            return { success: true, puntos: filas.length };
+        } catch (error) {
+            try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
+            throw error;
+        }
+    }
+
     // Antes de validar una visita: la indicación tiene que caber en TODOS los puntos, para no aprobar unos y otros no.
     async _exigirLargoIndicacion(pool, ids, texto, etapa) {
         if (!String(texto ?? '').trim()) return;
@@ -4993,13 +5022,18 @@ class FichaIngresoService {
 
             // LOG HISTORY (Batch Assignment) - One per Ficha to avoid spam in history
             for (const fid of distinctFichas) {
+                // Marca para la línea de tiempo: qué quedó definido (F = fecha, R = responsable). El frontend la quita antes de mostrar el texto.
+                const deLaFicha = assignments.filter(a => Number(a.idFichaIngresoServicio) === Number(fid));
+                const conFecha = deLaFicha.some(a => a.fecha && !String(a.fecha).startsWith('1900'));
+                const conResp = deLaFicha.some(a => Number(a.idMuestreadorInstalacion || 0) > 0 || Number(a.idMuestreadorRetiro || 0) > 0);
+                const marca = `[agenda:${conFecha ? 'F' : ''}${conResp ? 'R' : ''}]`;
                 await this.logHistorial(transaction, {
                     idFicha: fid,
                     idUsuario: user.id || 0,
                     accion: 'ASIGNACION_MASIVA',
                     estadoAnterior: 'En Proceso',
                     estadoNuevo: 'Asignada (Parcial/Total)',
-                    observacion: observaciones || ''
+                    observacion: `${marca} ${observaciones || ''}`.trim()
                 });
             }
 
