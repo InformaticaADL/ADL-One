@@ -1060,7 +1060,7 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                         {Number(data?.id_validaciontecnica) === 1 && <>Esta {esVisita ? 'visita' : 'ficha'} ya fue aprobada por el Área Técnica y espera a Coordinación. </>}
                         {Number(data?.id_validaciontecnica) === 6 && <>Esta {esVisita ? 'visita' : 'ficha'} ya fue aprobada y está pendiente de programar. </>}
                         {Number(data?.id_validaciontecnica) === 5 && <>Esta {esVisita ? 'visita' : 'ficha'} ya está en programación; se conservan sus fechas y muestreadores. </>}
-                        Al guardar los cambios volverá a <strong>validación técnica</strong> y deberá aprobarse de nuevo. Solo se puede editar mientras ningún servicio se haya ejecutado, empezado en terreno o tenga documentos enviados.
+                        Al guardar los cambios volverá a <strong>validación técnica</strong> y deberá aprobarse de nuevo. Si algún servicio ya se ejecutó, empezó en terreno o tiene documentos enviados, solo se pueden cambiar los análisis, y el cambio vale para los servicios que faltan: los ya realizados quedan como están.
                     </p>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setConfirmarEditar(false)}>No, volver</Button>

@@ -359,6 +359,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         setGuardando(true);
         const fallos: string[] = [];
         let reenviados = 0;
+        let muestreosSinCambio = 0;
         let agregados = 0;
         let quitadosN = 0;
         // Las llamadas posteriores a quitar puntos se hacen desde un punto que sigue en la visita
@@ -409,6 +410,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                 try {
                     const r = (await fichaService.actualizarVisita(refId, { ...(ant ? { antecedentes: ant } : {}), ...(hayAnalisisAGuardar ? { analisisPorFicha } : {}), observaciones }))?.data;
                     reenviados = Math.max(reenviados, r?.reenviados?.length ?? 0);
+                    muestreosSinCambio = Math.max(muestreosSinCambio, Number(r?.muestreosSinCambio) || 0);
                 } catch (e: any) { fallos.push(`Antecedentes y análisis: ${e?.response?.data?.message || 'no se pudieron guardar'}`); }
             }
         } finally { setGuardando(false); }
@@ -417,7 +419,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
             showToast({ type: 'error', message: `No se pudo guardar todo. ${fallos.join('. ')}` });
             return;
         }
-        showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}` });
+        showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}${muestreosSinCambio > 0 ? ` ${muestreosSinCambio === 1 ? 'El servicio ya realizado queda' : `Los ${muestreosSinCambio} servicios ya realizados quedan`} como estaban.` : ''}` });
         onGuardado();
     };
 

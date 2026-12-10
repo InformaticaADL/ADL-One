@@ -16,7 +16,7 @@ import ExcelJS from 'exceljs';
 import { getTransporter } from '../config/mailer.js';
 import { ubicacionDesdeUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
-import { sqlAnalisisVigentes, sqlQuitarSobrantes } from '../utils/analisisDelMuestreo.js';
+import { sqlAnalisisVigentes, sqlQuitarSobrantes, muestreoSinEmpezar, tieneCopiaDeAnalisis, sqlMuestreosDeLaFicha, sqlBorrarCopiaSinResultado, sqlInsertarVigentes } from '../utils/analisisDelMuestreo.js';
 import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
 
 // Columnas observaciones_jefaturatecnica y observaciones_coordinador.
@@ -968,7 +968,8 @@ class FichaIngresoService {
                 const est = (await new sql.Request(transaction).input('eid', sql.Numeric(10, 0), id).query('SELECT id_validaciontecnica v FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @eid')).recordset[0];
                 if (!est) throw this._errorDatos('La ficha no existe.', 404);
                 if ([7, 8].includes(Number(est.v))) throw this._errorDatos('La ficha está cancelada o ya cerró su ciclo: no se puede editar.', 409);
-                if ([5, 6].includes(Number(est.v))) await this._exigirSinEjecucion(transaction, [id], 'editar la ficha');
+                // Editar SOLO los análisis (soloAnalisis) se permite aunque haya muestreos ejecutados: vale para los que faltan y los ejecutados quedan igual (ver _resincronizarMuestreosPendientes).
+                if ([5, 6].includes(Number(est.v)) && data.soloAnalisis !== true) await this._exigirSinEjecucion(transaction, [id], 'editar la ficha');
             }
             // FIX: Ensure User Name is available for logs
             logger.info('DEBUG updateFicha - user object:', user);
@@ -1302,6 +1303,9 @@ class FichaIngresoService {
                 `);
             }
 
+            // Los muestreos ya asignados tienen su propia copia de los análisis: los que no han empezado se ajustan a lo nuevo; los demás no se tocan.
+            const resumenMuestreos = await this._resincronizarMuestreosPendientes(transaction, id);
+            if (opts.resumenMuestreos) { opts.resumenMuestreos.actualizados += resumenMuestreos.actualizados; opts.resumenMuestreos.conservados += resumenMuestreos.conservados; }
 
             }
             let cambioFrecuencia = null;
@@ -2800,7 +2804,8 @@ class FichaIngresoService {
         )).recordset;
         const bloqueadas = filas.filter((f) => ![0, 1, 2, 3, 4, 5, 6].includes(Number(f.v))).map((f) => f.id);
         if (bloqueadas.length > 0) throw this._errorDatos(`No se puede editar la visita: las fichas ${bloqueadas.join(', ')} ya están en otra etapa.`);
-        await this._exigirSinEjecucion(pool, filas.filter((f) => [5, 6].includes(Number(f.v))).map((f) => f.id), 'editar la visita');
+        // Con antecedentes (centro, programa, etc.) la visita no puede cambiar si algo ya se ejecutó. Si solo se cambian los análisis sí se puede: vale para los muestreos que faltan.
+        if (antecedentes) await this._exigirSinEjecucion(pool, filas.filter((f) => [5, 6].includes(Number(f.v))).map((f) => f.id), 'editar la visita');
         if (hayAnalisis) {
             for (const a of analisisPorFicha) {
                 if (!ids.includes(Number(a.id))) throw this._errorDatos(`La ficha ${a.id} no pertenece a esta visita.`);
@@ -2813,6 +2818,7 @@ class FichaIngresoService {
             const tx = new sql.Transaction(pool);
             await tx.begin();
             const despues = [];
+            const resumenMuestreos = { actualizados: 0, conservados: 0 };
             try {
                 const actualizados = [];
                 if (antecedentes) {
@@ -2833,7 +2839,7 @@ class FichaIngresoService {
                 }
                 if (hayAnalisis) {
                     for (const a of analisisPorFicha) {
-                        await this.updateFicha(Number(a.id), { antecedentes: {}, analisis: a.analisis, costoOperativo: a.costoOperativo, soloAnalisis: true, observaciones }, user, { transaction: tx, despues });
+                        await this.updateFicha(Number(a.id), { antecedentes: {}, analisis: a.analisis, costoOperativo: a.costoOperativo, soloAnalisis: true, observaciones }, user, { transaction: tx, despues, resumenMuestreos });
                         actualizados.push(Number(a.id));
                     }
                 }
@@ -2841,7 +2847,7 @@ class FichaIngresoService {
                 const reenviados = await this._reenviarVisitaATecnica(tx, unicos, user, 'Visita editada: vuelve a validación técnica');
                 await tx.commit();
                 for (const fn of despues) { try { fn(); } catch (e) { logger.warn('[actualizarVisita] post-confirmación:', e); } }
-                return { actualizados: unicos, fallidos: [], reenviados, total: ids.length };
+                return { actualizados: unicos, fallidos: [], reenviados, total: ids.length, muestreosAjustados: resumenMuestreos.actualizados, muestreosSinCambio: resumenMuestreos.conservados };
             } catch (e) {
                 try { await tx.rollback(); } catch (_) { /* ya revertida */ }
                 throw e;
@@ -3752,6 +3758,25 @@ class FichaIngresoService {
             if (!trExterna) { try { await transaction.rollback(); } catch (_) { /* ya cerrada */ } }
             throw error;
         }
+    }
+
+    // Ajusta a los análisis actuales de la ficha la copia de cada muestreo que NO ha empezado (los ya asignados; los «por asignar» la toman al asignarse).
+    // Un muestreo ejecutado, empezado en terreno, con documentos enviados o con caso de laboratorio no se toca: queda con sus análisis y resultados.
+    // Devuelve cuántos se ajustaron y cuántos se conservaron tal cual. `conexion` puede ser el pool o una transacción.
+    async _resincronizarMuestreosPendientes(conexion, idFicha) {
+        const agendas = (await new sql.Request(conexion).input('idFicha', sql.Numeric(10, 0), idFicha).query(sqlMuestreosDeLaFicha())).recordset;
+        let actualizados = 0, conservados = 0;
+        for (const a of agendas) {
+            if (String(a.estado_caso || '').toUpperCase().includes('CANCELAD')) continue;
+            if (!muestreoSinEmpezar(a)) { conservados++; continue; }
+            if (!tieneCopiaDeAnalisis(a)) continue;
+            const correlativo = String(a.frecuencia_correlativo).trim();
+            await new sql.Request(conexion).input('idFicha', sql.Numeric(10, 0), idFicha).input('correlativo', sql.VarChar(50), correlativo).query(sqlBorrarCopiaSinResultado());
+            await new sql.Request(conexion).input('idFicha', sql.Numeric(10, 0), idFicha).input('correlativo', sql.VarChar(50), correlativo)
+                .input('idMuestreador', sql.Numeric(10, 0), a.id_muestreador ?? null).query(sqlInsertarVigentes());
+            actualizados++;
+        }
+        return { actualizados, conservados };
     }
 
     // Revisa que ningún servicio de las fichas se haya ejecutado, que el muestreador no haya empezado en terreno, que no se hayan enviado sus documentos y que
