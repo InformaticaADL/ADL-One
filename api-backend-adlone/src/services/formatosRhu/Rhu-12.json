@@ -1,0 +1,78 @@
+{
+  "codigo": "Rhu-12",
+  "titulo": "Firmas y V°B°",
+  "nota": "Registro de firmas y V°B° del personal: se completa la fila del trabajador (fila N° 1 del documento).",
+  "secciones": [
+    {
+      "titulo": "Registro de firmas y V°B° personal",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre completo",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 79,
+            "y": 242.2,
+            "ancho": 136,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma del trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 262.1,
+            "y": 261,
+            "ancho": 80,
+            "alto": 30
+          }
+        },
+        {
+          "clave": "firma_vb",
+          "etiqueta": "V°B°",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 347.4,
+            "y": 261,
+            "ancho": 76,
+            "alto": 30
+          }
+        },
+        {
+          "clave": "fecha_revocacion",
+          "etiqueta": "Fecha de revocación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 392,
+            "y": 242.2,
+            "ancho": 80,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "responsable",
+          "etiqueta": "Responsable",
+          "tipo": "texto",
+          "max": 60,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 478,
+            "y": 242.2,
+            "ancho": 88,
+            "tamano": 9
+          }
+        }
+      ]
+    }
+  ]
+}

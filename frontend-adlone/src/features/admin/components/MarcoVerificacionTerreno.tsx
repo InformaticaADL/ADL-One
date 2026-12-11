@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { useNavStore } from '../../../store/navStore';
 import { useToast } from '../../../contexts/ToastContext';
 import { CampoFirma } from './CampoFirma';
@@ -61,6 +62,9 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
 
+    /** Sube con «Actualizar» para que la búsqueda de muestreos se vuelva a pedir. */
+    const [recargaMuestreos, setRecargaMuestreos] = useState(0);
+
     const cargarLista = useCallback(async () => {
         try { setLista(await svc.listar(tipo, soloVista ? { estado: 'FIRMADA' } : {})); } catch { /* lista vacía */ }
     }, [tipo, soloVista]);
@@ -77,7 +81,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                 .finally(() => { if (vigente) setBuscando(false); });
         }, 300);
         return () => { vigente = false; clearTimeout(t); };
-    }, [tipo, busqueda, soloVista]);
+    }, [tipo, busqueda, soloVista, recargaMuestreos]);
     useEffect(() => { svc.items().then(setItems).catch(() => { /* sin ítems no se puede marcar */ }); }, []);
 
     useEffect(() => {
@@ -121,6 +125,19 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
     const idDe = (d: Formulario) => d.id_verificacion ?? d.id_lista ?? 0;
     const editable = !soloVista && datos?.estado === 'BORRADOR';
     const set = (cambios: Partial<Formulario>) => setDatos((d) => (d ? { ...d, ...cambios } : d));
+
+    // «Actualizar»: la lista, los muestreos y el formulario abierto, sin recargar la página. Un borrador que se está
+    // editando no se vuelve a pedir: se perderían los cambios que aún no se guardan.
+    const recargar = async () => {
+        if (!soloVista) setRecargaMuestreos((n) => n + 1);
+        const tareas: Promise<unknown>[] = [cargarLista()];
+        if (datos && !editable) {
+            tareas.push(svc.obtener(tipo, idDe(datos))
+                .then(setDatos)
+                .catch((e) => showToast({ type: 'error', message: mensajeError(e) || 'No se pudo actualizar el formulario.' })));
+        }
+        await Promise.all(tareas);
+    };
 
     const guardar = async () => {
         if (!datos) return;
@@ -171,6 +188,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                 subtitle={subtitulo}
                 onBack={onBack}
                 breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: titulo }]}
+                rightSection={<BotonRecargar onRecargar={recargar} />}
             />
             <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_1fr]">
                 {/* Izquierda: crear desde el folio, lista y formulario */}

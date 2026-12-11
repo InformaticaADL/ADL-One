@@ -4,6 +4,7 @@ import {
     IconSelector,
     IconSettings,
     IconLogout,
+    IconBook2,
 } from '@tabler/icons-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavStore } from '../../store/navStore';
@@ -587,6 +588,9 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => { useNavStore.getState().abrirConfiguracion('perfil'); onNavigate?.(); }}>
                     <IconSettings size={15} /> Configuración
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { const nav = useNavStore.getState(); nav.setActiveModule('manual'); nav.setActiveSubmodule(''); onNavigate?.(); }}>
+                    <IconBook2 size={15} /> Manual de usuario
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem danger onSelect={() => logout()}>

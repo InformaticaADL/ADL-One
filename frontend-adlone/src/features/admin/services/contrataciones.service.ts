@@ -31,10 +31,26 @@ export interface Contratacion {
     fecha_creacion: string;
 }
 
+/** Corrección de un formulario ya completado, hecha por Gestión de Calidad con su motivo. */
+export interface EnmiendaContratacion {
+    id_enmienda: number;
+    id_formulario: number;
+    paso: number;
+    codigo: string;
+    instancia: number;
+    motivo: string;
+    /** Claves de los campos que cambiaron. */
+    campos: string[];
+    fecha_enmienda: string;
+    enmendado_por: string | null;
+}
+
 export interface ContratacionDetalle extends Contratacion {
     formularios: FormularioContratacion[];
     /** Formularios del paso en que va el proceso. */
     pendientes: string[];
+    /** Enmiendas de formularios completados, la más reciente primero. */
+    enmiendas?: EnmiendaContratacion[];
 }
 
 /** Cómo se muestra cada estado. */
@@ -79,9 +95,41 @@ export interface RegistroFormulario {
     digital: boolean;
 }
 
+// Esquema de llenado de un formulario OI-FoGe-Rhu (api-backend-adlone/src/services/formatosRhu/Rhu-XX.json), sin las
+// posiciones en el PDF: lo que la pantalla necesita para mostrar sus campos.
+export type TipoCampo = 'texto' | 'numero' | 'fecha' | 'area' | 'opcion' | 'marca' | 'firma' | 'tabla' | 'lista';
+export interface CampoEsquema {
+    clave: string;
+    etiqueta?: string;
+    tipo: TipoCampo;
+    max?: number;
+    requerido?: boolean;
+    confidencial?: boolean;
+    /** Con qué se prellena: nombre, rut, cargo, hoy, usuario, fecha_ingreso. */
+    prellenar?: string;
+    ayuda?: string;
+    /** Firma: clave del campo con el nombre de quien firma. */
+    nombreDe?: string;
+    opciones?: { valor: string; texto: string }[];
+    filas?: { clave: string; texto: string }[];
+    columnas?: { clave: string; etiqueta?: string; tipo?: 'texto' | 'fecha' }[];
+    /** Lista: el texto impreso de cada fila (tema, actividad). Con esto las filas son fijas y llevan su nombre. */
+    etiquetasFilas?: string[];
+    /** Tabla con una observación por fila. */
+    conObservacion?: boolean;
+}
+export interface EsquemaFormulario {
+    codigo: string;
+    titulo?: string;
+    nota?: string;
+    secciones: { titulo: string; nota?: string; campos: CampoEsquema[] }[];
+}
+
 const BASE = '/api/contrataciones';
 
 export const contratacionesService = {
+    /** Esquemas de los formularios que se llenan campo por campo (por código Rhu). */
+    formatos: async () => (await apiClient.get(`${BASE}/formatos`)).data.data as Record<string, EsquemaFormulario>,
     listar: async (area: string) => (await apiClient.get(BASE, { params: { area } })).data.data as Contratacion[],
     crear: async (cuerpo: { id_area: string; nombre: string; rut?: string; correo?: string }) =>
         (await apiClient.post(BASE, cuerpo)).data.data as ContratacionDetalle,
@@ -92,6 +140,9 @@ export const contratacionesService = {
         (await apiClient.put(`${BASE}/${id}/formularios/${codigo}`, datos)).data.data as ContratacionDetalle,
     completar: async (id: number, codigo: string, datos: Record<string, unknown>) =>
         (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/completar`, datos)).data.data as ContratacionDetalle,
+    /** Enmienda un formulario completado (solo Gestión de Calidad): los datos corregidos y el motivo, obligatorio. */
+    enmendar: async (id: number, idFormulario: number, datos: Record<string, unknown>, motivo: string) =>
+        (await apiClient.post(`${BASE}/${id}/formularios/${idFormulario}/enmendar`, { datos, motivo })).data.data as ContratacionDetalle,
     /** PDF del formulario con lo que se está llenando (no guarda nada). */
     vistaPreviaUrl: async (codigo: string, datos: Record<string, unknown>) =>
         URL.createObjectURL((await apiClient.post(`${BASE}/vista-previa/${codigo}`, datos, { responseType: 'blob' })).data as Blob),
@@ -109,6 +160,19 @@ export const contratacionesService = {
         fd.append('archivo', archivo);
         return (await apiClient.post(`${BASE}/${id}/documentos`, fd, { timeout: 0 })).data.data as DocumentoContratacion[];
     },
+    /** Escanear el documento firmado con el celular: crea la sesión y entrega el QR. */
+    escaneo: async (id: number, paso: number, codigo: string, titulo: string) =>
+        (await apiClient.post(`${BASE}/${id}/escaneo`, { paso, codigo, titulo })).data.data as { token: string; url: string; qr: string; expira: string },
+    /** Si el celular ya envió el documento (LISTO trae la lista de documentos del proceso actualizada). */
+    estadoEscaneo: async (token: string) =>
+        (await apiClient.get(`${BASE}/escaneo/${token}`)).data.data as {
+            estado: 'PENDIENTE' | 'SUBIENDO' | 'LISTO' | 'VENCIDO'; paginas?: number; documentos?: DocumentoContratacion[] | null;
+            /** Por qué se rechazó el último envío (documento de otro formulario o sin código legible). */
+            mensaje?: string | null;
+        },
+    /** Elimina un documento subido o escaneado por error. Devuelve los documentos del proceso. */
+    eliminarDocumento: async (id: number, idDocumento: number) =>
+        (await apiClient.delete(`${BASE}/${id}/documentos/${idDocumento}`)).data.data as DocumentoContratacion[],
     documentoUrl: async (id: number, idDocumento: number) =>
         URL.createObjectURL((await apiClient.get(`${BASE}/${id}/documentos/${idDocumento}`, { responseType: 'blob' })).data as Blob),
     /** Expediente completo del proceso en un ZIP (lo descarga el navegador). */

@@ -1,0 +1,173 @@
+{
+  "codigo": "Rhu-34",
+  "titulo": "Programa de Monitoreo",
+  "nota": "En cada mes programado escriba una X.",
+  "secciones": [
+    {
+      "titulo": "Programa",
+      "campos": [
+        {
+          "clave": "fecha_actualizacion",
+          "etiqueta": "Fecha de actualización",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 199.5,
+            "ancho": 122,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "anio",
+          "etiqueta": "Año del programa",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 0,
+            "x": 646,
+            "y": 242.5,
+            "ancho": 22,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "programa",
+          "etiqueta": "Programa de monitoreo",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            282,
+            308.5,
+            337.5,
+            374.5,
+            416.5
+          ],
+          "columnas": [
+            {
+              "clave": "nombre",
+              "etiqueta": "Nombre",
+              "x": 21,
+              "ancho": 122,
+              "tamano": 8
+            },
+            {
+              "clave": "responsable",
+              "etiqueta": "Responsable de monitoreo",
+              "x": 149,
+              "ancho": 102,
+              "tamano": 8
+            },
+            {
+              "clave": "area",
+              "etiqueta": "Área",
+              "x": 257,
+              "ancho": 83,
+              "tamano": 8
+            },
+            {
+              "clave": "unidad",
+              "etiqueta": "Unidad",
+              "x": 346,
+              "ancho": 72,
+              "tamano": 8
+            },
+            {
+              "clave": "actividad",
+              "etiqueta": "Actividad a monitorear",
+              "x": 424,
+              "ancho": 91,
+              "tamano": 8
+            },
+            {
+              "clave": "ene",
+              "etiqueta": "Mes Ene",
+              "x": 525.4,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "feb",
+              "etiqueta": "Mes Feb",
+              "x": 546.6,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "mar",
+              "etiqueta": "Mes Mar",
+              "x": 568,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "abr",
+              "etiqueta": "Mes Abr",
+              "x": 589.3,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "may",
+              "etiqueta": "Mes May",
+              "x": 610.5,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "jun",
+              "etiqueta": "Mes Jun",
+              "x": 631.7,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "jul",
+              "etiqueta": "Mes Jul",
+              "x": 653,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "ago",
+              "etiqueta": "Mes Ago",
+              "x": 674.2,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "sep",
+              "etiqueta": "Mes Sep",
+              "x": 695.5,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "oct",
+              "etiqueta": "Mes Oct",
+              "x": 716.8,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "nov",
+              "etiqueta": "Mes Nov",
+              "x": 738,
+              "ancho": 14,
+              "tamano": 9
+            },
+            {
+              "clave": "dic",
+              "etiqueta": "Mes Dic",
+              "x": 759,
+              "ancho": 14,
+              "tamano": 9
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

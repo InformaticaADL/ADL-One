@@ -1,0 +1,173 @@
+{
+  "codigo": "Rhu-10",
+  "titulo": "Programa de Capacitación",
+  "secciones": [
+    {
+      "titulo": "Programa",
+      "campos": [
+        {
+          "clave": "fecha_actualizacion",
+          "etiqueta": "Fecha de actualización",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 210,
+            "y": 174.2,
+            "ancho": 126
+          }
+        },
+        {
+          "clave": "anio",
+          "etiqueta": "Año",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 0,
+            "x": 613,
+            "y": 239.4,
+            "ancho": 64,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "programa",
+          "etiqueta": "Capacitaciones programadas",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            288.2,
+            311.0,
+            333.7,
+            356.4,
+            379.1,
+            401.8,
+            424.6
+          ],
+          "columnas": [
+            {
+              "clave": "area",
+              "etiqueta": "Área que solicita capacitación",
+              "x": 39,
+              "ancho": 71,
+              "tamano": 8
+            },
+            {
+              "clave": "nombre",
+              "etiqueta": "Nombre capacitación",
+              "x": 115,
+              "ancho": 88,
+              "tamano": 8
+            },
+            {
+              "clave": "tipo",
+              "etiqueta": "Interna o Externa",
+              "x": 208,
+              "ancho": 103,
+              "tamano": 8
+            },
+            {
+              "clave": "organismo",
+              "etiqueta": "Organismo ejecutor",
+              "x": 316,
+              "ancho": 62,
+              "tamano": 8
+            },
+            {
+              "clave": "alumno",
+              "etiqueta": "Alumno",
+              "x": 383,
+              "ancho": 108,
+              "tamano": 8
+            },
+            {
+              "clave": "ene",
+              "etiqueta": "Ene (X si corresponde)",
+              "x": 499.3,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "feb",
+              "etiqueta": "Feb (X si corresponde)",
+              "x": 518.8,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "mar",
+              "etiqueta": "Mar (X si corresponde)",
+              "x": 538.4,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "abr",
+              "etiqueta": "Abr (X si corresponde)",
+              "x": 558,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "may",
+              "etiqueta": "May (X si corresponde)",
+              "x": 577.5,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "jun",
+              "etiqueta": "Jun (X si corresponde)",
+              "x": 597.2,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "jul",
+              "etiqueta": "Jul (X si corresponde)",
+              "x": 618.7,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "ago",
+              "etiqueta": "Ago (X si corresponde)",
+              "x": 641.5,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "sep",
+              "etiqueta": "Sep (X si corresponde)",
+              "x": 664.5,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "oct",
+              "etiqueta": "Oct (X si corresponde)",
+              "x": 687.8,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "nov",
+              "etiqueta": "Nov (X si corresponde)",
+              "x": 710.6,
+              "ancho": 16,
+              "tamano": 9
+            },
+            {
+              "clave": "dic",
+              "etiqueta": "Dic (X si corresponde)",
+              "x": 734.9,
+              "ancho": 16,
+              "tamano": 9
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

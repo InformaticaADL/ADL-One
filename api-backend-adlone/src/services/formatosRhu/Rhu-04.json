@@ -1,0 +1,244 @@
+{
+  "codigo": "Rhu-04",
+  "titulo": "Autorización de Competencia",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre completo",
+          "tipo": "texto",
+          "max": 80,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 198,
+            "y": 178.5,
+            "ancho": 208
+          }
+        },
+        {
+          "clave": "area",
+          "etiqueta": "Área, sección o unidad",
+          "tipo": "texto",
+          "max": 40,
+          "pdf": {
+            "pagina": 0,
+            "x": 603,
+            "y": 178.6,
+            "ancho": 72,
+            "tamano": 9
+          },
+          "prellenar": "area"
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 80,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 198,
+            "y": 202.7,
+            "ancho": 208
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso a la empresa",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 603,
+            "y": 204,
+            "ancho": 72,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Descripción de actividades",
+      "nota": "Actividad autorizada y fecha de autorización o de revocación. Las firmas van en las columnas Firma.",
+      "campos": [
+        {
+          "clave": "actividades",
+          "etiqueta": "Actividades",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            282.1,
+            294.7,
+            307.4,
+            319.5,
+            332.1,
+            345.4
+          ],
+          "columnas": [
+            {
+              "clave": "actividad",
+              "etiqueta": "Actividad",
+              "x": 158,
+              "ancho": 277,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_autorizacion",
+              "etiqueta": "Fecha de autorización",
+              "x": 529,
+              "ancho": 47,
+              "tamano": 8,
+              "tipo": "fecha"
+            },
+            {
+              "clave": "fecha_revocacion",
+              "etiqueta": "Fecha de revocación",
+              "x": 676,
+              "ancho": 49,
+              "tamano": 8,
+              "tipo": "fecha"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Observaciones",
+      "campos": [
+        {
+          "clave": "observaciones",
+          "etiqueta": "Observaciones",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 70,
+            "y": 396,
+            "ancho": 430,
+            "alto": 44,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firmas",
+      "campos": [
+        {
+          "clave": "firma_autorizacion",
+          "etiqueta": "Firma de autorización (cada actividad)",
+          "tipo": "firma",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 289.5,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 302,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 314.8,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 327.4,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 340.2,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 482,
+              "y": 352.7,
+              "ancho": 48,
+              "alto": 11
+            }
+          ]
+        },
+        {
+          "clave": "firma_revocacion",
+          "etiqueta": "Firma de revocación (cada actividad)",
+          "tipo": "firma",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 289.5,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 302,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 314.8,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 327.4,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 340.2,
+              "ancho": 48,
+              "alto": 11
+            },
+            {
+              "pagina": 0,
+              "x": 630,
+              "y": 352.7,
+              "ancho": 48,
+              "alto": 11
+            }
+          ]
+        },
+        {
+          "clave": "firma_jefe_area",
+          "etiqueta": "Firma Jefe de Área",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 583,
+            "y": 421,
+            "ancho": 150,
+            "alto": 24
+          }
+        }
+      ]
+    }
+  ]
+}

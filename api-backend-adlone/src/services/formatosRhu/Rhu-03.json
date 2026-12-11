@@ -1,0 +1,471 @@
+{
+  "codigo": "Rhu-03",
+  "titulo": "Inducción al Personal",
+  "guiones": [
+    {
+      "pagina": 0,
+      "x": 516.3,
+      "y": 357
+    }
+  ],
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre completo",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 200,
+            "y": 216.2,
+            "ancho": 360
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 200,
+            "y": 256.4,
+            "ancho": 360
+          }
+        },
+        {
+          "clave": "tipo_contrato",
+          "etiqueta": "Tipo de contrato",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "TEMPORAL",
+              "texto": "Temporal",
+              "pdf": {
+                "pagina": 0,
+                "x": 267,
+                "y": 283
+              }
+            },
+            {
+              "valor": "PERMANENTE",
+              "texto": "Permanente",
+              "pdf": {
+                "pagina": 0,
+                "x": 457.7,
+                "y": 283
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa I",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "etapa1",
+          "etiqueta": "Ítems de la etapa I",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 516.3,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC"
+            },
+            {
+              "valor": "NA",
+              "texto": "NA"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "vision",
+              "texto": "Visión panorámica de la empresa",
+              "pagina": 0,
+              "y": 327.6
+            },
+            {
+              "clave": "estructura",
+              "texto": "Estructura administrativa",
+              "pagina": 0,
+              "y": 342.3
+            },
+            {
+              "clave": "manual",
+              "texto": "Manual Orden, Higiene y Seguridad (se hace entrega)",
+              "pagina": 0,
+              "y": 371.6
+            },
+            {
+              "clave": "achs",
+              "texto": "Información ACHS",
+              "pagina": 0,
+              "y": 386.2
+            },
+            {
+              "clave": "contrato",
+              "texto": "Contrato",
+              "pagina": 0,
+              "y": 400.9
+            },
+            {
+              "clave": "isapre_afp",
+              "texto": "Isapre y AFP",
+              "pagina": 0,
+              "y": 415.5
+            },
+            {
+              "clave": "remuneracion",
+              "texto": "Remuneración",
+              "pagina": 0,
+              "y": 430.2
+            },
+            {
+              "clave": "feriados",
+              "texto": "Feriados legales",
+              "pagina": 0,
+              "y": 444.8
+            },
+            {
+              "clave": "horario",
+              "texto": "Horario laboral",
+              "pagina": 0,
+              "y": 459.5
+            }
+          ]
+        },
+        {
+          "clave": "fecha_etapa1",
+          "etiqueta": "Fecha etapa I",
+          "tipo": "fecha",
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 476,
+            "y": 470.0,
+            "ancho": 84,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "firma_gerencia",
+          "etiqueta": "Firma Gerencia Adm. y Finanzas",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 441.5,
+            "y": 521,
+            "ancho": 150,
+            "alto": 34
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa II",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "etapa2",
+          "etiqueta": "Ítems de la etapa II",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 514.7,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC"
+            },
+            {
+              "valor": "NA",
+              "texto": "NA"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "estructura_area",
+              "texto": "Estructura del área",
+              "pagina": 0,
+              "y": 566.5
+            },
+            {
+              "clave": "requerimientos",
+              "texto": "Requerimientos del puesto",
+              "pagina": 0,
+              "y": 580.7
+            },
+            {
+              "clave": "asignacion",
+              "texto": "Asignación de cargo",
+              "pagina": 0,
+              "y": 594.8
+            },
+            {
+              "clave": "funciones",
+              "texto": "Definición de funciones",
+              "pagina": 0,
+              "y": 609
+            },
+            {
+              "clave": "seguridad",
+              "texto": "Seguridad y bioseguridad del área de trabajo",
+              "pagina": 0,
+              "y": 623.2
+            },
+            {
+              "clave": "recorrido",
+              "texto": "Recorrido por el área",
+              "pagina": 0,
+              "y": 637.3
+            },
+            {
+              "clave": "presentacion",
+              "texto": "Presentación del personal",
+              "pagina": 0,
+              "y": 651.5
+            }
+          ]
+        },
+        {
+          "clave": "fecha_etapa2",
+          "etiqueta": "Fecha etapa II",
+          "tipo": "fecha",
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 474,
+            "y": 661.7,
+            "ancho": 84,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "firma_jefe_area",
+          "etiqueta": "Firma Jefe de Área",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 441.5,
+            "y": 695,
+            "ancho": 150,
+            "alto": 30
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa III",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "etapa3",
+          "etiqueta": "Ítems de la etapa III",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 514.7,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC"
+            },
+            {
+              "valor": "NA",
+              "texto": "NA"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "riesgos",
+              "texto": "Riesgos laborales según ley N°16.744, asociados al cargo",
+              "pagina": 1,
+              "y": 244.8
+            },
+            {
+              "clave": "emergencia",
+              "texto": "Plan de emergencia",
+              "pagina": 1,
+              "y": 265
+            },
+            {
+              "clave": "ds40",
+              "texto": "Decreto Supremo N°40 (Derecho a saber) OI-FoGe/Rhu-15",
+              "pagina": 1,
+              "y": 279.2
+            },
+            {
+              "clave": "rhu16",
+              "texto": "Firma OI-FoGe/Rhu-16",
+              "pagina": 1,
+              "y": 293.4
+            }
+          ]
+        },
+        {
+          "clave": "fecha_etapa3",
+          "etiqueta": "Fecha etapa III",
+          "tipo": "fecha",
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 1,
+            "x": 474,
+            "y": 303.5,
+            "ancho": 84,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa IV",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "etapa4",
+          "etiqueta": "Ítems de la etapa IV",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 514.7,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC"
+            },
+            {
+              "valor": "NA",
+              "texto": "NA"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "politica",
+              "texto": "Política de Calidad de ADL",
+              "pagina": 1,
+              "y": 430.7
+            },
+            {
+              "clave": "rhu40",
+              "texto": "Firma recepción y comprensión de Política (OI-FoGe/Rhu-40)",
+              "pagina": 1,
+              "y": 445.3
+            },
+            {
+              "clave": "sgc",
+              "texto": "Resumen SGC (OI-MGGe-02)",
+              "pagina": 1,
+              "y": 459.4
+            }
+          ]
+        },
+        {
+          "clave": "fecha_etapa4",
+          "etiqueta": "Fecha etapa IV",
+          "tipo": "fecha",
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 1,
+            "x": 474,
+            "y": 469.6,
+            "ancho": 84,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firmas",
+      "nota": "La firma del trabajador y la de Gestión de Calidad se ponen en cada etapa que corresponde.",
+      "campos": [
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma del trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 186.5,
+              "y": 521,
+              "ancho": 150,
+              "alto": 34
+            },
+            {
+              "pagina": 0,
+              "x": 186.5,
+              "y": 695,
+              "ancho": 150,
+              "alto": 30
+            },
+            {
+              "pagina": 1,
+              "x": 186.5,
+              "y": 354,
+              "ancho": 150,
+              "alto": 34
+            },
+            {
+              "pagina": 1,
+              "x": 163.4,
+              "y": 527,
+              "ancho": 150,
+              "alto": 34
+            }
+          ]
+        },
+        {
+          "clave": "firma_calidad",
+          "etiqueta": "Firma Área de Gestión de Calidad",
+          "tipo": "firma",
+          "pdf": [
+            {
+              "pagina": 1,
+              "x": 441.5,
+              "y": 354,
+              "ancho": 150,
+              "alto": 34
+            },
+            {
+              "pagina": 1,
+              "x": 469.3,
+              "y": 527,
+              "ancho": 150,
+              "alto": 34
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

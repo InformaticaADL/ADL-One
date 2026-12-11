@@ -123,3 +123,6 @@ test_facturacion_e2e.mjs
 test_fecha.mjs
 test_renovacion.mjs
 test_resolver.mjs
+
+# Pruebas de los esquemas de formularios Rhu (PNG/PDF generados)
+scripts/formatosRhu/salida/

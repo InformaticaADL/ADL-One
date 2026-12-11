@@ -1,0 +1,130 @@
+{
+  "codigo": "Rhu-41",
+  "titulo": "Plan Entrenamiento Asistente Operativo Medio Ambiente",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 186.5,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 200.3,
+            "ancho": 125,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 3 ítems (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            260.5,
+            274.6,
+            288.8
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 459,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma de conocimientos documentación general de la empresa.",
+            "2.- Recorrido por las diferentes áreas y unidades de la empresa.",
+            "3.- Bioseguridad de las áreas de trabajo."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico",
+          "etiqueta": "Plan específico: 8 ítems, en orden (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            338.8,
+            358.6,
+            382.8,
+            400.7,
+            413.6,
+            432.0,
+            454.8,
+            477.5
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 460,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma conocimiento normativa actual vigente.",
+            "2.- Introducción y capacitación sobre uso, manejo y preparación de",
+            "3.- Procedimientos generales y específicos aplicables al muestreo",
+            "4.- Proceso de lavado de envases",
+            "5.- Capacitación en formularios del OI",
+            "6.- Bioseguridad en establecimientos emisores, riesgos asociados al",
+            "7.- Capacitación en normativa ambiental vigente",
+            "8.- Capacitación en instrumentos de muestreo"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 306,
+            "y": 541.1,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

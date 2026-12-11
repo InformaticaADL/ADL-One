@@ -1,0 +1,344 @@
+{
+  "codigo": "Rhu-39",
+  "titulo": "Supervisión Integral durante la Ejecución de Actividades",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 251,
+            "y": 132.9,
+            "ancho": 272,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 251,
+            "y": 144.8,
+            "ancho": 272,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "empresa_centro",
+          "etiqueta": "Empresa / Centro",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 251,
+            "y": 156.4,
+            "ancho": 272,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "folio",
+          "etiqueta": "Folio muestreo supervisado",
+          "tipo": "texto",
+          "max": 40,
+          "pdf": {
+            "pagina": 0,
+            "x": 251,
+            "y": 168.2,
+            "ancho": 272,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Pauta de supervisión",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica · NO: No observado",
+      "campos": [
+        {
+          "clave": "actitud",
+          "etiqueta": "Actitud",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 464.4
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 489
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.3
+            },
+            {
+              "valor": "NO",
+              "texto": "NO",
+              "x": 545.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "a1",
+              "texto": "1. Tiene actitud constructiva y positiva ante errores",
+              "pagina": 0,
+              "y": 229
+            },
+            {
+              "clave": "a2",
+              "texto": "2. Está abierto a sugerencias de mejora por parte de la jefatura y colegas",
+              "pagina": 0,
+              "y": 239.3
+            }
+          ]
+        },
+        {
+          "clave": "conflictos",
+          "etiqueta": "Resolución de conflictos",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 464.4
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 489
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.3
+            },
+            {
+              "valor": "NO",
+              "texto": "NO",
+              "x": 545.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "c1",
+              "texto": "1. Al suscitarse un problema con un cliente, analiza la causa y explora alternativas de solución",
+              "pagina": 0,
+              "y": 280.7
+            },
+            {
+              "clave": "c2",
+              "texto": "2. Transmite oportunamente y de forma clara la información a jefatura",
+              "pagina": 0,
+              "y": 291
+            }
+          ]
+        },
+        {
+          "clave": "equipo",
+          "etiqueta": "Trabajo en equipo",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 464.4
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 489
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.3
+            },
+            {
+              "valor": "NO",
+              "texto": "NO",
+              "x": 545.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "e1",
+              "texto": "1. Realiza un trabajo colaborativo con sus pares",
+              "pagina": 0,
+              "y": 333
+            },
+            {
+              "clave": "e2",
+              "texto": "2. Tiene buena disposición para compartir conocimiento con personal del equipo de trabajo",
+              "pagina": 0,
+              "y": 343.2
+            }
+          ]
+        },
+        {
+          "clave": "imparcialidad",
+          "etiqueta": "Imparcialidad",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 464.4
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 489
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.3
+            },
+            {
+              "valor": "NO",
+              "texto": "NO",
+              "x": 545.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i1",
+              "texto": "1. Tiene firmado el anexo de confidencialidad",
+              "pagina": 0,
+              "y": 384.6
+            },
+            {
+              "clave": "i2",
+              "texto": "2. Ejecuta sus actividades alineado con la ficha de trabajo",
+              "pagina": 0,
+              "y": 395
+            },
+            {
+              "clave": "i3",
+              "texto": "3. Ante un incumplimiento normativo evidente por parte del cliente, declara todo, sin aceptar presiones ni incentivos",
+              "pagina": 0,
+              "y": 410.2
+            },
+            {
+              "clave": "i4",
+              "texto": "4. Tiene algún conflicto de interés con la empresa cliente?",
+              "pagina": 0,
+              "y": 425.5
+            },
+            {
+              "clave": "i5",
+              "texto": "5. Ante la presión indebida de clientes o autoridad; mantiene su imparcialidad de juicio",
+              "pagina": 0,
+              "y": 435.7
+            },
+            {
+              "clave": "i6",
+              "texto": "6. Recibe algún incentivo durante la ejecución de su actividad",
+              "pagina": 0,
+              "y": 446
+            }
+          ]
+        },
+        {
+          "clave": "confidencialidad",
+          "etiqueta": "Confidencialidad",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 464.4
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 489
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.3
+            },
+            {
+              "valor": "NO",
+              "texto": "NO",
+              "x": 545.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "f1",
+              "texto": "1. Tiene firmado su anexo de confidencialidad",
+              "pagina": 0,
+              "y": 486.9
+            },
+            {
+              "clave": "f2",
+              "texto": "2. Ejecuta su actividad de manera ética sin divulgar información sensible o privada de terceros",
+              "pagina": 0,
+              "y": 497.2
+            },
+            {
+              "clave": "f3",
+              "texto": "3. Maneja con criterio información propia de la empresa o generada durante la ejecución muestreo/actividad",
+              "pagina": 0,
+              "y": 507.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Acciones y firma",
+      "campos": [
+        {
+          "clave": "acciones",
+          "etiqueta": "Acciones a implementar sobre los puntos calificados NO CUMPLE (NC)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            546.3,
+            558.0,
+            569.8
+          ],
+          "columnas": [
+            {
+              "clave": "accion",
+              "etiqueta": "Acción",
+              "x": 60,
+              "ancho": 496,
+              "tamano": 8
+            }
+          ]
+        },
+        {
+          "clave": "firma_responsable",
+          "etiqueta": "Nombre y firma del responsable de supervisión",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 306.5,
+            "y": 593,
+            "ancho": 150,
+            "alto": 26
+          }
+        }
+      ]
+    }
+  ]
+}

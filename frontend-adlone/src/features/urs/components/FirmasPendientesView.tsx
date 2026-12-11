@@ -13,6 +13,7 @@ import { FirmaCelularDialog } from '../../admin/components/FirmaCelularDialog';
 import { fichaFirmaService, type DetalleFichaFirma, type FichaFirmaEnviada, type FichaFirmaSeguimiento, type FirmaPendiente } from '../../admin/services/fichaFirma.service';
 import { firmaUsuarioService } from '../../../services/firmaUsuario.service';
 import { useAuth } from '../../../contexts/AuthContext';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 
 // "Firmas pendientes" de Solicitudes: las fichas de equipo que le enviaron a firmar a esta persona (Para firmar) y las
 // que ella envió (Enviadas). Al elegir una se ve la ficha sin opción de guardarla ni imprimirla y se firma dibujando,
@@ -95,6 +96,8 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                             {etiqueta}
                         </button>
                     ))}
+                    {/* La lista ya se actualiza sola cada 8 s; esto es para no esperar. La ficha abierta no se toca (puede haber una firma a medio hacer). */}
+                    <BotonRecargar soloIcono className="h-8 w-8" onRecargar={async () => { await cargar(); onCambio?.(); }} />
                 </div>
                 {pestana === 'seguimiento' ? (
                     <ListaSeguimiento fichas={todas} error={errorSeg} cargando={cargando} elegida={elegida} onElegir={setElegida} />

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     IconCheck, IconDeviceFloppy, IconArrowRight, IconPlayerPause, IconX, IconFileText, IconRotate, IconCalendarRepeat,
-    IconUpload, IconFolder, IconDownload, IconEye, IconLock, IconPlus, IconTrash, IconDeviceMobile,
+    IconUpload, IconFolder, IconDownload, IconEye, IconLock, IconPlus, IconTrash, IconDeviceMobile, IconScan, IconEdit, IconHistory,
 } from '@tabler/icons-react';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -18,11 +18,13 @@ import { CampoFirma, type CampoFirmaHandle } from '../CampoFirma';
 import { FirmaCelularDialog } from '../FirmaCelularDialog';
 import {
     contratacionesService as api, ESTADO_CONTRATACION, type ContratacionDetalle, type DocumentoContratacion,
+    type EsquemaFormulario, type CampoEsquema,
 } from '../../services/contrataciones.service';
 import {
     PASOS_RUTA, NOMBRE_RHU, TOTAL_PASOS, PASO_EVALUACION, PASO_MONITOREO, codigoFicha, formulariosDelPaso, pasoSaltado, instanciaDelPaso,
     type AreaRuta, type CodigoRhu,
 } from '../../utils/rutaIngreso';
+import { esAreaCalidad } from '../../utils/areasRoles';
 
 // Un proceso de contratación, paso a paso: arriba los 11 pasos; a la izquierda el formulario del paso en que va; a la
 // derecha el documento (el formulario original con lo que se va llenando). Al completar un paso, sigue el próximo.
@@ -40,12 +42,116 @@ const tamanoLegible = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).to
 const etiquetaInstancia = (paso: number, instancia: number) => (paso === PASO_MONITOREO ? `año ${instancia}` : paso >= 4 ? `ronda ${instancia}` : '');
 
 /** Documentos firmados de un formulario del paso: lista (la versión más nueva arriba), ver y subir otro. */
+/**
+ * Escanear el documento firmado con el celular: QR → el celular toma una foto por hoja → llega como un PDF.
+ * Mientras está abierto pregunta cada 2 s si ya llegó; al llegar avisa con la lista de documentos actualizada.
+ */
+const EscanearCelularDialog: React.FC<{
+    abierto: boolean; idContratacion: number; paso: number; codigo: string; titulo: string;
+    onCerrar: () => void; onListo: (docs: DocumentoContratacion[], paginas: number) => void;
+}> = ({ abierto, idContratacion, paso, codigo, titulo, onCerrar, onListo }) => {
+    // Se monta solo mientras está abierto (cada apertura parte de cero).
+    const [sesion, setSesion] = useState<{ token: string; url: string; qr: string } | null>(null);
+    const [estadoSesion, setEstadoSesion] = useState<'PENDIENTE' | 'SUBIENDO' | 'VENCIDO' | 'ERROR'>('PENDIENTE');
+    const [intento, setIntento] = useState(0);
+    /** El último envío se rechazó (las hojas no traen el código de este formulario). */
+    const [rechazo, setRechazo] = useState<string | null>(null);
+    const listoRef = useRef(onListo);
+    useEffect(() => { listoRef.current = onListo; }, [onListo]);
+    // Sin sesión todavía: preparando el código (o error al prepararlo).
+    const estado = sesion ? estadoSesion : estadoSesion === 'ERROR' ? 'ERROR' : 'CARGANDO';
+    const otroCodigo = () => { setSesion(null); setEstadoSesion('PENDIENTE'); setIntento((n) => n + 1); };
+
+    // Al abrir (o al pedir otro código) se crea la sesión.
+    useEffect(() => {
+        if (!abierto) return;
+        let vigente = true;
+        api.escaneo(idContratacion, paso, codigo, titulo)
+            .then((s) => { if (vigente) { setSesion(s); setEstadoSesion('PENDIENTE'); } })
+            .catch(() => { if (vigente) setEstadoSesion('ERROR'); });
+        return () => { vigente = false; };
+    }, [abierto, idContratacion, paso, codigo, titulo, intento]);
+
+    // Mientras espera, pregunta si el celular ya envió el documento.
+    useEffect(() => {
+        if (!abierto || !sesion) return;
+        const t = setInterval(async () => {
+            try {
+                const r = await api.estadoEscaneo(sesion.token);
+                if (r.estado === 'LISTO' && r.documentos) { clearInterval(t); listoRef.current(r.documentos, r.paginas ?? 0); }
+                else if (r.estado === 'VENCIDO') { clearInterval(t); setEstadoSesion('VENCIDO'); }
+                else {
+                    setEstadoSesion(r.estado === 'SUBIENDO' ? 'SUBIENDO' : 'PENDIENTE');
+                    setRechazo(r.estado === 'SUBIENDO' ? null : r.mensaje ?? null);
+                }
+            } catch { /* se reintenta en el próximo ciclo */ }
+        }, 2000);
+        return () => clearInterval(t);
+    }, [abierto, sesion]);
+
+    return (
+        <Dialog open={abierto} onOpenChange={(o) => { if (!o) onCerrar(); }}>
+            <DialogContent className="shadcn-scope sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Escanear con el celular</DialogTitle>
+                    <DialogDescription>{codigoFicha(codigo as CodigoRhu)} · paso {paso}. Escanee el código con la cámara del celular.</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col items-center gap-3">
+                    {estado === 'CARGANDO' && <p className="py-10 text-sm text-muted-foreground">Preparando el código…</p>}
+                    {estado === 'ERROR' && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm">No se pudo preparar el escaneo. Intente de nuevo.</p>}
+                    {estado === 'VENCIDO' && (
+                        <>
+                            <p className="rounded-md bg-warning/10 px-3 py-2 text-sm">El código venció (dura 20 minutos).</p>
+                            <Button variant="outline" onClick={otroCodigo}>Generar otro código</Button>
+                        </>
+                    )}
+                    {(estado === 'PENDIENTE' || estado === 'SUBIENDO') && sesion && (
+                        <>
+                            <img src={sesion.qr} alt="Código QR para escanear con el celular" className="h-56 w-56 rounded-md border border-border bg-white p-2" />
+                            <ol className="w-full list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                                <li>Escanee el código; el celular debe estar en la misma red Wi-Fi.</li>
+                                <li>Toque <b>Escanear hoja</b> y fotografíe cada hoja (una o varias).</li>
+                                <li>Toque <b>Enviar</b>: llega aquí como un solo PDF, en la carpeta del proceso.</li>
+                            </ol>
+                            <p className="w-full text-[11px] text-muted-foreground">
+                                Solo se acepta el formulario <b>OI-FoGe/{codigo}</b>: el código impreso en el encabezado debe verse en la foto.
+                            </p>
+                            {rechazo && <p className="w-full rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{rechazo}</p>}
+                            <p className={cn('flex items-center gap-2 text-sm', estado === 'SUBIENDO' ? 'text-primary' : 'text-muted-foreground')}>
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
+                                {estado === 'SUBIENDO' ? 'Recibiendo las hojas…' : 'Esperando el documento desde el celular…'}
+                            </p>
+                            <p className="w-full break-all text-center text-[10px] text-muted-foreground">{sesion.url}</p>
+                        </>
+                    )}
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 const DocumentosFormulario: React.FC<{
     docs: DocumentoContratacion[] | null; error: string | null; paso: number; codigo: string;
     puedeSubir: boolean; subiendo: boolean; verId: number | null;
-    onSubir: (f: File) => void; onVer: (d: DocumentoContratacion) => void;
-}> = ({ docs, error, paso, codigo, puedeSubir, subiendo, verId, onSubir, onVer }) => {
+    onSubir: (f: File) => void; onVer: (d: DocumentoContratacion) => void; onEscanear: () => void;
+    /** Elimina un documento (subido o escaneado por error); se pide confirmación antes. */
+    onEliminar: (d: DocumentoContratacion) => Promise<void>;
+}> = ({ docs, error, paso, codigo, puedeSubir, subiendo, verId, onSubir, onVer, onEscanear, onEliminar }) => {
     const input = useRef<HTMLInputElement>(null);
+    const [porEliminar, setPorEliminar] = useState<DocumentoContratacion | null>(null);
+    const [eliminando, setEliminando] = useState(false);
+    const confirmarEliminar = async () => {
+        if (!porEliminar) return;
+        setEliminando(true);
+        try {
+            await onEliminar(porEliminar);
+            setPorEliminar(null);
+        } catch {
+            /* el aviso de error ya lo muestra onEliminar; la confirmación queda abierta para reintentar */
+        } finally {
+            setEliminando(false);
+        }
+    };
     const lista = (docs ?? []).filter((d) => d.paso === paso && d.codigo === codigo)
         .sort((a, b) => b.instancia - a.instancia || b.version - a.version);
     return (
@@ -64,18 +170,45 @@ const DocumentosFormulario: React.FC<{
                                 <span className="block text-muted-foreground">{fechaCorta(d.fecha_subida)}{d.subido_por ? ` · ${d.subido_por}` : ''} · {tamanoLegible(d.tamano)}</span>
                             </span>
                             <Button size="sm" variant={d.id_documento === verId ? 'default' : 'outline'} onClick={() => onVer(d)}><IconEye size={14} /> Ver</Button>
+                            {puedeSubir && (
+                                <Button size="sm" variant="outline" className="px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    disabled={subiendo} onClick={() => setPorEliminar(d)} title="Eliminar este documento" aria-label={`Eliminar ${d.archivo}`}>
+                                    <IconTrash size={14} />
+                                </Button>
+                            )}
                         </li>
                     ))}
                 </ul>
             )}
+            <Dialog open={!!porEliminar} onOpenChange={(o) => { if (!o && !eliminando) setPorEliminar(null); }}>
+                <DialogContent className="shadcn-scope sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>¿Eliminar el documento?</DialogTitle>
+                        <DialogDescription>
+                            Se elimina <b>{porEliminar?.archivo}</b> de la carpeta del proceso y no se puede recuperar. Después puede volver a subirlo o escanearlo. El formulario llenado en ADL One no cambia.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-end gap-2">
+                        <Button variant="outline" disabled={eliminando} onClick={() => setPorEliminar(null)}>Cancelar</Button>
+                        <Button variant="destructive" disabled={eliminando} onClick={confirmarEliminar}>
+                            <IconTrash size={14} /> {eliminando ? 'Eliminando…' : 'Eliminar'}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
             {!error && docs !== null && lista.length === 0 && <p className="text-xs text-muted-foreground">Todavía no hay documento subido para este formulario.</p>}
             {puedeSubir && !error && (
                 <>
                     <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="hidden"
                         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onSubir(f); }} />
-                    <Button variant="outline" size="sm" className="self-start" disabled={subiendo} onClick={() => input.current?.click()}>
-                        <IconUpload size={14} /> {subiendo ? 'Subiendo…' : lista.length ? 'Subir versión nueva' : 'Subir documento firmado'}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" disabled={subiendo} onClick={() => input.current?.click()}>
+                            <IconUpload size={14} /> {subiendo ? 'Subiendo…' : lista.length ? 'Subir versión nueva' : 'Subir documento firmado'}
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={subiendo} onClick={onEscanear}>
+                            <IconScan size={14} /> Escanear con el celular
+                        </Button>
+                    </div>
                 </>
             )}
         </Seccion>
@@ -292,6 +425,254 @@ const FormRealizado: React.FC<{ codigo: string; paso: number; d: Datos; set: (k:
     );
 };
 
+// ── Formularios descritos por esquema (formatosRhu/Rhu-XX.json): los mismos campos que el formulario impreso ─────────
+type Esquema = EsquemaFormulario;
+type CampoE = CampoEsquema;
+const objetoDe = (v: unknown): Record<string, string> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, string> : {});
+const filasDe = (v: unknown): Record<string, string>[] => (Array.isArray(v) ? v as Record<string, string>[] : []);
+
+/** Cuántos campos faltan y cuántos hay (una tabla cuenta cada fila; una casilla suelta no cuenta). */
+const pendientesEsquema = (e: Esquema, d: Datos) => {
+    let total = 0, faltan = 0;
+    for (const c of e.secciones.flatMap((s) => s.campos)) {
+        if (c.tipo === 'marca') continue;
+        if (c.tipo === 'tabla') {
+            const v = objetoDe(d[c.clave]);
+            for (const f of c.filas ?? []) { total++; if (vac(v[f.clave])) faltan++; }
+        } else if (c.tipo === 'lista') {
+            total++; if (!filasDe(d[c.clave]).some((fila) => Object.values(fila).some((x) => !vac(x)))) faltan++;
+        } else {
+            total++; if (vac(d[c.clave])) faltan++;
+        }
+    }
+    return { total, faltan };
+};
+
+/** Firma de un campo del esquema: dibujarla, usar la registrada o firmar con el celular (QR). */
+const FirmaEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ c, d, set, firmaGuardada, nombreUsuario }) => {
+    const ref = useRef<CampoFirmaHandle | null>(null);
+    const [qr, setQr] = useState(false);
+    const nombre = (c.nombreDe ? str(d[c.nombreDe]) : '') || nombreUsuario;
+    const titulo = c.etiqueta ?? 'Firma';
+    return (
+        <div className={cn('flex flex-col gap-2 rounded-md', vac(d[c.clave]) && 'outline outline-2 outline-offset-2 outline-amber-400')}>
+            <CampoFirma ref={ref} titulo={titulo} nombre={nombre} guardada={firmaGuardada} usarGuardadaInicial={false} importable={false}
+                onChange={(f, usar) => set(c.clave, usar ? firmaGuardada : f)} />
+            <Button type="button" variant="outline" size="sm" className="self-start gap-1.5" onClick={() => setQr(true)}>
+                <IconDeviceMobile size={15} /> Firmar con el celular (QR)
+            </Button>
+            <FirmaCelularDialog open={qr} onClose={() => setQr(false)} titulo={titulo} subtitulo={nombre}
+                slots={[{ id: c.clave, titulo, nombre, firmada: false }]}
+                onFirma={(_id, imagen) => { ref.current?.fijar(imagen); setQr(false); }} />
+        </div>
+    );
+};
+
+const CampoDeEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ c, d, set, firmaGuardada, nombreUsuario }) => {
+    const etiqueta = <>{c.etiqueta ?? c.clave}{c.requerido ? ' *' : ''}{c.confidencial && <Conf />}</>;
+    const v = d[c.clave];
+    switch (c.tipo) {
+        case 'texto': case 'numero':
+            return <Campo label={etiqueta} vacio={vac(v)}><Input value={str(v)} maxLength={c.max ?? 200} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} onChange={(e) => set(c.clave, e.target.value)} /></Campo>;
+        case 'fecha':
+            return <Campo label={etiqueta} vacio={vac(v)}><Input type="date" value={str(v)} onChange={(e) => set(c.clave, e.target.value)} /></Campo>;
+        case 'area':
+            return <Campo label={etiqueta} vacio={vac(v)}><Textarea rows={3} maxLength={c.max ?? 1200} value={str(v)} onChange={(e) => set(c.clave, e.target.value)} /></Campo>;
+        case 'opcion':
+            return (
+                <Campo label={etiqueta} vacio={vac(v)}>
+                    <div className="flex flex-wrap gap-2">
+                        {(c.opciones ?? []).map((o) => <Opcion key={o.valor} activa={v === o.valor} onClick={() => set(c.clave, v === o.valor ? '' : o.valor)}>{o.texto}</Opcion>)}
+                    </div>
+                </Campo>
+            );
+        case 'marca':
+            return (
+                <label className="flex items-start gap-2 rounded-md border border-border px-2.5 py-2 text-xs">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--color-primary)]" checked={v === true} onChange={(e) => set(c.clave, e.target.checked)} />
+                    <span>{c.etiqueta ?? c.clave}</span>
+                </label>
+            );
+        case 'firma':
+            return <FirmaEsquema c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} />;
+        case 'tabla': {
+            const valores = objetoDe(v);
+            const obs = objetoDe(d[`${c.clave}_obs`]);
+            const ops = c.opciones ?? [];
+            const fijar = (fila: string, valor: string) => set(c.clave, { ...valores, [fila]: valores[fila] === valor ? '' : valor });
+            const todas = (valor: string) => set(c.clave, Object.fromEntries((c.filas ?? []).map((f) => [f.clave, valor])));
+            return (
+                <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        {c.etiqueta && <span className="font-medium text-foreground">{c.etiqueta}</span>}
+                        <span className="ml-auto">Marcar todas:</span>
+                        {ops.map((o) => <button key={o.valor} type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => todas(o.valor)}>{o.texto}</button>)}
+                    </div>
+                    <ul className="divide-y divide-border rounded-md border border-border">
+                        {(c.filas ?? []).map((f) => (
+                            <li key={f.clave} className={cn('flex flex-col gap-1.5 px-2.5 py-2', vac(valores[f.clave]) && 'bg-amber-50 dark:bg-amber-500/10')}>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="min-w-0 flex-1 text-xs">{f.texto}{vac(valores[f.clave]) && <PorLlenar />}</span>
+                                    <div className="flex flex-wrap gap-1">
+                                        {ops.map((o) => (
+                                            <button key={o.valor} type="button" onClick={() => fijar(f.clave, o.valor)}
+                                                className={cn('min-w-[34px] rounded border px-1.5 py-0.5 text-xs', valores[f.clave] === o.valor ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted')}>
+                                                {o.texto}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                {c.conObservacion && (
+                                    <Input className="h-7 text-xs" placeholder="Observación (opcional)" maxLength={120} value={obs[f.clave] ?? ''}
+                                        onChange={(e) => set(`${c.clave}_obs`, { ...obs, [f.clave]: e.target.value })} />
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            );
+        }
+        case 'lista': {
+            const max = (c.filas ?? []).length || 1;
+            const guardadas = filasDe(v);
+            // Con etiquetas por fila (temas impresos), las filas son fijas: una por tema, con su nombre.
+            const fijas = c.etiquetasFilas?.length ?? 0;
+            if (fijas) {
+                const cambiarFija = (i: number, col: string, valor: string) => {
+                    const l = Array.from({ length: fijas }, (_, j) => ({ ...(guardadas[j] ?? {}) }));
+                    l[i] = { ...l[i], [col]: valor };
+                    set(c.clave, l);
+                };
+                const llena = (i: number) => Object.values(guardadas[i] ?? {}).some((x) => !vac(x));
+                return (
+                    <Campo label={etiqueta} vacio={!guardadas.some((fila) => Object.values(fila).some((x) => !vac(x)))}>
+                        <ul className="divide-y divide-border rounded-md border border-border">
+                            {c.etiquetasFilas!.map((nombre, i) => (
+                                <li key={i} className={cn('flex flex-col gap-1.5 px-2.5 py-2', !llena(i) && 'bg-amber-50 dark:bg-amber-500/10')}>
+                                    <span className="text-xs text-foreground">{nombre}</span>
+                                    <div className="grid gap-1.5 sm:grid-cols-2">
+                                        {(c.columnas ?? []).map((col) => (
+                                            <Input key={col.clave} className="h-8 text-xs" type={col.tipo === 'fecha' ? 'date' : 'text'} placeholder={col.etiqueta ?? col.clave}
+                                                title={col.etiqueta ?? col.clave} value={guardadas[i]?.[col.clave] ?? ''} onChange={(e) => cambiarFija(i, col.clave, e.target.value)} />
+                                        ))}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </Campo>
+                );
+            }
+            const filas = guardadas.length ? guardadas : [{}];
+            const cambiar = (i: number, col: string, valor: string) => { const l = [...filas]; l[i] = { ...l[i], [col]: valor }; set(c.clave, l); };
+            const quitar = (i: number) => { const l = filas.filter((_, j) => j !== i); set(c.clave, l.length ? l : [{}]); };
+            return (
+                <Campo label={etiqueta} vacio={!filas.some((fila) => Object.values(fila).some((x) => !vac(x)))}>
+                    <div className="flex flex-col gap-2">
+                        {filas.map((fila, i) => (
+                            <div key={i} className="flex items-start gap-2 rounded-md border border-border p-2">
+                                <span className="mt-2 w-5 shrink-0 text-center text-[11px] text-muted-foreground">{i + 1}</span>
+                                <div className="grid min-w-0 flex-1 gap-1.5 sm:grid-cols-2">
+                                    {(c.columnas ?? []).map((col) => (
+                                        <Input key={col.clave} className="h-8 text-xs" type={col.tipo === 'fecha' ? 'date' : 'text'} placeholder={col.etiqueta ?? col.clave}
+                                            value={fila[col.clave] ?? ''} onChange={(e) => cambiar(i, col.clave, e.target.value)} />
+                                    ))}
+                                </div>
+                                {filas.length > 1 && (
+                                    <Button type="button" variant="ghost" size="icon" className="shrink-0 text-muted-foreground hover:text-destructive" title="Quitar fila" onClick={() => quitar(i)}>
+                                        <IconTrash size={15} />
+                                    </Button>
+                                )}
+                            </div>
+                        ))}
+                        {filas.length < max && (
+                            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => set(c.clave, [...filas, {}])}>
+                                <IconPlus size={14} /> Agregar fila
+                            </Button>
+                        )}
+                    </div>
+                </Campo>
+            );
+        }
+        default:
+            return null;
+    }
+};
+
+/** Formulario OI-FoGe-Rhu armado desde su esquema. El Rhu-06 (paso 9) y el Rhu-35 (paso 11) piden además la decisión del flujo. */
+const FormEsquema: React.FC<{ esquema: Esquema; paso: number; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ esquema, paso, d, set, firmaGuardada, nombreUsuario }) => {
+    const claves = new Set(esquema.secciones.flatMap((s) => s.campos.map((c) => c.clave)));
+    const pideAprueba = esquema.codigo === 'Rhu-06' && paso === PASO_EVALUACION && !claves.has('aprueba');
+    const pideCumple = esquema.codigo === 'Rhu-35' && paso === PASO_MONITOREO && !claves.has('cumple');
+    const { total, faltan } = pendientesEsquema(esquema, d);
+    return (
+        <>
+            <ResumenPendientes faltan={faltan + (pideAprueba && vac(d.aprueba) ? 1 : 0) + (pideCumple && vac(d.cumple) ? 1 : 0)} total={total + (pideAprueba ? 1 : 0) + (pideCumple ? 1 : 0)} />
+            {esquema.nota && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{esquema.nota}</p>}
+            {esquema.secciones.map((s, i) => (
+                <Seccion key={i} titulo={s.titulo}>
+                    {s.nota && <p className="text-[11px] text-muted-foreground">{s.nota}</p>}
+                    {s.campos.map((c) => <CampoDeEsquema key={c.clave} c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} />)}
+                </Seccion>
+            ))}
+            {(pideAprueba || pideCumple) && (
+                <Seccion titulo="Decisión del proceso">
+                    {pideAprueba && (
+                        <Campo label="¿Aprueba la evaluación de capacitación? (70 % o más) *" vacio={vac(d.aprueba)}>
+                            <div className="flex flex-wrap gap-2">
+                                <Opcion activa={d.aprueba === 'SI'} onClick={() => set('aprueba', 'SI')}>Sí, aprueba</Opcion>
+                                <Opcion activa={d.aprueba === 'NO'} onClick={() => set('aprueba', 'NO')}>No aprueba: vuelve a capacitación</Opcion>
+                            </div>
+                        </Campo>
+                    )}
+                    {pideCumple && (
+                        <Campo label="Conclusión del monitoreo del año *" vacio={vac(d.cumple)}>
+                            <div className="flex flex-wrap gap-2">
+                                <Opcion activa={d.cumple === 'SI'} onClick={() => set('cumple', 'SI')}>Cumple</Opcion>
+                                <Opcion activa={d.cumple === 'NO'} onClick={() => set('cumple', 'NO')}>No cumple: revisar competencia y reentrenar</Opcion>
+                            </div>
+                        </Campo>
+                    )}
+                </Seccion>
+            )}
+        </>
+    );
+};
+
+/** Datos con que parte un formulario con esquema: lo que ya se sabe del proceso, según «prellenar» de cada campo. */
+const prellenadoEsquema = (e: Esquema, fuentes: Record<string, string>): Datos => {
+    const d: Datos = {};
+    for (const c of e.secciones.flatMap((s) => s.campos)) {
+        if (c.prellenar && fuentes[c.prellenar]) d[c.clave] = fuentes[c.prellenar];
+    }
+    return d;
+};
+
+/**
+ * Campos que se repiten entre formularios del proceso con el mismo significado: se copian del último formulario que ya
+ * los tenga. «proceso»: de cualquier paso (la detección de necesidades es una sola). «paso»: solo de formularios del
+ * mismo paso y ronda (el relator, el lugar o el cliente de esa capacitación o supervisión; en otro paso pueden ser otros).
+ */
+const HEREDABLES: Record<string, 'proceso' | 'paso'> = {
+    fecha_dnc: 'proceso', detalle_dnc: 'proceso',
+    relator: 'paso', lugar: 'paso', cliente: 'paso', codigo_procedimiento: 'paso',
+    hora_inicio: 'paso', hora_termino: 'paso', fecha_capacitacion: 'paso',
+};
+
+/** Lo que este formulario puede copiar de los formularios ya llenados en el proceso (ver HEREDABLES). */
+const heredadoDePasos = (e: Esquema, proc: ContratacionDetalle, paso: number, instancia: number, cod: string): Datos => {
+    const d: Datos = {};
+    // Del más reciente al más antiguo.
+    const otros = proc.formularios.filter((f) => f.codigo !== cod)
+        .sort((a, b) => (b.fecha_modificacion ?? '').localeCompare(a.fecha_modificacion ?? ''));
+    for (const c of e.secciones.flatMap((s) => s.campos)) {
+        const alcance = HEREDABLES[c.clave];
+        if (!alcance) continue;
+        const f = otros.find((x) => (alcance === 'proceso' || (x.paso === paso && x.instancia === instancia)) && str(x.datos[c.clave]).trim());
+        if (f) d[c.clave] = f.datos[c.clave];
+    }
+    return d;
+};
+
 // Campo con marca de «confidencial»: se guarda cifrado en la base.
 const Conf: React.FC = () => (
     <span className="ml-1 inline-flex items-center gap-0.5 rounded bg-muted px-1 text-[9px] font-semibold uppercase text-muted-foreground" title="Dato confidencial: se guarda cifrado">
@@ -472,6 +853,16 @@ export const ProcesoContratacion: React.FC<{
     const [verDoc, setVerDoc] = useState<DocumentoContratacion | null>(null);
     const [verExpediente, setVerExpediente] = useState(false);
     const [descargando, setDescargando] = useState(false);
+    // Escanear el documento firmado con el celular (QR).
+    const [escaneando, setEscaneando] = useState(false);
+    // Enmienda de un formulario completado (solo Gestión de Calidad): el formulario se vuelve editable y al guardar se
+    // pide el motivo, obligatorio.
+    const [enmendando, setEnmendando] = useState(false);
+    const [confirmarEnmienda, setConfirmarEnmienda] = useState(false);
+    const [motivoEnmienda, setMotivoEnmienda] = useState('');
+    // Esquemas de los formularios que se llenan campo por campo (formatosRhu). En ref para el prellenado.
+    const [formatos, setFormatos] = useState<Record<string, EsquemaFormulario>>({});
+    const formatosRef = useRef<Record<string, EsquemaFormulario>>({});
 
     // Lo guardado de un formulario: en el paso en que va, el de esta ronda/año; en otro paso, su último registro.
     const guardadoDe = useCallback((proc: ContratacionDetalle, paso: number, cod: string) => {
@@ -500,13 +891,27 @@ export const ProcesoContratacion: React.FC<{
             estado_civil: ESTADO_CIVIL_TXT[str(m.estado_civil)] ?? '', domicilio: str(m.domicilio),
             cargo: str(m.cargo) || proc.cargo, sueldo: str(m.remuneracion),
         };
+        const esquema = formatosRef.current[cod];
+        if (esquema) {
+            const r14 = proc.formularios.find((f) => f.codigo === 'Rhu-14')?.datos ?? {};
+            return {
+                // Primero lo heredado de otros formularios; encima, lo que el esquema pide explícitamente con «prellenar».
+                ...heredadoDePasos(esquema, proc, paso, instanciaDelPaso(proc, paso), cod),
+                ...prellenadoEsquema(esquema, {
+                    nombre: str(m.nombre_completo) || proc.nombre, rut: str(m.rut) || (proc.rut ?? ''), cargo: str(m.cargo) || proc.cargo,
+                    hoy: hoyYmd(), usuario: user?.name ?? '', fecha_ingreso: str(r14.fecha_ingreso),
+                    titulo: str(m.titulo), area: area?.unidad === 'ma' ? 'Medio Ambiente' : '',
+                }),
+            };
+        }
         return { fecha: hoyYmd() };
-    }, [guardadoDe, user?.name]);
+    }, [guardadoDe, user?.name, area.unidad]);
 
     const abrir = useCallback((proc: ContratacionDetalle, paso: number, cod: string | null) => {
         setSel(cod ? { paso, codigo: cod } : null);
         setDatos(cod ? inicial(proc, paso, cod) : {});
         setVerDoc(null);
+        setEnmendando(false); // al cambiar de formulario, una enmienda a medio hacer se descarta
     }, [inicial]);
 
     // Abre el primer formulario del paso actual que falta completar.
@@ -517,7 +922,9 @@ export const ProcesoContratacion: React.FC<{
 
     useEffect(() => {
         let vigente = true;
-        api.obtener(id).then((d) => { if (vigente) { setP(d); abrirPendiente(d); } })
+        // Los esquemas primero: el formulario que se abre se prellena según su esquema.
+        Promise.all([api.obtener(id), api.formatos().catch(() => ({} as Record<string, EsquemaFormulario>))])
+            .then(([d, f]) => { if (vigente) { formatosRef.current = f; setFormatos(f); setP(d); abrirPendiente(d); } })
             .catch((e) => { showToast({ type: 'error', message: mensajeError(e) || 'No se pudo abrir el proceso' }); onBack(); });
         firmaUsuarioService.obtener().then((f) => { if (vigente) setFirmaGuardada(f.firma); }).catch(() => undefined);
         api.documentos(id).then((d) => { if (vigente) setDocs(d); })
@@ -530,7 +937,41 @@ export const ProcesoContratacion: React.FC<{
     const codigo = sel?.codigo ?? null;
     const guardado = p && sel ? guardadoDe(p, sel.paso, sel.codigo) : undefined;
     const soloLectura = !p || !sel || sel.paso !== p.paso_actual || !ABIERTOS.includes(p.estado) || guardado?.estado === 'COMPLETO';
+    // Enmendar: solo Gestión de Calidad, sobre un formulario completado de un proceso no anulado (el servidor lo vuelve a validar).
+    const puedeEnmendar = !!p && !!guardado && guardado.estado === 'COMPLETO' && p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
+    // Mientras se enmienda, el formulario completado se puede editar.
+    const bloqueado = soloLectura && !enmendando;
+    const enmiendasDelFormulario = useMemo(() => (p?.enmiendas ?? []).filter((e) => e.id_formulario === guardado?.id_formulario), [p?.enmiendas, guardado?.id_formulario]);
+    /** Nombre visible de un campo: su etiqueta en el esquema del formulario, o la clave si no tiene esquema. */
+    const etiquetaCampo = useCallback((cod: string, clave: string) => formatos[cod]?.secciones.flatMap((s) => s.campos).find((c) => c.clave === clave)?.etiqueta ?? clave, [formatos]);
+    const cambiosEnmienda = useMemo(() => {
+        if (!enmendando || !guardado) return [];
+        const antes = guardado.datos ?? {};
+        return [...new Set([...Object.keys(antes), ...Object.keys(datos)])]
+            .filter((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(datos[k] ?? null));
+    }, [enmendando, guardado, datos]);
     const clavePrevia = useMemo(() => `${codigo}:${JSON.stringify({ ...datos, firma: datos.firma ? String(datos.firma).length : 0 })}`, [codigo, datos]);
+
+    const cancelarEnmienda = () => {
+        setEnmendando(false);
+        setDatos(guardado?.datos ?? {});
+    };
+    const guardarEnmienda = async () => {
+        if (!p || !guardado) return;
+        setOcupado(true);
+        try {
+            const d = await api.enmendar(p.id_contratacion, guardado.id_formulario, datos, motivoEnmienda.trim());
+            setP(d);
+            setEnmendando(false);
+            setConfirmarEnmienda(false);
+            setMotivoEnmienda('');
+            showToast({ type: 'success', message: `${codigoFicha(guardado.codigo as CodigoRhu)} enmendado. El motivo quedó registrado en su historial.` });
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo enmendar el formulario' });
+        } finally {
+            setOcupado(false);
+        }
+    };
 
     const ejecutar = async (accion: 'guardar' | 'completar') => {
         if (!p || !sel) return;
@@ -557,6 +998,19 @@ export const ProcesoContratacion: React.FC<{
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar el formulario' });
         } finally {
             setOcupado(false);
+        }
+    };
+
+    const eliminarDocumento = async (d: DocumentoContratacion) => {
+        if (!p) return;
+        try {
+            setDocs(await api.eliminarDocumento(p.id_contratacion, d.id_documento));
+            // Si era el que se estaba mirando a la derecha, vuelve al formulario.
+            setVerDoc((v) => (v?.id_documento === d.id_documento ? null : v));
+            showToast({ type: 'success', message: `Documento eliminado: ${d.archivo}` });
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo eliminar el documento' });
+            throw e;
         }
     };
 
@@ -696,32 +1150,109 @@ export const ProcesoContratacion: React.FC<{
                                 <p className="text-[11px] text-muted-foreground">Asignación propuesta para este cargo, por confirmar con Calidad.</p>
                             )}
                         </div>
-                        {soloLectura && guardado?.estado === 'COMPLETO' && (
-                            <p className="rounded-md bg-success/10 px-3 py-2 text-xs">Completado{guardado.fecha_completado ? ` el ${guardado.fecha_completado.slice(8, 10)}-${guardado.fecha_completado.slice(5, 7)}-${guardado.fecha_completado.slice(0, 4)}` : ''}. Solo lectura.</p>
+                        {soloLectura && guardado?.estado === 'COMPLETO' && !enmendando && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-success/10 px-3 py-2 text-xs">
+                                <span>
+                                    Completado{guardado.fecha_completado ? ` el ${fechaCorta(guardado.fecha_completado)}` : ''}. Solo lectura.
+                                    {enmiendasDelFormulario.length > 0 && <Badge variant="warning" className="ml-2">Enmendado {enmiendasDelFormulario.length === 1 ? '1 vez' : `${enmiendasDelFormulario.length} veces`}</Badge>}
+                                </span>
+                                {puedeEnmendar && (
+                                    <Button size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => setEnmendando(true)} title="Corregir un error de este formulario (solo Gestión de Calidad)">
+                                        <IconEdit size={14} /> Enmendar
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                        {enmendando && (
+                            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed">
+                                <b>Enmendando un formulario completado.</b> Corrija el dato con error y presione «Guardar enmienda»: se le pedirá el motivo, que queda registrado junto con quién y cuándo lo hizo.
+                            </p>
                         )}
                         {soloLectura && !guardado && sel.paso !== p.paso_actual && (
                             <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">No se registró en este paso.</p>
                         )}
-                        <fieldset disabled={soloLectura || ocupado} className="flex flex-col gap-3">
+                        <fieldset disabled={bloqueado || ocupado} className="flex flex-col gap-3">
                             {sel.codigo === 'Rhu-43' ? <FormRhu43 d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
                                 : sel.codigo === 'Rhu-02' ? <FormRhu02 d={datos} set={set} />
                                     : sel.codigo === 'Rhu-14' ? <FormRhu14 d={datos} set={set} />
                                         : sel.codigo === 'Rhu-01' ? <FormRhu01 d={datos} set={set} />
-                                            : <FormRealizado codigo={sel.codigo} paso={sel.paso} d={datos} set={set} />}
+                                            : formatos[sel.codigo] ? <FormEsquema esquema={formatos[sel.codigo]} paso={sel.paso} d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
+                                                : <FormRealizado codigo={sel.codigo} paso={sel.paso} d={datos} set={set} />}
                         </fieldset>
                         {/* Fuera del fieldset: el documento firmado se puede subir también con el formulario ya completo. */}
                         <DocumentosFormulario
                             docs={docs} error={errorDocs} paso={sel.paso} codigo={sel.codigo}
                             puedeSubir={p.estado !== 'ANULADO' && (sel.paso <= p.paso_actual || !!guardado)}
                             subiendo={subiendo} verId={verDoc?.id_documento ?? null}
-                            onSubir={subirDocumento} onVer={setVerDoc}
+                            onSubir={subirDocumento} onVer={setVerDoc} onEscanear={() => setEscaneando(true)}
+                            onEliminar={eliminarDocumento}
                         />
+                        {escaneando && <EscanearCelularDialog
+                            abierto idContratacion={p.id_contratacion} paso={sel.paso} codigo={sel.codigo}
+                            titulo={`${codigoFicha(sel.codigo as CodigoRhu)} · ${NOMBRE_RHU[sel.codigo] ?? sel.codigo}`}
+                            onCerrar={() => setEscaneando(false)}
+                            onListo={(lista, paginas) => {
+                                setEscaneando(false);
+                                setDocs(lista);
+                                const nuevo = lista.filter((d) => d.paso === sel.paso && d.codigo === sel.codigo).sort((a, b) => b.id_documento - a.id_documento)[0];
+                                if (nuevo) setVerDoc(nuevo);
+                                showToast({ type: 'success', message: `Documento escaneado guardado (${paginas} ${paginas === 1 ? 'hoja' : 'hojas'})${nuevo ? `: ${nuevo.archivo}` : ''}` });
+                            }}
+                        />}
+                        {enmiendasDelFormulario.length > 0 && (
+                            <Seccion titulo={`Enmiendas (${enmiendasDelFormulario.length})`}>
+                                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                                    {enmiendasDelFormulario.map((e) => (
+                                        <li key={e.id_enmienda} className="rounded-md border border-border px-3 py-2 text-xs">
+                                            <span className="flex items-center gap-1.5 text-muted-foreground">
+                                                <IconHistory size={13} /> {fechaCorta(e.fecha_enmienda)} {e.fecha_enmienda.slice(11, 16)}{e.enmendado_por ? ` · ${e.enmendado_por}` : ''}
+                                            </span>
+                                            <span className="mt-1 block leading-relaxed"><b>Motivo:</b> {e.motivo}</span>
+                                            <span className="mt-1 block text-muted-foreground">Campos corregidos: {e.campos.map((c) => etiquetaCampo(e.codigo, c)).join(', ')}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Seccion>
+                        )}
                         {!soloLectura && (
                             <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-background/95 py-3">
                                 <Button variant="outline" disabled={ocupado} onClick={() => ejecutar('guardar')}><IconDeviceFloppy size={15} /> Guardar borrador</Button>
                                 <Button disabled={ocupado} onClick={() => ejecutar('completar')}>{textoCompletar()}</Button>
                             </div>
                         )}
+                        {enmendando && (
+                            <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3">
+                                <span className="mr-auto text-xs text-muted-foreground">
+                                    {cambiosEnmienda.length ? `${cambiosEnmienda.length} campo(s) modificado(s)` : 'Todavía no hay cambios'}
+                                </span>
+                                <Button variant="outline" disabled={ocupado} onClick={cancelarEnmienda}><IconX size={15} /> Cancelar</Button>
+                                <Button disabled={ocupado || !cambiosEnmienda.length} onClick={() => setConfirmarEnmienda(true)}><IconEdit size={15} /> Guardar enmienda</Button>
+                            </div>
+                        )}
+                        <Dialog open={confirmarEnmienda} onOpenChange={(o) => { if (!o && !ocupado) setConfirmarEnmienda(false); }}>
+                            <DialogContent className="shadcn-scope sm:max-w-lg">
+                                <DialogHeader>
+                                    <DialogTitle>Enmendar {codigoFicha(sel.codigo as CodigoRhu)}</DialogTitle>
+                                    <DialogDescription>El formulario sigue completo. Esta corrección y su motivo quedan registrados en el historial del proceso.</DialogDescription>
+                                </DialogHeader>
+                                <div className="flex flex-col gap-3">
+                                    <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+                                        <b>Campos que se corrigen:</b> {cambiosEnmienda.map((c) => etiquetaCampo(sel.codigo, c)).join(', ')}
+                                    </div>
+                                    <label className="flex flex-col gap-1 text-sm font-medium">
+                                        Motivo de la enmienda <span className="text-xs font-normal text-muted-foreground">Obligatorio. Explique qué estaba mal y por qué se corrige.</span>
+                                        <Textarea value={motivoEnmienda} onChange={(e) => setMotivoEnmienda(e.target.value.slice(0, 1000))} rows={4} placeholder="Ej.: El RUT del trabajador se registró con un dígito equivocado; se corrige según su cédula de identidad." />
+                                    </label>
+                                    <span className="text-right text-[11px] text-muted-foreground">{motivoEnmienda.trim().length < 10 ? `Escriba al menos 10 caracteres (${motivoEnmienda.trim().length}/10)` : `${motivoEnmienda.length}/1000`}</span>
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                    <Button variant="outline" disabled={ocupado} onClick={() => setConfirmarEnmienda(false)}>Volver</Button>
+                                    <Button disabled={ocupado || motivoEnmienda.trim().length < 10} onClick={guardarEnmienda}>
+                                        <IconEdit size={15} /> {ocupado ? 'Guardando…' : 'Confirmar enmienda'}
+                                    </Button>
+                                </div>
+                            </DialogContent>
+                        </Dialog>
                     </div>
 
                     {/* Derecha: el documento (el firmado que se eligió, o el formulario con lo llenado) */}
@@ -737,10 +1268,10 @@ export const ProcesoContratacion: React.FC<{
                                 generar={async () => (verDoc
                                     ? { url: await api.documentoUrl(p.id_contratacion, verDoc.id_documento), nombre: `OI-FoGe-${verDoc.archivo}` }
                                     : {
-                                        url: soloLectura && guardado ? await api.pdfUrl(p.id_contratacion, sel.codigo, sel.paso) : await api.vistaPreviaUrl(sel.codigo, datos),
+                                        url: bloqueado && guardado ? await api.pdfUrl(p.id_contratacion, sel.codigo, sel.paso) : await api.vistaPreviaUrl(sel.codigo, datos),
                                         nombre: `${codigoFicha(sel.codigo as CodigoRhu)} ${p.nombre}.pdf`,
                                     })}
-                                clave={verDoc ? `doc:${verDoc.id_documento}` : soloLectura ? `guardado:${sel.paso}:${sel.codigo}:${guardado?.fecha_modificacion}` : clavePrevia}
+                                clave={verDoc ? `doc:${verDoc.id_documento}` : bloqueado ? `guardado:${sel.paso}:${sel.codigo}:${guardado?.fecha_modificacion}` : clavePrevia}
                                 className="h-full"
                             />
                         </div>

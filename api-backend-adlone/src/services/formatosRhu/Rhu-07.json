@@ -1,0 +1,215 @@
+{
+  "codigo": "Rhu-07",
+  "titulo": "Antecedentes de Capacitación",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "codigo_interno",
+          "etiqueta": "Código interno",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 0,
+            "x": 469,
+            "y": 208.1,
+            "ancho": 82
+          }
+        },
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre completo",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 261.6,
+            "ancho": 340
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 280.9,
+            "ancho": 340
+          }
+        },
+        {
+          "clave": "titulo_academico",
+          "etiqueta": "Título académico",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 301.3,
+            "ancho": 340
+          },
+          "prellenar": "titulo"
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 321.1,
+            "ancho": 136
+          }
+        },
+        {
+          "clave": "fecha_induccion",
+          "etiqueta": "Fecha de inducción",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 341,
+            "ancho": 136
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Antecedentes de capacitación",
+      "nota": "Una fila por capacitación. Si faltan filas, continúan en las secciones siguientes.",
+      "campos": [
+        {
+          "clave": "capacitaciones",
+          "etiqueta": "Capacitaciones (hoja 1, tabla 1)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            406.6,
+            434.8,
+            463.5,
+            495.1,
+            526.4,
+            557.7,
+            591.7
+          ],
+          "columnas": [
+            {
+              "clave": "capacitacion",
+              "etiqueta": "Capacitación (nombre de la actividad)",
+              "x": 63,
+              "ancho": 260,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha",
+              "etiqueta": "Fecha",
+              "x": 331,
+              "ancho": 96,
+              "tamano": 9,
+              "tipo": "fecha"
+            },
+            {
+              "clave": "origen",
+              "etiqueta": "Origen (Externa / Interna)",
+              "x": 437,
+              "ancho": 112,
+              "tamano": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Antecedentes de capacitación (continuación)",
+      "campos": [
+        {
+          "clave": "capacitaciones_2",
+          "etiqueta": "Capacitaciones (hoja 1, tabla 2)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            687.6
+          ],
+          "columnas": [
+            {
+              "clave": "capacitacion",
+              "etiqueta": "Capacitación (nombre de la actividad)",
+              "x": 63,
+              "ancho": 260,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha",
+              "etiqueta": "Fecha",
+              "x": 331,
+              "ancho": 96,
+              "tamano": 9,
+              "tipo": "fecha"
+            },
+            {
+              "clave": "origen",
+              "etiqueta": "Origen (Externa / Interna)",
+              "x": 437,
+              "ancho": 112,
+              "tamano": 9
+            }
+          ]
+        },
+        {
+          "clave": "capacitaciones_3",
+          "etiqueta": "Capacitaciones (hoja 2)",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            171.1,
+            205,
+            239.1,
+            273.1,
+            307.1,
+            341.1,
+            375.1,
+            409.1,
+            443.1,
+            477.2,
+            511.1,
+            545.2
+          ],
+          "columnas": [
+            {
+              "clave": "capacitacion",
+              "etiqueta": "Capacitación (nombre de la actividad)",
+              "x": 63,
+              "ancho": 260,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha",
+              "etiqueta": "Fecha",
+              "x": 331,
+              "ancho": 96,
+              "tamano": 9,
+              "tipo": "fecha"
+            },
+            {
+              "clave": "origen",
+              "etiqueta": "Origen (Externa / Interna)",
+              "x": 437,
+              "ancho": 112,
+              "tamano": 9
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

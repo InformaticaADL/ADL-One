@@ -1,0 +1,326 @@
+{
+  "codigo": "Rhu-25",
+  "titulo": "Evaluación Teórica Capacitación Unidad Operativa MAM",
+  "secciones": [
+    {
+      "titulo": "Identificación",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 142,
+            "y": 205.5,
+            "ancho": 140,
+            "tamano": 11
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 132,
+            "y": 233.1,
+            "ancho": 140,
+            "tamano": 11
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación teórica",
+      "nota": "Verdadero (V) o falso (F); en caso de ser falso, fundamentar.",
+      "campos": [
+        {
+          "clave": "p1",
+          "etiqueta": "1. Funciones del asistente: preparar envases según derivación diaria",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 326.4,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p1_fundamento",
+          "etiqueta": "1. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 353.9,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p2",
+          "etiqueta": "2. No existe documento de trazabilidad de los procesos",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 397.4,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p2_fundamento",
+          "etiqueta": "2. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 425,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p3",
+          "etiqueta": "3. No es función del asistente trasladar y despachar muestras",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 468.3,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p3_fundamento",
+          "etiqueta": "3. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 495.9,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p4",
+          "etiqueta": "4. Remojar 2 horas y lavar con agua potable tibia",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 553.2,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p4_fundamento",
+          "etiqueta": "4. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 580.7,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p5",
+          "etiqueta": "5. Detergente: verificar con azul de bromotimol",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 624.2,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p5_fundamento",
+          "etiqueta": "5. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 651.8,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p6",
+          "etiqueta": "6. Registrar limpieza y lavado en OI-FoMa-13",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 709.0,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p6_fundamento",
+          "etiqueta": "6. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 173.2,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p7",
+          "etiqueta": "7. Verificar con bromotimol la eliminación del detergente",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 1,
+            "x": 534,
+            "y": 230.4,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p7_fundamento",
+          "etiqueta": "7. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 258,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p8",
+          "etiqueta": "8. Dos enjuagues con agua potable a cada artefacto",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 1,
+            "x": 534,
+            "y": 315.2,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p8_fundamento",
+          "etiqueta": "8. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 342.8,
+            "ancho": 402,
+            "alto": 40,
+            "tamano": 10
+          }
+        }
+      ]
+    }
+  ]
+}

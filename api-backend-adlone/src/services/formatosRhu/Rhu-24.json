@@ -1,0 +1,1083 @@
+{
+  "codigo": "Rhu-24",
+  "titulo": "Evaluación Capacitación Unidad de Gestión de Muestras MAM",
+  "secciones": [
+    {
+      "titulo": "Identificación",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 196.2,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_capacitacion",
+          "etiqueta": "Fecha de capacitación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 213.3,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "responsable",
+          "etiqueta": "Responsable de capacitación / Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 233.8,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_evaluacion",
+          "etiqueta": "Fecha de evaluación",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 250.7,
+            "ancho": 120,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "A) Muestras de RILes (OI-PoMa-Gem-01)",
+      "nota": "Por cada paso marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones opcionales.",
+      "campos": [
+        {
+          "clave": "a_eval",
+          "etiqueta": "Pasos evaluados",
+          "tipo": "tabla",
+          "tamanoMarca": 9,
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 268.5
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 312.5
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 370
+            }
+          ],
+          "obs": {
+            "x": 405,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "filas": [
+            {
+              "clave": "a1",
+              "texto": "1. Cuenta con toda la información de la toma completada en terreno",
+              "pagina": 0,
+              "y": 341.6
+            },
+            {
+              "clave": "a2",
+              "texto": "2. Ingreso de muestras de riles en sistema ADLsotf",
+              "pagina": 0,
+              "y": 370.1
+            },
+            {
+              "clave": "a3",
+              "texto": "3. Ingreso al software nombre de usuario y clave personal asignada",
+              "pagina": 0,
+              "y": 394.1
+            },
+            {
+              "clave": "a4",
+              "texto": "4. Selecciona en la barra opción unidades – Medio ambiente – ingreso ambiente",
+              "pagina": 0,
+              "y": 417.9
+            },
+            {
+              "clave": "a5",
+              "texto": "5. Selecciona en la lista desplegada opción RILes",
+              "pagina": 0,
+              "y": 441.9
+            },
+            {
+              "clave": "a6",
+              "texto": "6. Ingresa los datos solicitados en la subdivisión generales",
+              "pagina": 0,
+              "y": 465.8
+            },
+            {
+              "clave": "a7",
+              "texto": "7. Ingresa en el campo laboratorio de ingreso",
+              "pagina": 0,
+              "y": 489.6
+            },
+            {
+              "clave": "a8",
+              "texto": "8. Se activa campo responsable del muestreo y se presiona Enter",
+              "pagina": 0,
+              "y": 513.5
+            },
+            {
+              "clave": "a9",
+              "texto": "9. Se activa el campo Cargo de la persona indicada anteriormente",
+              "pagina": 0,
+              "y": 537.5
+            },
+            {
+              "clave": "a11",
+              "texto": "11. Se debe escribir el dato correspondiente al punto donde se efectúa el…",
+              "pagina": 0,
+              "y": 566
+            },
+            {
+              "clave": "a12",
+              "texto": "12. Ingresa el dato de coordenadas geográficas del punto de muestreo. Presionar…",
+              "pagina": 0,
+              "y": 599
+            },
+            {
+              "clave": "a13",
+              "texto": "13. «Naturaleza de la Muestra» seleccionar el tipo de origen de la muestra.…",
+              "pagina": 0,
+              "y": 632.1
+            },
+            {
+              "clave": "a14",
+              "texto": "14. «Tipo de Muestreo» seleccionar del listado el tipo de muestreo efectuado.…",
+              "pagina": 0,
+              "y": 665.3
+            },
+            {
+              "clave": "a15",
+              "texto": "15. Activar el campo «Id. Archivo en terreno» donde se deberá indicar el nombre…",
+              "pagina": 0,
+              "y": 707.9
+            },
+            {
+              "clave": "a16",
+              "texto": "16. «Hallazgos encontrados». Hallazgos encontrados durante el monitoreo.…",
+              "pagina": 0,
+              "y": 756.5
+            },
+            {
+              "clave": "a17",
+              "texto": "17. Campo «Fotografías». Se registran los detalles fotográficos, si los hubiere.…",
+              "pagina": 1,
+              "y": 191.8
+            },
+            {
+              "clave": "a18",
+              "texto": "18. Campo «Duración muestreo», en él se registra el tiempo en horas que dura el…",
+              "pagina": 1,
+              "y": 225.3
+            },
+            {
+              "clave": "a19",
+              "texto": "19. Se activa el campo «Recepción» donde se registra la fecha en que se recibe o…",
+              "pagina": 1,
+              "y": 258.6
+            },
+            {
+              "clave": "a20",
+              "texto": "20. En campo «fecha» de ítem «Inicio Muestreo» se ingresa dato fecha de inicio de…",
+              "pagina": 1,
+              "y": 296.4
+            },
+            {
+              "clave": "a21",
+              "texto": "21. En campo «Fecha» de ítem «Término Muestreo» se ingresa dato fecha de término…",
+              "pagina": 1,
+              "y": 343.2
+            },
+            {
+              "clave": "a22",
+              "texto": "22. En campo «Fecha» de ítem «Compuesta» se ingresa la fecha de la muestra…",
+              "pagina": 1,
+              "y": 399.2
+            },
+            {
+              "clave": "a23",
+              "texto": "23. En el campo «Tablas Medio Ambiente» se debe seleccionar la tabla…",
+              "pagina": 1,
+              "y": 460
+            },
+            {
+              "clave": "a24",
+              "texto": "24. «Mediciones Observaciones». Al hacerlo se abrirá la pestaña automáticamente…",
+              "pagina": 1,
+              "y": 552.9
+            },
+            {
+              "clave": "a25",
+              "texto": "25. Se activará campo «pH término botella 1», donde se deberá ingresar el valor…",
+              "pagina": 1,
+              "y": 668.9
+            },
+            {
+              "clave": "a26",
+              "texto": "26. «pH Compuesta» se deberá ingresar el valor de pH medido a la muestra…",
+              "pagina": 1,
+              "y": 753
+            },
+            {
+              "clave": "a27",
+              "texto": "27. Se activará en ítem «Equipos Utilizados» el campo «Equipo pH/Temperatura»,…",
+              "pagina": 2,
+              "y": 200.9
+            },
+            {
+              "clave": "a28",
+              "texto": "28. Se activará campo para ingreso de «Equipo Muestreo», seleccionar el equipo…",
+              "pagina": 2,
+              "y": 248.3
+            },
+            {
+              "clave": "a29",
+              "texto": "29. «Equipo Medición Caudal», seleccionar el equipo utilizado para la medición de…",
+              "pagina": 2,
+              "y": 286.2
+            },
+            {
+              "clave": "a30",
+              "texto": "30. Campo para ingreso de «Forma Canal», seleccionar el tipo de canal en el cual…",
+              "pagina": 2,
+              "y": 323.9
+            },
+            {
+              "clave": "a31",
+              "texto": "31. Campo «Dimensión del Canal», Ingresar la seleccionado en el paso anterior.…",
+              "pagina": 2,
+              "y": 366.2
+            },
+            {
+              "clave": "a32",
+              "texto": "32. Llegado a este punto se puede presionar el botón de «Grabar» ubicado en el…",
+              "pagina": 2,
+              "y": 408.5
+            }
+          ]
+        },
+        {
+          "clave": "a_pond_p0",
+          "etiqueta": "Ponderación obtenida y asignada, página 1 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            338.6,
+            367.1,
+            391.1,
+            414.9,
+            438.9,
+            462.8,
+            486.6,
+            510.5,
+            534.5,
+            563,
+            596,
+            629.1,
+            662.3,
+            704.9,
+            753.5
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 460,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 512,
+              "ancho": 45,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "1. Cuenta con toda la información de la toma completada en terreno",
+            "2. Ingreso de muestras de riles en sistema ADLsotf",
+            "3. Ingreso al software nombre de usuario y clave personal asignada",
+            "4. Selecciona en la barra opción unidades – Medio ambiente – ingreso ambiente",
+            "5. Selecciona en la lista desplegada opción RILes",
+            "6. Ingresa los datos solicitados en la subdivisión generales",
+            "7. Ingresa en el campo laboratorio de ingreso",
+            "8. Se activa campo responsable del muestreo y se presiona Enter",
+            "9. Se activa el campo Cargo de la persona indicada anteriormente",
+            "11. Se debe escribir el dato correspondiente al punto donde se efectúa el…",
+            "12. Ingresa el dato de coordenadas geográficas del punto de muestreo. Presionar…",
+            "13. «Naturaleza de la Muestra» seleccionar el tipo de origen de la muestra.…",
+            "14. «Tipo de Muestreo» seleccionar del listado el tipo de muestreo efectuado.…",
+            "15. Activar el campo «Id. Archivo en terreno» donde se deberá indicar el nombre…",
+            "16. «Hallazgos encontrados». Hallazgos encontrados durante el monitoreo.…"
+          ]
+        },
+        {
+          "clave": "a_pond_p1",
+          "etiqueta": "Ponderación obtenida y asignada, página 2 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            188.8,
+            222.3,
+            255.6,
+            293.4,
+            340.2,
+            396.2,
+            457,
+            549.9,
+            665.9,
+            750
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 460,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 512,
+              "ancho": 45,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "17. Campo «Fotografías». Se registran los detalles fotográficos, si los hubiere.…",
+            "18. Campo «Duración muestreo», en él se registra el tiempo en horas que dura el…",
+            "19. Se activa el campo «Recepción» donde se registra la fecha en que se recibe o…",
+            "20. En campo «fecha» de ítem «Inicio Muestreo» se ingresa dato fecha de inicio de…",
+            "21. En campo «Fecha» de ítem «Término Muestreo» se ingresa dato fecha de término…",
+            "22. En campo «Fecha» de ítem «Compuesta» se ingresa la fecha de la muestra…",
+            "23. En el campo «Tablas Medio Ambiente» se debe seleccionar la tabla…",
+            "24. «Mediciones Observaciones». Al hacerlo se abrirá la pestaña automáticamente…",
+            "25. Se activará campo «pH término botella 1», donde se deberá ingresar el valor…",
+            "26. «pH Compuesta» se deberá ingresar el valor de pH medido a la muestra…"
+          ]
+        },
+        {
+          "clave": "a_pond_p2",
+          "etiqueta": "Ponderación obtenida y asignada, página 3 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 2,
+          "filas": [
+            197.9,
+            245.3,
+            283.2,
+            320.9,
+            363.2,
+            405.5
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 460,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 512,
+              "ancho": 45,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "27. Se activará en ítem «Equipos Utilizados» el campo «Equipo pH/Temperatura»,…",
+            "28. Se activará campo para ingreso de «Equipo Muestreo», seleccionar el equipo…",
+            "29. «Equipo Medición Caudal», seleccionar el equipo utilizado para la medición de…",
+            "30. Campo para ingreso de «Forma Canal», seleccionar el tipo de canal en el cual…",
+            "31. Campo «Dimensión del Canal», Ingresar la seleccionado en el paso anterior.…",
+            "32. Llegado a este punto se puede presionar el botón de «Grabar» ubicado en el…"
+          ]
+        },
+        {
+          "clave": "a_max",
+          "etiqueta": "Ponderación máxima (%)",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 0,
+            "x": 437.5,
+            "y": 281.6,
+            "ancho": 12,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "a_total_pts",
+          "etiqueta": "Total ponderación parcial (valor)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 174,
+            "y": 448.6,
+            "ancho": 21,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "a_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 209,
+            "y": 448.6,
+            "ancho": 10,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "B) Ingreso de muestreo de artefactos navales (OI-POMA-GEM-01)",
+      "nota": "Ponderación máxima 30%. Por cada paso marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones opcionales.",
+      "campos": [
+        {
+          "clave": "b_eval",
+          "etiqueta": "Pasos evaluados",
+          "tipo": "tabla",
+          "tamanoMarca": 9,
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 229
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 273
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 330
+            }
+          ],
+          "obs": {
+            "x": 366,
+            "ancho": 47,
+            "tamano": 7
+          },
+          "filas": [
+            {
+              "clave": "b1",
+              "texto": "1. Seleccionar Navales». Se abrirá una ventana con tres pestañas a seleccionar.",
+              "pagina": 2,
+              "y": 546.9
+            },
+            {
+              "clave": "b2",
+              "texto": "2. Pestaña «Antecedentes» se debe ingresar los datos solicitados en los…",
+              "pagina": 2,
+              "y": 593.9
+            },
+            {
+              "clave": "b3",
+              "texto": "3. En la subdivisión «Generales» ingresar en el campo «Laboratorio de Ingreso»…",
+              "pagina": 2,
+              "y": 650
+            },
+            {
+              "clave": "b4",
+              "texto": "4. En el campo «Empresa a Facturar» se debe indicar el nombre de la empresa a la…",
+              "pagina": 2,
+              "y": 701.5
+            },
+            {
+              "clave": "b5",
+              "texto": "5. «Empresa de Servicio», escribir parte del nombre de la empresa a la cual se…",
+              "pagina": 2,
+              "y": 744.1
+            },
+            {
+              "clave": "b6",
+              "texto": "6. «Fuente Emisora». Seleccionar la fuente emisora (artefacto naval) donde se",
+              "pagina": 2,
+              "y": 773.1
+            },
+            {
+              "clave": "b7",
+              "texto": "7. «Responsable del Muestreo», seleccionar el nombre del muestreador encargado…",
+              "pagina": 3,
+              "y": 216.1
+            },
+            {
+              "clave": "b8",
+              "texto": "8. Se activará campo «Cargo», seleccionar de la lista el cargo de la persona…",
+              "pagina": 3,
+              "y": 249.7
+            },
+            {
+              "clave": "b9",
+              "texto": "9. «Observador en Terreno», escribir el nombre de persona que supervise u…",
+              "pagina": 3,
+              "y": 283.1
+            },
+            {
+              "clave": "b10",
+              "texto": "10. «Punto de Muestreo» ubicado en la subdivisión «Monitoreo». En este campo se…",
+              "pagina": 3,
+              "y": 325.3
+            },
+            {
+              "clave": "b11",
+              "texto": "11. «Coordenadas ingresa para el caso de artefactos navales, por lo que se indica…",
+              "pagina": 3,
+              "y": 376.8
+            },
+            {
+              "clave": "b12",
+              "texto": "12. «Naturaleza de la Muestra», seleccionar el tipo de origen de la muestra.…",
+              "pagina": 3,
+              "y": 419.1
+            },
+            {
+              "clave": "b13",
+              "texto": "13. «Tipo de Muestreo», seleccionar del listado el tipo de muestreo efectuado.…",
+              "pagina": 3,
+              "y": 452.2
+            },
+            {
+              "clave": "b14",
+              "texto": "14. Se activará campo «Tipo de Muestra» donde se deberá seleccionar del listado…",
+              "pagina": 3,
+              "y": 490
+            },
+            {
+              "clave": "b15",
+              "texto": "15. «Hallazgos encontrados». En este campo se deberá indicar o cualquier hallazgo…",
+              "pagina": 3,
+              "y": 527.6
+            },
+            {
+              "clave": "b16",
+              "texto": "16. Campo «Fotografías». Se registra el detalle de los registros fotográficos, si…",
+              "pagina": 3,
+              "y": 565.3
+            },
+            {
+              "clave": "b17",
+              "texto": "17. «Duración muestreo», se registra el tiempo en horas que dura el muestreo.…",
+              "pagina": 3,
+              "y": 612.2
+            },
+            {
+              "clave": "b18",
+              "texto": "18. Campo «Recepción» se registra la fecha en que se recibe o ingresa la…",
+              "pagina": 3,
+              "y": 654.5
+            },
+            {
+              "clave": "b19",
+              "texto": "19. En campo «fecha» de ítem «Inicio Muestreo» se ingresa dato fecha de inicio de…",
+              "pagina": 3,
+              "y": 696.9
+            },
+            {
+              "clave": "b20",
+              "texto": "20. En campo «Fecha» de ítem «Término Muestreo» se ingresa dato fecha de término…",
+              "pagina": 3,
+              "y": 753.3
+            },
+            {
+              "clave": "b21",
+              "texto": "21. En el campo «Tablas Medio Ambiente» seleccionar la tabla correspondiente a la…",
+              "pagina": 4,
+              "y": 205.6
+            },
+            {
+              "clave": "b22",
+              "texto": "22. Llegado a este punto se puede presionar el botón de «Grabar».",
+              "pagina": 4,
+              "y": 248.3
+            },
+            {
+              "clave": "b23",
+              "texto": "23. El sistema preguntará si están correctos los datos ingresados para proceder a…",
+              "pagina": 4,
+              "y": 290.8
+            }
+          ]
+        },
+        {
+          "clave": "b_pond_p2",
+          "etiqueta": "Ponderación obtenida y asignada, página 3 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 2,
+          "filas": [
+            543.9,
+            590.9,
+            647,
+            698.5,
+            741.1,
+            770.1
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 419,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 482,
+              "ancho": 70,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "1. Seleccionar Navales». Se abrirá una ventana con tres pestañas a seleccionar.",
+            "2. Pestaña «Antecedentes» se debe ingresar los datos solicitados en los…",
+            "3. En la subdivisión «Generales» ingresar en el campo «Laboratorio de Ingreso»…",
+            "4. En el campo «Empresa a Facturar» se debe indicar el nombre de la empresa a la…",
+            "5. «Empresa de Servicio», escribir parte del nombre de la empresa a la cual se…",
+            "6. «Fuente Emisora». Seleccionar la fuente emisora (artefacto naval) donde se"
+          ]
+        },
+        {
+          "clave": "b_pond_p3",
+          "etiqueta": "Ponderación obtenida y asignada, página 4 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 3,
+          "filas": [
+            213.1,
+            246.7,
+            280.1,
+            322.3,
+            373.8,
+            416.1,
+            449.2,
+            487,
+            524.6,
+            562.3,
+            609.2,
+            651.5,
+            693.9,
+            750.3
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 419,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 482,
+              "ancho": 70,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "7. «Responsable del Muestreo», seleccionar el nombre del muestreador encargado…",
+            "8. Se activará campo «Cargo», seleccionar de la lista el cargo de la persona…",
+            "9. «Observador en Terreno», escribir el nombre de persona que supervise u…",
+            "10. «Punto de Muestreo» ubicado en la subdivisión «Monitoreo». En este campo se…",
+            "11. «Coordenadas ingresa para el caso de artefactos navales, por lo que se indica…",
+            "12. «Naturaleza de la Muestra», seleccionar el tipo de origen de la muestra.…",
+            "13. «Tipo de Muestreo», seleccionar del listado el tipo de muestreo efectuado.…",
+            "14. Se activará campo «Tipo de Muestra» donde se deberá seleccionar del listado…",
+            "15. «Hallazgos encontrados». En este campo se deberá indicar o cualquier hallazgo…",
+            "16. Campo «Fotografías». Se registra el detalle de los registros fotográficos, si…",
+            "17. «Duración muestreo», se registra el tiempo en horas que dura el muestreo.…",
+            "18. Campo «Recepción» se registra la fecha en que se recibe o ingresa la…",
+            "19. En campo «fecha» de ítem «Inicio Muestreo» se ingresa dato fecha de inicio de…",
+            "20. En campo «Fecha» de ítem «Término Muestreo» se ingresa dato fecha de término…"
+          ]
+        },
+        {
+          "clave": "b_pond_p4",
+          "etiqueta": "Ponderación obtenida y asignada, página 5 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 4,
+          "filas": [
+            202.6,
+            245.3,
+            287.8
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 419,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 482,
+              "ancho": 70,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "21. En el campo «Tablas Medio Ambiente» seleccionar la tabla correspondiente a la…",
+            "22. Llegado a este punto se puede presionar el botón de «Grabar».",
+            "23. El sistema preguntará si están correctos los datos ingresados para proceder a…"
+          ]
+        },
+        {
+          "clave": "b_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 4,
+            "x": 134,
+            "y": 325.5,
+            "ancho": 30,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "C) Ingreso de muestreo de otros servicios (OI-POMA-GEM-01)",
+      "nota": "Por cada paso marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones opcionales.",
+      "campos": [
+        {
+          "clave": "c_eval",
+          "etiqueta": "Pasos evaluados",
+          "tipo": "tabla",
+          "tamanoMarca": 9,
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 229.5
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 273.5
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 328
+            }
+          ],
+          "obs": {
+            "x": 362,
+            "ancho": 51,
+            "tamano": 7
+          },
+          "filas": [
+            {
+              "clave": "c1",
+              "texto": "1. Seleccionar la opción «Otros Servicios» indicada en el punto. Se abrirá una…",
+              "pagina": 4,
+              "y": 419.1
+            },
+            {
+              "clave": "c2",
+              "texto": "2. En la primera pestaña, «Antecedentes» ingresar los datos solicitados en los…",
+              "pagina": 4,
+              "y": 475.2
+            },
+            {
+              "clave": "c3",
+              "texto": "3. Campo «Fuente Emisora» seleccionar la fuente emisora (Piscicultura, centro de…",
+              "pagina": 4,
+              "y": 531.4
+            },
+            {
+              "clave": "c4",
+              "texto": "4. Campo seleccionar en la lista desplegada el objetivo del monitoreo a realizar.",
+              "pagina": 4,
+              "y": 569
+            },
+            {
+              "clave": "c5",
+              "texto": "5. «Responsable del Muestreo», seleccionar el nombre del muestreador encargado…",
+              "pagina": 4,
+              "y": 602.1
+            },
+            {
+              "clave": "c7",
+              "texto": "7. Se activará campo «Cargo» donde se deberá seleccionar de la lista el cargo de…",
+              "pagina": 4,
+              "y": 635.2
+            },
+            {
+              "clave": "c8",
+              "texto": "8. «Observador en Terreno», nombre de persona que supervise u observe el…",
+              "pagina": 4,
+              "y": 673
+            },
+            {
+              "clave": "c9",
+              "texto": "9. «Punto de Muestreo» ubicado en la subdivisión «Monitoreo». Escribir el dato…",
+              "pagina": 4,
+              "y": 715.3
+            },
+            {
+              "clave": "c10",
+              "texto": "10. «Coordenadas ingresa para el caso de artefactos navales, por lo que se indica…",
+              "pagina": 4,
+              "y": 762.5
+            },
+            {
+              "clave": "c11",
+              "texto": "11. «Naturaleza de la Muestra», seleccionar el tipo de origen de la muestra.…",
+              "pagina": 5,
+              "y": 191.8
+            },
+            {
+              "clave": "c12",
+              "texto": "12. «Tipo de Muestreo», seleccionar del listado el tipo de muestreo efectuado.…",
+              "pagina": 5,
+              "y": 225.3
+            },
+            {
+              "clave": "c13",
+              "texto": "13. Se activará campo «Tipo de Muestra» donde se deberá seleccionar del listado…",
+              "pagina": 5,
+              "y": 263.3
+            },
+            {
+              "clave": "c14",
+              "texto": "14. «Hallazgos encontrados». En este campo se deberá indicar o cualquier hallazgo…",
+              "pagina": 5,
+              "y": 301
+            },
+            {
+              "clave": "c15",
+              "texto": "15. Campo «Fotografías». Se registra el detalle de los registros fotográficos, si…",
+              "pagina": 5,
+              "y": 338.6
+            },
+            {
+              "clave": "c16",
+              "texto": "16. «Duración muestreo», se registra el tiempo en horas que dura el muestreo.…",
+              "pagina": 5,
+              "y": 385.6
+            },
+            {
+              "clave": "c17",
+              "texto": "17. «Tablas Medio Ambiente» seleccionar el conjunto de parámetros pre…",
+              "pagina": 5,
+              "y": 464.6
+            },
+            {
+              "clave": "c18",
+              "texto": "18. «Mediciones Observaciones». Al hacerlo se activará en ítem «Equipos…",
+              "pagina": 5,
+              "y": 553
+            },
+            {
+              "clave": "c19",
+              "texto": "19. «Equipo Muestreo», seleccionar el equipo muestreador automático utilizado…",
+              "pagina": 5,
+              "y": 604.5
+            },
+            {
+              "clave": "c20",
+              "texto": "20. «Equipo Multiparamétrico», donde se selecciona el equipo utilizado para la…",
+              "pagina": 5,
+              "y": 646.8
+            },
+            {
+              "clave": "c21",
+              "texto": "21. Llegado a este punto se puede presionar el botón de «Grabar» ubicado en el…",
+              "pagina": 5,
+              "y": 693.6
+            }
+          ]
+        },
+        {
+          "clave": "c_pond_p4",
+          "etiqueta": "Ponderación obtenida y asignada, página 5 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 4,
+          "filas": [
+            416.1,
+            472.2,
+            528.4,
+            566,
+            599.1,
+            632.2,
+            670,
+            712.3,
+            759.5
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 419,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 482,
+              "ancho": 70,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "1. Seleccionar la opción «Otros Servicios» indicada en el punto. Se abrirá una…",
+            "2. En la primera pestaña, «Antecedentes» ingresar los datos solicitados en los…",
+            "3. Campo «Fuente Emisora» seleccionar la fuente emisora (Piscicultura, centro de…",
+            "4. Campo seleccionar en la lista desplegada el objetivo del monitoreo a realizar.",
+            "5. «Responsable del Muestreo», seleccionar el nombre del muestreador encargado…",
+            "7. Se activará campo «Cargo» donde se deberá seleccionar de la lista el cargo de…",
+            "8. «Observador en Terreno», nombre de persona que supervise u observe el…",
+            "9. «Punto de Muestreo» ubicado en la subdivisión «Monitoreo». Escribir el dato…",
+            "10. «Coordenadas ingresa para el caso de artefactos navales, por lo que se indica…"
+          ]
+        },
+        {
+          "clave": "c_pond_p5",
+          "etiqueta": "Ponderación obtenida y asignada, página 6 (una fila por paso, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 5,
+          "filas": [
+            188.8,
+            222.3,
+            260.3,
+            298,
+            335.6,
+            382.6,
+            461.6,
+            550,
+            601.5,
+            643.8,
+            690.6
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 419,
+              "ancho": 45,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 482,
+              "ancho": 70,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "11. «Naturaleza de la Muestra», seleccionar el tipo de origen de la muestra.…",
+            "12. «Tipo de Muestreo», seleccionar del listado el tipo de muestreo efectuado.…",
+            "13. Se activará campo «Tipo de Muestra» donde se deberá seleccionar del listado…",
+            "14. «Hallazgos encontrados». En este campo se deberá indicar o cualquier hallazgo…",
+            "15. Campo «Fotografías». Se registra el detalle de los registros fotográficos, si…",
+            "16. «Duración muestreo», se registra el tiempo en horas que dura el muestreo.…",
+            "17. «Tablas Medio Ambiente» seleccionar el conjunto de parámetros pre…",
+            "18. «Mediciones Observaciones». Al hacerlo se activará en ítem «Equipos…",
+            "19. «Equipo Muestreo», seleccionar el equipo muestreador automático utilizado…",
+            "20. «Equipo Multiparamétrico», donde se selecciona el equipo utilizado para la…",
+            "21. Llegado a este punto se puede presionar el botón de «Grabar» ubicado en el…"
+          ]
+        },
+        {
+          "clave": "c_max",
+          "etiqueta": "Ponderación máxima (%)",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 4,
+            "x": 417.5,
+            "y": 354.4,
+            "ancho": 12,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "c_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 5,
+            "x": 134,
+            "y": 733.8,
+            "ancho": 30,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "ponderacion_total",
+          "etiqueta": "Ponderación total (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 5,
+            "x": 370,
+            "y": 733.8,
+            "ancho": 60,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_responsable",
+          "etiqueta": "Nombre y firma del responsable de la evaluación",
+          "tipo": "firma",
+          "nombreDe": "responsable",
+          "pdf": {
+            "pagina": 6,
+            "x": 425.7,
+            "y": 240,
+            "ancho": 170,
+            "alto": 40
+          }
+        }
+      ]
+    }
+  ]
+}

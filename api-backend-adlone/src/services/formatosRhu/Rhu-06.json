@@ -1,0 +1,422 @@
+{
+  "codigo": "Rhu-06",
+  "titulo": "Evaluación para Capacitación",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "numero_capacitacion",
+          "etiqueta": "Capacitación N°",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 0,
+            "x": 484,
+            "y": 254.9,
+            "ancho": 57
+          }
+        },
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 205,
+            "y": 298.5,
+            "ancho": 311
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 205,
+            "y": 325.0,
+            "ancho": 311
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 203,
+            "y": 349.9,
+            "ancho": 100,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Tipo de capacitación y de evaluación",
+      "campos": [
+        {
+          "clave": "tipo_capacitacion",
+          "etiqueta": "Tipo de capacitación",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "INTERNA",
+              "texto": "Interna",
+              "pdf": {
+                "pagina": 0,
+                "x": 194.85,
+                "y": 427
+              }
+            },
+            {
+              "valor": "EXTERNA",
+              "texto": "Externa",
+              "pdf": {
+                "pagina": 0,
+                "x": 348,
+                "y": 427
+              }
+            }
+          ]
+        },
+        {
+          "clave": "eval_teorica_tipo",
+          "etiqueta": "Evaluación teórica",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 146.7,
+            "y": 474
+          }
+        },
+        {
+          "clave": "eval_practica_tipo",
+          "etiqueta": "Evaluación práctica",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 289.5,
+            "y": 474
+          }
+        },
+        {
+          "clave": "eval_supervision_tipo",
+          "etiqueta": "Evaluación por supervisión",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 469.3,
+            "y": 474
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación teórica",
+      "campos": [
+        {
+          "clave": "teorica_fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 114,
+            "y": 531.6,
+            "ancho": 76,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "teorica_hora_inicio",
+          "etiqueta": "Hora de inicio",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 274,
+            "y": 531.6,
+            "ancho": 53,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "teorica_hora_termino",
+          "etiqueta": "Hora de término",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 418,
+            "y": 531.6,
+            "ancho": 47,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "teorica_porcentaje",
+          "etiqueta": "Porcentaje de aprobación",
+          "tipo": "numero",
+          "pdf": {
+            "pagina": 0,
+            "x": 231,
+            "y": 555.2,
+            "ancho": 59,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "teorica_requiere",
+          "etiqueta": "Requiere capacitación (bajo 70%)",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 267.5,
+                "y": 581
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 388.5,
+                "y": 581
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación práctica",
+      "campos": [
+        {
+          "clave": "practica_fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 114,
+            "y": 686.4,
+            "ancho": 76,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "practica_hora_inicio",
+          "etiqueta": "Hora de inicio",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 281,
+            "y": 686.4,
+            "ancho": 53,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "practica_hora_termino",
+          "etiqueta": "Hora de término",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 433,
+            "y": 686.4,
+            "ancho": 46,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "practica_porcentaje",
+          "etiqueta": "Porcentaje de aprobación",
+          "tipo": "numero",
+          "pdf": {
+            "pagina": 0,
+            "x": 231,
+            "y": 710.0,
+            "ancho": 59,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "practica_requiere",
+          "etiqueta": "Requiere capacitación (bajo 70%)",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 1,
+                "x": 267.5,
+                "y": 239.5
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 1,
+                "x": 388.5,
+                "y": 239.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación por supervisión",
+      "campos": [
+        {
+          "clave": "supervision",
+          "etiqueta": "Ítems de supervisión",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "x": 416.9
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "x": 463.7
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 512.7
+            }
+          ],
+          "filas": [
+            {
+              "clave": "mejoras",
+              "texto": "Propone mejoras en base a lo aprendido",
+              "pagina": 1,
+              "y": 357.5
+            },
+            {
+              "clave": "rutina",
+              "texto": "Aplica en su rutina de trabajo lo aprendido en la capacitación",
+              "pagina": 1,
+              "y": 382
+            },
+            {
+              "clave": "claridad",
+              "texto": "Se observa claridad de lo aprendido al momento de realizar consultas",
+              "pagina": 1,
+              "y": 405.5
+            },
+            {
+              "clave": "traspasa",
+              "texto": "Es capaz de traspasar los conocimientos adquiridos al personal bajo su cargo",
+              "pagina": 1,
+              "y": 441.5
+            }
+          ]
+        },
+        {
+          "clave": "eficaz",
+          "etiqueta": "La capacitación es considerada eficaz",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 1,
+                "x": 376.6,
+                "y": 512.5
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 1,
+                "x": 472.6,
+                "y": 512.5
+              }
+            }
+          ]
+        },
+        {
+          "clave": "fecha_eficacia",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 1,
+            "x": 115,
+            "y": 532.8,
+            "ancho": 126,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Resultado y evaluador",
+      "campos": [
+        {
+          "clave": "aprueba",
+          "etiqueta": "¿Aprueba la evaluación?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Aprobado"
+            },
+            {
+              "valor": "NO",
+              "texto": "Reprobado"
+            }
+          ]
+        },
+        {
+          "clave": "evaluador",
+          "etiqueta": "Nombre y cargo del evaluador",
+          "tipo": "texto",
+          "max": 80,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 1,
+            "x": 250,
+            "y": 606.3,
+            "ancho": 100,
+            "tamano": 7
+          }
+        },
+        {
+          "clave": "firma_evaluador",
+          "etiqueta": "Firma del evaluador",
+          "tipo": "firma",
+          "nombreDe": "evaluador",
+          "pdf": {
+            "pagina": 1,
+            "x": 400,
+            "y": 611,
+            "ancho": 90,
+            "alto": 24
+          }
+        }
+      ]
+    }
+  ]
+}

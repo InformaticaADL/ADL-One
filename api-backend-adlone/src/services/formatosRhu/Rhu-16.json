@@ -1,0 +1,117 @@
+{
+  "codigo": "Rhu-16",
+  "titulo": "Recepción de Reglamento Interno de Orden, Higiene y Seguridad",
+  "secciones": [
+    {
+      "titulo": "Trabajador",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre del trabajador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 110,
+              "y": 199.7,
+              "ancho": 415,
+              "tamano": 10
+            },
+            {
+              "pagina": 0,
+              "x": 262,
+              "y": 425.5,
+              "ancho": 262,
+              "tamano": 10
+            }
+          ]
+        },
+        {
+          "clave": "rut",
+          "etiqueta": "Rut",
+          "tipo": "texto",
+          "max": 20,
+          "confidencial": true,
+          "prellenar": "rut",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 122,
+              "y": 215,
+              "ancho": 108,
+              "tamano": 10
+            },
+            {
+              "pagina": 0,
+              "x": 122,
+              "y": 449.4,
+              "ancho": 262,
+              "tamano": 10
+            }
+          ]
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 139,
+            "y": 478.5,
+            "ancho": 265,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_entrega",
+          "etiqueta": "Fecha de entrega",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 222,
+            "y": 504.7,
+            "ancho": 265,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firmas",
+      "campos": [
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma Trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 157,
+            "y": 537,
+            "ancho": 130,
+            "alto": 28
+          }
+        },
+        {
+          "clave": "firma_empresa",
+          "etiqueta": "Firma entrega Empresa",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 420,
+            "y": 537,
+            "ancho": 150,
+            "alto": 28
+          }
+        }
+      ]
+    }
+  ]
+}

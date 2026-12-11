@@ -1,0 +1,168 @@
+{
+  "codigo": "Rhu-37",
+  "titulo": "Plan Entrenamiento Abastecimiento",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 195,
+            "y": 198.9,
+            "ancho": 310,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 195,
+            "y": 223.1,
+            "ancho": 310,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_dnc",
+          "etiqueta": "Fecha DNC",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 190,
+            "y": 247.5,
+            "ancho": 310,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "detalle_dnc",
+          "etiqueta": "Detección de Necesidad de Capacitación",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 85,
+            "y": 299,
+            "ancho": 430,
+            "alto": 44,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 3 ítems (tiempo asignado y fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            416.8,
+            441.6,
+            461.3
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 350,
+              "ancho": 68,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 427,
+              "ancho": 93,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "Toma de conocimientos documentación general de la empresa",
+            "Recorrido por las diferentes áreas y unidades de la empresa",
+            "Bioseguridad de las áreas de trabajo"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico",
+          "etiqueta": "Plan específico: 7 ítems, en orden (el 4 aparece dos veces en el formulario)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            542.9,
+            567.7,
+            588.3,
+            602.9,
+            616.7,
+            631.1,
+            650.9
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 356,
+              "ancho": 62,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 428,
+              "ancho": 93,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma conocimiento documentación especifica del área.",
+            "2.- Manejo Software Abastecimiento ADL Diagnostic chile SpA.",
+            "3.- Almacenamiento de reactivos e insumos.",
+            "4.- Recepción de reactivos e insumos.",
+            "4.- Entrega de reactivos e insumos.",
+            "5.- Recepción de servicios",
+            "6.- Llenado de formularios asociados, almacenamiento de registros."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 299.6,
+            "y": 738,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

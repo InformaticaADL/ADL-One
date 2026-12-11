@@ -1,0 +1,1469 @@
+{
+  "codigo": "Rhu-20",
+  "titulo": "Pauta I Evaluación eficacia muestreo Aguas y RILes",
+  "secciones": [
+    {
+      "titulo": "Antecedentes generales",
+      "campos": [
+        {
+          "clave": "nombre_muestreador",
+          "etiqueta": "Nombre muestreador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 237,
+            "y": 323.3,
+            "ancho": 128,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_evaluacion",
+          "etiqueta": "Fecha evaluación",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 474,
+            "y": 324.1,
+            "ancho": 70,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "nombre_evaluador",
+          "etiqueta": "Nombre evaluador",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 237,
+            "y": 340.9,
+            "ancho": 128,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "cargo_evaluador",
+          "etiqueta": "Cargo evaluador",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 458,
+            "y": 341.6,
+            "ancho": 86,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "tipo_evaluacion",
+          "etiqueta": "Tipo de evaluación",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "INICIAL",
+              "texto": "Evaluación inicial",
+              "pdf": {
+                "pagina": 0,
+                "x": 188.4,
+                "y": 362
+              }
+            },
+            {
+              "valor": "EFICACIA",
+              "texto": "Evaluación eficacia",
+              "pdf": {
+                "pagina": 0,
+                "x": 477.9,
+                "y": 362.2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Antecedentes técnicos",
+      "campos": [
+        {
+          "clave": "fecha_observacion",
+          "etiqueta": "Fecha de observación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 262,
+            "y": 375.1,
+            "ancho": 265
+          }
+        },
+        {
+          "clave": "lugar_observacion",
+          "etiqueta": "Lugar de observación",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 262,
+            "y": 401.0,
+            "ancho": 265,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "tipo_muestreo",
+          "etiqueta": "Tipo de muestreo observado",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 262,
+            "y": 426.9,
+            "ancho": 265,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "adjunta_actas",
+          "etiqueta": "Se adjuntan: Actas de muestreo de aguas y riles",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 378.9,
+                "y": 488.1
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 442.9,
+                "y": 488.1
+              }
+            }
+          ]
+        },
+        {
+          "clave": "adjunta_mediciones",
+          "etiqueta": "Se adjuntan: Mediciones de terreno",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 378.9,
+                "y": 514.1
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 442.9,
+                "y": 514.1
+              }
+            }
+          ]
+        },
+        {
+          "clave": "adjunta_cadenas",
+          "etiqueta": "Se adjuntan: Cadenas de custodia",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 378.9,
+                "y": 540
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 442.9,
+                "y": 540
+              }
+            }
+          ]
+        },
+        {
+          "clave": "otros_antecedentes",
+          "etiqueta": "Otros antecedentes, especificar",
+          "tipo": "area",
+          "max": 160,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 555.5,
+            "ancho": 296,
+            "alto": 22,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: instrucciones, evaluación de gestión",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "gestion",
+          "etiqueta": "Instrucciones – evaluación de gestión",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 307.3
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 361.4
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 415.4
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 462.6
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 506.4
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i1",
+              "texto": "1. Hora programada muestreo/Hora real muestreo",
+              "pagina": 1,
+              "y": 205.1
+            },
+            {
+              "clave": "i2",
+              "texto": "2. Entrega Cotización",
+              "pagina": 1,
+              "y": 222
+            },
+            {
+              "clave": "i3",
+              "texto": "3. Indicación de norma a aplicar",
+              "pagina": 1,
+              "y": 233.6
+            },
+            {
+              "clave": "i4",
+              "texto": "4. Lugar, Fecha y Hora para muestrear",
+              "pagina": 1,
+              "y": 245.1
+            },
+            {
+              "clave": "i5",
+              "texto": "5. Antecedentes históricos (pH, T°, Caudal)",
+              "pagina": 1,
+              "y": 262
+            },
+            {
+              "clave": "i6",
+              "texto": "6. Programación y solicitud de insumos (placas)",
+              "pagina": 1,
+              "y": 284.5
+            },
+            {
+              "clave": "i7",
+              "texto": "7. Consideraciones especiales del muestreo",
+              "pagina": 1,
+              "y": 307
+            },
+            {
+              "clave": "i8",
+              "texto": "8. Consideraciones especiales de seguridad",
+              "pagina": 1,
+              "y": 329.5
+            },
+            {
+              "clave": "i9",
+              "texto": "9. Consideraciones de transporte",
+              "pagina": 1,
+              "y": 346.4
+            },
+            {
+              "clave": "i10",
+              "texto": "10. Revisión acta – validación (Finalizado muestreo)",
+              "pagina": 1,
+              "y": 363.4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: preparación",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "preparacion",
+          "etiqueta": "Preparación",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 307.8
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 360.8
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 413.8
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 459.4
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 504.4
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i11",
+              "texto": "11. Preparación de material",
+              "pagina": 1,
+              "y": 415.7
+            },
+            {
+              "clave": "i12",
+              "texto": "12. Preparación de equipos",
+              "pagina": 1,
+              "y": 427.2
+            },
+            {
+              "clave": "i13",
+              "texto": "13. Preparación de insumos",
+              "pagina": 1,
+              "y": 438.6
+            },
+            {
+              "clave": "i14",
+              "texto": "14. Completado check list de material",
+              "pagina": 1,
+              "y": 450.1
+            },
+            {
+              "clave": "i15",
+              "texto": "15. Completado check list de vehículo",
+              "pagina": 1,
+              "y": 461.6
+            },
+            {
+              "clave": "i16",
+              "texto": "16. Presencia de registros de verificación",
+              "pagina": 1,
+              "y": 477.4
+            },
+            {
+              "clave": "i17",
+              "texto": "17. Presencia de acta y registros que apliquen",
+              "pagina": 1,
+              "y": 499.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: actividades",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "actividades",
+          "etiqueta": "Actividades",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 305.5
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 359.7
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 414
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 461.8
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 506.1
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i18",
+              "texto": "18. Aplicación de metodología de muestreo",
+              "pagina": 1,
+              "y": 576.1
+            },
+            {
+              "clave": "i19",
+              "texto": "19. Llenado de actas / registros",
+              "pagina": 1,
+              "y": 594.4
+            },
+            {
+              "clave": "i20",
+              "texto": "20. Validación de acta en terreno mediante V°B° de cliente",
+              "pagina": 1,
+              "y": 610.1
+            },
+            {
+              "clave": "i21",
+              "texto": "21. Solicitud de firma a Jefe departamento o Supervisor",
+              "pagina": 1,
+              "y": 632.6
+            },
+            {
+              "clave": "i22",
+              "texto": "22. Entrega de muestras a laboratorio en tiempo estipulado",
+              "pagina": 1,
+              "y": 655.1
+            },
+            {
+              "clave": "i23",
+              "texto": "23. Registro de información en libro de recepción de muestras",
+              "pagina": 1,
+              "y": 677.5
+            },
+            {
+              "clave": "i24",
+              "texto": "24. Entrega de copia de acta a laboratorio",
+              "pagina": 1,
+              "y": 700.0
+            },
+            {
+              "clave": "i25",
+              "texto": "25. Retiro de termógrafo de nevera y material sobrante",
+              "pagina": 2,
+              "y": 178.3
+            },
+            {
+              "clave": "i26",
+              "texto": "26. Escaneo de registros de muestreo (Aguas y Riles)",
+              "pagina": 2,
+              "y": 200.8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: muestreo puntual",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "muestreo_puntual",
+          "etiqueta": "Muestreo puntual",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 289.7
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 346.9
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 405.6
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 456.2
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 502.4
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i1",
+              "texto": "1. Definición de duración y volumen de muestra",
+              "pagina": 2,
+              "y": 259.0
+            },
+            {
+              "clave": "i2",
+              "texto": "2. Escurrimiento por 1 minuto mínimo",
+              "pagina": 2,
+              "y": 281.5
+            },
+            {
+              "clave": "i3",
+              "texto": "3. Muestra de agua aleatoria",
+              "pagina": 2,
+              "y": 299.7
+            },
+            {
+              "clave": "i4",
+              "texto": "4. Tiempo máximo: 15 minutos",
+              "pagina": 2,
+              "y": 313.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: área",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "area",
+          "etiqueta": "Área",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 295.8
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 355.9
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 410.6
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 458.3
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 506.3
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i5",
+              "texto": "5. Revisión de área para instalar (ext. – int.)",
+              "pagina": 2,
+              "y": 385.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: instalación",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "instalacion",
+          "etiqueta": "Instalación",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 286.3
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 339.5
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 392.9
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 438.8
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 495.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i6",
+              "texto": "6. Instalación de sondas en terreno",
+              "pagina": 2,
+              "y": 446.5
+            },
+            {
+              "clave": "i7",
+              "texto": "7. Sonda de A/V",
+              "pagina": 2,
+              "y": 464.7
+            },
+            {
+              "clave": "i8",
+              "texto": "8. Sonda de pH",
+              "pagina": 2,
+              "y": 478.7
+            },
+            {
+              "clave": "i9",
+              "texto": "9. Strainer o Filtro",
+              "pagina": 2,
+              "y": 492.6
+            },
+            {
+              "clave": "i10",
+              "texto": "10. Manguera de succión",
+              "pagina": 2,
+              "y": 506.5
+            },
+            {
+              "clave": "i11",
+              "texto": "11. Precauciones para evitar la adulteración de muestras",
+              "pagina": 2,
+              "y": 524.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: programación",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "programacion",
+          "etiqueta": "Programación",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 305.6
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 359.6
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 413.6
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 461.2
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 507
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i12",
+              "texto": "12. Medición y aforo de canal",
+              "pagina": 2,
+              "y": 581.4
+            },
+            {
+              "clave": "i13",
+              "texto": "13. Elección de tipo de muestreo a realizar (tiempo o caudal)",
+              "pagina": 2,
+              "y": 603.9
+            },
+            {
+              "clave": "i14",
+              "texto": "14. Selección de programa en equipo",
+              "pagina": 2,
+              "y": 631.8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: revisión",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "revision",
+          "etiqueta": "Revisión",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 315.3
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 362.1
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 409.3
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 456.3
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 503.3
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i15",
+              "texto": "15. Revisión de brazo distribuidor",
+              "pagina": 2,
+              "y": 666
+            },
+            {
+              "clave": "i16",
+              "texto": "16. Revisión de largo de manguera",
+              "pagina": 2,
+              "y": 679.9
+            },
+            {
+              "clave": "i17",
+              "texto": "17. Recepción primera muestra/toma de temperatura",
+              "pagina": 2,
+              "y": 698.1
+            },
+            {
+              "clave": "i18",
+              "texto": "18. Revisión y selección de batería",
+              "pagina": 3,
+              "y": 174.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: gabinete interior",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "gabinete",
+          "etiqueta": "Gabinete interior",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 300.3
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 354.4
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 408.5
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 456.3
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 503.4
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i19",
+              "texto": "19. Botellas con y sin tapas",
+              "pagina": 3,
+              "y": 226.5
+            },
+            {
+              "clave": "i20",
+              "texto": "20. Brazo distribuidor (en laboratorio)",
+              "pagina": 3,
+              "y": 244.7
+            },
+            {
+              "clave": "i21",
+              "texto": "21. Elásticos",
+              "pagina": 3,
+              "y": 262.9
+            },
+            {
+              "clave": "i22",
+              "texto": "22. Gabinete (interior)",
+              "pagina": 3,
+              "y": 276.8
+            },
+            {
+              "clave": "i23",
+              "texto": "23. Sensor de T°",
+              "pagina": 3,
+              "y": 290.7
+            },
+            {
+              "clave": "i24",
+              "texto": "24. Hielo",
+              "pagina": 3,
+              "y": 304.6
+            },
+            {
+              "clave": "i25",
+              "texto": "25. Tubo de Silicona",
+              "pagina": 3,
+              "y": 318.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: seguridad",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "seguridad",
+          "etiqueta": "Seguridad",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 296.8
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 351.1
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 405.9
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 454.5
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 502.8
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i26",
+              "texto": "26. Zapatos",
+              "pagina": 3,
+              "y": 371
+            },
+            {
+              "clave": "i27",
+              "texto": "27. Casco",
+              "pagina": 3,
+              "y": 384.9
+            },
+            {
+              "clave": "i28",
+              "texto": "28. Overol",
+              "pagina": 3,
+              "y": 398.8
+            },
+            {
+              "clave": "i29",
+              "texto": "29. Cotona",
+              "pagina": 3,
+              "y": 412.8
+            },
+            {
+              "clave": "i30",
+              "texto": "30. Mascarilla Filtro",
+              "pagina": 3,
+              "y": 426.7
+            },
+            {
+              "clave": "i31",
+              "texto": "31. Mascarilla Facial",
+              "pagina": 3,
+              "y": 440.6
+            },
+            {
+              "clave": "i32",
+              "texto": "32. Detector de gases",
+              "pagina": 3,
+              "y": 454.5
+            },
+            {
+              "clave": "i33",
+              "texto": "33. Conos",
+              "pagina": 3,
+              "y": 468.5
+            },
+            {
+              "clave": "i34",
+              "texto": "34. Sellos",
+              "pagina": 3,
+              "y": 482.4
+            },
+            {
+              "clave": "i35",
+              "texto": "35. Guantes",
+              "pagina": 3,
+              "y": 496.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: utensilios",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "utensilios",
+          "etiqueta": "Utensilios",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 295.5
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 350.3
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 405
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 454
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 502.6
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i36",
+              "texto": "36. Buffer 7.0",
+              "pagina": 3,
+              "y": 548.6
+            },
+            {
+              "clave": "i37",
+              "texto": "37. Buffer 4.0",
+              "pagina": 3,
+              "y": 562.5
+            },
+            {
+              "clave": "i38",
+              "texto": "38. Alcohol al 70%",
+              "pagina": 3,
+              "y": 576.6
+            },
+            {
+              "clave": "i39",
+              "texto": "39. Regla",
+              "pagina": 3,
+              "y": 590.5
+            },
+            {
+              "clave": "i40",
+              "texto": "40. Agua Destilada",
+              "pagina": 3,
+              "y": 604.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: verificación o calibración",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "verificacion",
+          "etiqueta": "Verificación o calibración",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 302.5
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 359.2
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 415.9
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 462.3
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 508
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i41",
+              "texto": "41. Sonda de pH",
+              "pagina": 3,
+              "y": 656.8
+            },
+            {
+              "clave": "i42",
+              "texto": "42. Sonda de A/V",
+              "pagina": 3,
+              "y": 670.7
+            },
+            {
+              "clave": "i43",
+              "texto": "43. Verificación de volumen",
+              "pagina": 3,
+              "y": 684.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: control final",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "control_final",
+          "etiqueta": "Control final",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 304.8
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 359
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 413.2
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 461.1
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 508.8
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i44",
+              "texto": "44. Funcionamiento completo",
+              "pagina": 4,
+              "y": 196.6
+            },
+            {
+              "clave": "i45",
+              "texto": "45. Registro de datos",
+              "pagina": 4,
+              "y": 210.5
+            },
+            {
+              "clave": "i46",
+              "texto": "46. Comunicación a PC (RS232)",
+              "pagina": 4,
+              "y": 224.5
+            },
+            {
+              "clave": "i47",
+              "texto": "47. Cálculo de alícuota",
+              "pagina": 4,
+              "y": 238.4
+            },
+            {
+              "clave": "i48",
+              "texto": "48. Almacenamiento Datos Brutos",
+              "pagina": 4,
+              "y": 252.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: preparación de compósito",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "composito",
+          "etiqueta": "Preparación de compósito",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 301
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 356
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 415.9
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 462
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 508
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i49",
+              "texto": "49. Preparación de Compósito",
+              "pagina": 4,
+              "y": 344.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Check list: desinstalación",
+      "nota": "No cumple · Cumple parcialmente · Cumple · Excede · No aplica",
+      "campos": [
+        {
+          "clave": "desinstalacion",
+          "etiqueta": "Desinstalación",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "No cumple",
+              "x": 301.6
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Cumple parcialmente",
+              "x": 357.6
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "Cumple",
+              "x": 415.9
+            },
+            {
+              "valor": "EXCEDE",
+              "texto": "Excede",
+              "x": 462
+            },
+            {
+              "valor": "NO_APLICA",
+              "texto": "No aplica",
+              "x": 508
+            }
+          ],
+          "filas": [
+            {
+              "clave": "i50",
+              "texto": "50. Desinstalación de sonda de A/V en terreno",
+              "pagina": 4,
+              "y": 408.0
+            },
+            {
+              "clave": "i51",
+              "texto": "51. Desinstalación de sonda de pH en terreno",
+              "pagina": 4,
+              "y": 430.5
+            },
+            {
+              "clave": "i52",
+              "texto": "52. Toma de temperatura a primera muestra",
+              "pagina": 4,
+              "y": 453.0
+            },
+            {
+              "clave": "i53",
+              "texto": "53. Tapado de botellas",
+              "pagina": 4,
+              "y": 471.2
+            },
+            {
+              "clave": "i54",
+              "texto": "54. Retiro de piezas (manguera de succión, filtro, etc)",
+              "pagina": 4,
+              "y": 489.4
+            },
+            {
+              "clave": "i55",
+              "texto": "55. Limpieza y orden de lugar una vez finalizado muestreo",
+              "pagina": 4,
+              "y": 511.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Conclusión de la evaluación y comentarios",
+      "campos": [
+        {
+          "clave": "conclusion",
+          "etiqueta": "Conclusión de la evaluación",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "EXCEDE",
+              "texto": "El personal evaluado excede lo esperado para la actividad evaluada",
+              "pdf": {
+                "pagina": 5,
+                "x": 91.7,
+                "y": 212.6
+              }
+            },
+            {
+              "valor": "CUMPLE",
+              "texto": "El personal evaluado cumple con lo esperado para la actividad evaluada",
+              "pdf": {
+                "pagina": 5,
+                "x": 91.7,
+                "y": 235
+              }
+            },
+            {
+              "valor": "NO_CUMPLE",
+              "texto": "El personal evaluado no cumple con lo esperado y será capacitado o entrenado y posteriormente reevaluado",
+              "pdf": {
+                "pagina": 5,
+                "x": 91.7,
+                "y": 263.5
+              }
+            }
+          ]
+        },
+        {
+          "clave": "comentarios",
+          "etiqueta": "Comentarios / Observaciones",
+          "tipo": "area",
+          "max": 600,
+          "pdf": {
+            "pagina": 5,
+            "x": 82,
+            "y": 312,
+            "ancho": 448,
+            "alto": 74,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "firma_evaluado",
+          "etiqueta": "Firma evaluado",
+          "tipo": "firma",
+          "nombreDe": "nombre_muestreador",
+          "pdf": {
+            "pagina": 5,
+            "x": 181.5,
+            "y": 438,
+            "ancho": 170,
+            "alto": 24
+          }
+        },
+        {
+          "clave": "firma_evaluador",
+          "etiqueta": "Firma evaluador",
+          "tipo": "firma",
+          "nombreDe": "nombre_evaluador",
+          "pdf": {
+            "pagina": 5,
+            "x": 411.9,
+            "y": 438,
+            "ancho": 170,
+            "alto": 24
+          }
+        },
+        {
+          "clave": "fecha_autorizacion",
+          "etiqueta": "Fecha autorización actividad",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 5,
+            "x": 230,
+            "y": 445.6,
+            "ancho": 120
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación de la eficacia",
+      "campos": [
+        {
+          "clave": "eficacia_comentarios",
+          "etiqueta": "Comentarios / Observaciones (eficacia)",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 5,
+            "x": 206,
+            "y": 516,
+            "ancho": 324,
+            "alto": 44,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "eficacia_conclusion",
+          "etiqueta": "Conclusión (eficacia)",
+          "tipo": "area",
+          "max": 200,
+          "pdf": {
+            "pagina": 5,
+            "x": 206,
+            "y": 567,
+            "ancho": 324,
+            "alto": 21,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "eficacia_fecha",
+          "etiqueta": "Fecha (eficacia)",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 5,
+            "x": 206,
+            "y": 597.2,
+            "ancho": 120
+          }
+        },
+        {
+          "clave": "eficacia_nombre_evaluador",
+          "etiqueta": "Nombre del evaluador (eficacia)",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 5,
+            "x": 80,
+            "y": 664,
+            "ancho": 236,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "firma_eficacia",
+          "etiqueta": "Firma evaluador (eficacia)",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 5,
+            "x": 428.4,
+            "y": 685,
+            "ancho": 190,
+            "alto": 40
+          }
+        }
+      ]
+    }
+  ]
+}

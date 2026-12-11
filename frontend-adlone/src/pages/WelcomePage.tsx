@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     IconTicket, IconArrowRight, IconPlus, IconTable, IconMapPin, IconCalendar, IconChartBar, IconHistory,
-    IconRotate, IconChecklist, IconClockPlay, IconCalendarEvent, IconAlertTriangle, IconBell,
+    IconRotate, IconChecklist, IconClockPlay, IconCalendarEvent, IconAlertTriangle, IconBell, IconBook2,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -260,6 +260,7 @@ export const WelcomePage: React.FC = () => {
                 )}
 
                 <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="flex flex-col gap-4">
                     {/* Mesa de ayuda */}
                     <Card className="flex flex-col gap-3 rounded-xl p-5">
                         <div className="flex items-center gap-3">
@@ -276,6 +277,21 @@ export const WelcomePage: React.FC = () => {
                             </button>
                         </div>
                     </Card>
+
+                    {/* Manual de usuario: muestra solo lo que su rol puede usar */}
+                    <Card className="flex flex-col gap-3 rounded-xl p-5">
+                        <div className="flex items-center gap-3">
+                            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><IconBook2 size={22} /></span>
+                            <div>
+                                <h3 className="m-0 text-base font-bold">Manual de usuario</h3>
+                                <p className="m-0 text-xs text-muted-foreground">Paso a paso, cómo usar cada pantalla de ADL One que corresponde a su rol.</p>
+                            </div>
+                        </div>
+                        <div>
+                            <Button variant="outline" onClick={() => { nav.setActiveModule('manual'); nav.setActiveSubmodule(''); }} className="gap-2"><IconBook2 size={16} />Abrir manual</Button>
+                        </div>
+                    </Card>
+                    </div>
 
                     {/* Novedades (la tarjeta siempre está, para que el resto no cambie de lugar cuando llegan los avisos) */}
                     {(

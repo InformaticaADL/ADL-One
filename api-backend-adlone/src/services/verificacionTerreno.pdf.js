@@ -32,6 +32,25 @@ const usarVerdana = (doc) => {
     doc.font('Helvetica');
 };
 
+// Medida de seguridad: en una ficha llenada, lo que quedó vacío se imprime anulado para que nadie lo complete después
+// a mano en el papel. El OI-FoGe-26 lo TACHA con una línea que cruza el espacio en blanco; el OI-FoMa-03 pone «-».
+// El formato en blanco («Ver formato de ficha») se pide sin datos y sale sin anular, porque es para llenarlo a mano.
+const GUION = '-';
+/** Marca de «tachar este espacio»: la dibujan celda, campoLinea, tituloSeccion, las casillas y la firma. */
+const TACHAR = Symbol('tachar');
+/**
+ * Devuelve g(valor): el valor, o la anulación (GUION o TACHAR) si está vacío y la ficha tiene datos.
+ * g.anula dice si se está anulando; g.vacio es la anulación que corresponde (o null en el formato en blanco).
+ */
+const anuladorDe = (v, modo = 'guion') => {
+    const anula = Object.keys(v || {}).length > 0;
+    const vacio = modo === 'tachar' ? TACHAR : GUION;
+    const g = (valor) => (anula && (valor === null || valor === undefined || !texto(valor)) ? vacio : valor);
+    g.anula = anula;
+    g.vacio = anula ? vacio : null;
+    return g;
+};
+
 const fechaBarra = (v) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v instanceof Date ? v.toISOString() : String(v ?? ''));
     return m ? `${m[3]}/${m[2]}/${m[1]}` : texto(v);
@@ -40,8 +59,21 @@ const fechaBarra = (v) => {
 const linea = (doc, x1, x2, y, grosor = 0.6) => {
     doc.save().lineWidth(grosor).strokeColor(NEGRO).moveTo(x1, y).lineTo(x2, y).stroke().restore();
 };
+/** Tacha un espacio en blanco: raya horizontal al medio; en un recuadro alto, diagonal de esquina a esquina. */
+const tacharEspacio = (doc, x, y, w, h) => {
+    doc.save().lineWidth(0.8).strokeColor(NEGRO);
+    if (h > 30) doc.moveTo(x + 4, y + 4).lineTo(x + w - 4, y + h - 4).stroke();
+    else doc.moveTo(x + 3, y + h / 2).lineTo(x + w - 3, y + h / 2).stroke();
+    doc.restore();
+};
+/** Anulación de una casilla o celda vacía: tachada o con «-». */
+const anularCelda = (doc, x, y, w, h, vacio) => {
+    if (vacio === TACHAR) tacharEspacio(doc, x, y, w, h);
+    else if (vacio) textoEnCaja(doc, x, y, w, h, vacio, { size: 8, bold: true, pad: 0 });
+};
 const celda = (doc, x, y, w, h, str, opciones = {}) => {
     rect(doc, x, y, w, h, opciones.grosor ?? 0.6);
+    if (str === TACHAR) { tacharEspacio(doc, x, y, w, h); return; }
     if (str !== null && str !== undefined && str !== '') textoEnCaja(doc, x, y, w, h, String(str), { size: 7.5, pad: 3, ...opciones });
 };
 /** Fila de celdas: columnas = bordes x (n+1 valores), textos = n valores. */
@@ -59,6 +91,8 @@ const escribir = (doc, str, x, y, { size = 7, bold = false, oblique = false, wid
 /** Valor escrito sobre una línea, como un campo del formulario impreso. */
 const campoLinea = (doc, x1, x2, y, valor) => {
     linea(doc, x1, x2, y);
+    // Vacío y anulado: raya que cruza el espacio donde iría lo escrito, a media altura del texto.
+    if (valor === TACHAR) { linea(doc, x1 + 2, x2 - 2, y - 6.5, 0.9); return; }
     const t = texto(valor);
     if (!t) return;
     // Un valor largo (varios folios) se achica para que quepa en la línea sin montarse sobre lo de abajo.
@@ -119,10 +153,13 @@ const copiaOriginal = (doc, y, size = 7.5) => {
     escribir(doc, 'La copia original administrada por Gestión de Calidad posee las firmas correspondientes.', 0, y, { size, oblique: true, width: 612, align: 'center' });
 };
 /** Línea de firma centrada con «NOMBRE Y FIRMA / Responsable de verificación», como el Word. */
-const firmaFinal = (doc, y, d, x1 = 196, x2 = 422) => {
+/** `vacio`: cómo se anula la firma si falta (TACHAR, GUION o null para dejarla en blanco). */
+const firmaFinal = (doc, y, d, x1 = 196, x2 = 422, vacio = null) => {
     const img = imagenFirma(d.firma);
     if (img) dibujarFirma(doc, img, x1 + 30, y - 46, x2 - x1 - 60, 34);
     if (texto(d.nombre_firma)) escribir(doc, texto(d.nombre_firma), x1, y - 11, { size: 7.5, width: x2 - x1, align: 'center' });
+    else if (!img && vacio === TACHAR) doc.save().lineWidth(0.9).strokeColor(NEGRO).moveTo(x1 + 30, y - 34).lineTo(x2 - 30, y - 4).stroke().restore();
+    else if (!img && vacio) escribir(doc, vacio, x1, y - 11, { size: 9, bold: true, width: x2 - x1, align: 'center' });
     linea(doc, x1, x2, y, 0.6);
     escribir(doc, 'NOMBRE Y FIRMA', x1, y + 4, { size: 5, bold: true, width: x2 - x1, align: 'center' });
     escribir(doc, 'Responsable de  verificación', x1, y + 11, { size: 5, bold: true, width: x2 - x1, align: 'center' });
@@ -133,15 +170,23 @@ const nuevaHoja = (doc, formato, enc) => {
     encabezado(doc, formato, HX, HY, HW, enc);
     return 124;
 };
-const tituloSeccion = (doc, str, codigo, y) => enLinea(doc, 85, y, [
-    { t: `${str} `, bold: true },
-    texto(codigo) ? { t: texto(codigo), bold: true, subrayado: true } : { t: '___________________', bold: true },
-], 9.5);
+const tituloSeccion = (doc, str, codigo, y) => {
+    // Sin código en una ficha llenada: el espacio del código queda tachado (raya a media altura del texto).
+    if (codigo === TACHAR) {
+        const x = enLinea(doc, 85, y, [{ t: `${str} `, bold: true }], 9.5);
+        linea(doc, x, x + 120, y + 5, 0.8);
+        return x + 120;
+    }
+    return enLinea(doc, 85, y, [
+        { t: `${str} `, bold: true },
+        texto(codigo) ? { t: texto(codigo), bold: true, subrayado: true } : { t: '___________________', bold: true },
+    ], 9.5);
+};
 
 // ─── OI-FoGe-26 · pH / oxígeno / cloro ───────────────────────────────────────
 
 /** Lista de parámetros en dos columnas, cada ítem con una casilla (✓ / ✗ / N/A), como el OI-FoGe-26. */
-const parametrosDosColumnas = (doc, y, items, marcas, centrado) => {
+const parametrosDosColumnas = (doc, y, items, marcas, centrado, vacio = null) => {
     const col = [79, 319, 335, 554, 567];
     celda(doc, col[0], y, col[1] - col[0], 12, 'Parámetros  a verificar', { size: 8, bold: true });
     y += 12;
@@ -152,7 +197,8 @@ const parametrosDosColumnas = (doc, y, items, marcas, centrado) => {
             const xF = col[k * 2 + 2];
             celda(doc, xL, y, xC - xL, 13.5, item?.[1], { size: 8, align: centrado ? 'center' : 'left' });
             rect(doc, xC, y, xF - xC, 13.5, 0.6);
-            if (item) marca(doc, xC, y, xF - xC, 13.5, marcas?.[item[0]]);
+            if (item && marcas?.[item[0]]) marca(doc, xC, y, xF - xC, 13.5, marcas[item[0]]);
+            else if (item) anularCelda(doc, xC, y, xF - xC, 13.5, vacio);
         });
         y += 13.5;
     }
@@ -166,6 +212,7 @@ const conComa = (x) => (x === null || x === undefined ? x : String(x).replace(/(
 /** @param d { encabezado, v: <fila de mae_ma_verif_equipos con los JSON ya parseados> } */
 export const pdfVerifEquipos = (d = {}) => {
     const v = d.v || {};
+    const g = anuladorDe(v, 'tachar'); // OI-FoGe-26: lo vacío se tacha con una línea
     const F = 'verif_equipos';
     const { doc, listo } = nuevoDoc(`OI-FoGe-26 Verificación de equipos ${v.folio_foma || ''}`.trim(), false, CARTA);
     usarVerdana(doc);
@@ -174,24 +221,24 @@ export const pdfVerifEquipos = (d = {}) => {
 
     // Datos del muestreo, sobre líneas.
     escribir(doc, 'Fecha y Hora Verificación :', 85, 166, { size: 6.5, bold: true });
-    campoLinea(doc, 206, 314, 175, `${fechaBarra(v.fecha_verificacion)}${v.hora_verificacion ? `  ${v.hora_verificacion}` : ''}`);
+    campoLinea(doc, 206, 314, 175, g(`${fechaBarra(v.fecha_verificacion)}${v.hora_verificacion ? `  ${v.hora_verificacion}` : ''}`));
     escribir(doc, 'Folio OI-FoMa-01', 342, 158, { size: 6.5, bold: true });
-    campoLinea(doc, 422, 525, 175, v.folio_foma);
+    campoLinea(doc, 422, 525, 175, g(v.folio_foma));
     escribir(doc, 'Responsable Muestreo:', 85, 185, { size: 6.5, bold: true });
-    campoLinea(doc, 225, 525, 194, v.responsable_muestreo);
+    campoLinea(doc, 225, 525, 194, g(v.responsable_muestreo));
     escribir(doc, 'Lugar de muestreo:', 85, 205, { size: 6.5, bold: true });
-    campoLinea(doc, 225, 525, 215, v.lugar_muestreo);
+    campoLinea(doc, 225, 525, 215, g(v.lugar_muestreo));
 
     // 1 y 2: equipo de pH y su error de temperatura.
-    tituloSeccion(doc, '1.- IDENTIFICACIÓN EQUIPO MEDIDOR DE PH/T°:', v.codigo_equipo_ph, 236);
+    tituloSeccion(doc, '1.- IDENTIFICACIÓN EQUIPO MEDIDOR DE PH/T°:', g(v.codigo_equipo_ph), 236);
     escribir(doc, '2.- ERROR T°:', 85, 249, { size: 9.5, bold: true });
     const colErr = [178, 249, 341, 433];
     filaCeldas(doc, 264, 10.5, colErr, ['Error 0,0', 'Error 15,0', 'Error 30,0'], { size: 6.8, bold: true });
     const err = (x) => (x === null || x === undefined ? '' : String(x).replace('.', ','));
-    filaCeldas(doc, 274.5, 17.5, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)], { size: 8 });
+    filaCeldas(doc, 274.5, 17.5, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)].map(g), { size: 8 });
 
     notaMarcar(doc, 311);
-    let y = parametrosDosColumnas(doc, 325, ITEMS_VERIF_EQUIPOS.ph, v.items_ph, false);
+    let y = parametrosDosColumnas(doc, 325, ITEMS_VERIF_EQUIPOS.ph, v.items_ph, false, g.vacio);
 
     // Control de los buffers de pH (ajuste y verificación).
     const colBuf = [81, 148, 184, 218, 246, 317, 379, 460, 569];
@@ -202,7 +249,7 @@ export const pdfVerifEquipos = (d = {}) => {
         BUFFERS_PH.forEach(([buffer, desviacion], fila) => {
             const f = datos?.[fila] || {};
             const desv = desviacion.replace(' - ', '-').replace(' (', '(');
-            y = filaCeldas(doc, y, 18.5, colBuf, [buffer, conComa(f.ph), conComa(f.t), conComa(f.tc), f.lote, f.marca, f.vencimiento, desv],
+            y = filaCeldas(doc, y, 18.5, colBuf, [buffer, ...[conComa(f.ph), conComa(f.t), conComa(f.tc), f.lote, f.marca, f.vencimiento].map(g), desv],
                 (i) => ({ size: 7.5, align: i === 0 ? 'left' : i === 7 ? 'right' : 'center', valign: i === 7 ? 'top' : 'center', pad: i === 7 ? 2 : 4 }));
         });
     };
@@ -212,14 +259,14 @@ export const pdfVerifEquipos = (d = {}) => {
 
     // 3.- Oxígeno.
     if (y + 215 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 22;
-    tituloSeccion(doc, '3.- IDENTIFICACIÓN EQUIPO MEDIDOR DE OXIGENO:', v.codigo_equipo_oxigeno, y);
+    tituloSeccion(doc, '3.- IDENTIFICACIÓN EQUIPO MEDIDOR DE OXIGENO:', g(v.codigo_equipo_oxigeno), y);
     notaMarcar(doc, y + 17);
-    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.oxigeno, v.items_oxigeno, true);
+    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.oxigeno, v.items_oxigeno, true, g.vacio);
     const refO = v.referencia_oxigeno || {};
     const colRefO = [79, 275, 356, 467, 567];
     y = filaCeldas(doc, y, 12, [79, 567], ['Material de referencia Buffer oxigeno (Calibración)'], { size: 8, bold: true });
     y = filaCeldas(doc, y, 12, colRefO, ['', 'Lote', 'Fecha caducidad', 'Marca'], { size: 8, bold: true });
-    y = filaCeldas(doc, y, 12, colRefO, ['Solución 0% oxigeno', refO.lote, refO.caducidad, refO.marca], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
+    y = filaCeldas(doc, y, 12, colRefO, ['Solución 0% oxigeno', ...[refO.lote, refO.caducidad, refO.marca].map(g)], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
     const medO = v.mediciones_oxigeno || {};
     y = filaCeldas(doc, y, 15, [79, 567], ['Control Medición'], { size: 8, bold: true, grosor: 1.2 });
     y = filaCeldas(doc, y, 14, [79, 356, 567], ['Verificación', 'Ajuste'], { size: 8, bold: true, grosor: 1.2 });
@@ -227,26 +274,27 @@ export const pdfVerifEquipos = (d = {}) => {
     y = filaCeldas(doc, y, 14, colMedO, ['Hora', '0% oxigeno', '100% oxigeno', '0% oxigeno', '100% oxigeno'], { size: 8, bold: true, grosor: 1.2 });
     const vO = medO.verificacion || {};
     const aO = medO.ajuste || {};
-    y = filaCeldas(doc, y, 12.5, colMedO, [vO.hora || aO.hora, conComa(vO.cero), conComa(vO.cien), conComa(aO.cero), conComa(aO.cien)], { size: 7.5 });
-    y = filaCeldas(doc, y, 12.5, colMedO, ['', '', '', '', ''], { size: 7.5 });
+    y = filaCeldas(doc, y, 12.5, colMedO, [vO.hora || aO.hora, conComa(vO.cero), conComa(vO.cien), conComa(aO.cero), conComa(aO.cien)].map(g), { size: 7.5 });
+    // Segunda fila de medición del Word: en una ficha llenada queda anulada entera.
+    y = filaCeldas(doc, y, 12.5, colMedO, ['', '', '', '', ''].map(g), { size: 7.5 });
 
     // 4.- Cloro.
     if (y + 200 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 16;
-    tituloSeccion(doc, '4.- IDENTIFICACIÓN EQUIPO MEDIDOR DE CLORO:', v.codigo_equipo_cloro, y);
+    tituloSeccion(doc, '4.- IDENTIFICACIÓN EQUIPO MEDIDOR DE CLORO:', g(v.codigo_equipo_cloro), y);
     notaMarcar(doc, y + 17);
-    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.cloro, v.items_cloro, true);
+    y = parametrosDosColumnas(doc, y + 31, ITEMS_VERIF_EQUIPOS.cloro, v.items_cloro, true, g.vacio);
     const refC = v.referencia_cloro || {};
     const colRefC = [79, 232, 324, 427, 567];
     y = filaCeldas(doc, y, 12, [79, 567], ['Material de referencia verificación equipo cloro'], { size: 8, bold: true });
     y = filaCeldas(doc, y, 24, colRefC, ['', 'Lote', 'Fecha\ncaducidad', 'Rango'], { size: 8, bold: true, valign: 'top', pad: 2 });
     [['Estándar 0,00', refC.estandar0], ['Estándar 1,00', refC.estandar1]].forEach(([et, f = {}]) => {
-        y = filaCeldas(doc, y, 12, colRefC, [et, f.lote, f.caducidad, conComa(f.rango)], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
+        y = filaCeldas(doc, y, 12, colRefC, [et, ...[f.lote, f.caducidad, conComa(f.rango)].map(g)], (i) => ({ size: 8, align: i === 0 ? 'left' : 'center' }));
     });
     const medC = v.mediciones_cloro || {};
     y = filaCeldas(doc, y, 15, [79, 567], ['Verificación'], { size: 8, bold: true, grosor: 1.2 });
     const colVerC = [79, 194, 318, 443, 567];
     y = filaCeldas(doc, y, 13.5, colVerC, ['Estándar 0,00', 'Estándar 1,00', '-', '-'], { size: 8, align: 'left', grosor: 1.2 });
-    y = filaCeldas(doc, y, 12.5, colVerC, [conComa(medC.estandar0), conComa(medC.estandar1), '', ''], { size: 8 });
+    y = filaCeldas(doc, y, 12.5, colVerC, [conComa(medC.estandar0), conComa(medC.estandar1), '', ''].map(g), { size: 8 });
 
     // Observaciones y firma.
     const obs = texto(v.observaciones);
@@ -254,9 +302,9 @@ export const pdfVerifEquipos = (d = {}) => {
     const hObs = Math.max(54, doc.heightOfString(obs || ' ', { width: 480 }) + 10);
     if (y + 16 + 15 + hObs + 52 > LIMITE) y = nuevaHoja(doc, F, d.encabezado); else y += 16;
     celda(doc, 79, y, 490, 15, 'OBSERVACIONES', { size: 7.5, bold: true });
-    celda(doc, 79, y + 15, 490, hObs, obs, { size: 8, align: 'left', valign: 'top', pad: 5 });
+    celda(doc, 79, y + 15, 490, hObs, g(obs), { size: 8, align: 'left', valign: 'top', pad: 5 });
     y += 15 + hObs;
-    firmaFinal(doc, Math.min(Math.max(y + 52, 610), LIMITE - 14), v);
+    firmaFinal(doc, Math.min(Math.max(y + 52, 610), LIMITE - 14), v, undefined, undefined, g.vacio);
 
     pie(doc, F);
     doc.end();
@@ -268,6 +316,7 @@ export const pdfVerifEquipos = (d = {}) => {
 /** @param d { encabezado, v: <fila de mae_ma_verif_mau con items ya parseado> } */
 export const pdfVerifMau = (d = {}) => {
     const v = d.v || {};
+    const g = anuladorDe(v);
     const F = 'verif_mau';
     const { doc, listo } = nuevoDoc(`OI-FoMa-03 Muestreador automático ${v.folio_foma || ''}`.trim(), false, CARTA);
     usarVerdana(doc);
@@ -275,24 +324,26 @@ export const pdfVerifMau = (d = {}) => {
 
     const etiqueta = (str, y) => { escribir(doc, str, 85, y, { size: 6.5, bold: true }); escribir(doc, ':', 191, y, { size: 6.5, bold: true }); };
     escribir(doc, 'Hora Verificación:', 329, 138, { size: 6.5, bold: true });
-    campoLinea(doc, 416, 519, 162, v.hora_verificacion);
+    campoLinea(doc, 416, 519, 162, g(v.hora_verificacion));
     etiqueta('Fecha Verificación', 147);
-    campoLinea(doc, 206, 311, 162, fechaBarra(v.fecha_verificacion));
+    campoLinea(doc, 206, 311, 162, g(fechaBarra(v.fecha_verificacion)));
 
+    // Sin código: en el formato en blanco van las rayas para escribirlo; en una ficha llenada, «-».
+    const codigo = (valor, rayas) => texto(valor) || (g.anula ? GUION : rayas);
     etiqueta('Código Equipo', 180);
-    const mau = texto(v.codigo_equipo) || 'MAU._______/MA.______';
-    const sonda = texto(v.codigo_sonda_caudal) || 'MCA.______/MA.______';
+    const mau = codigo(v.codigo_equipo, 'MAU._______/MA.______');
+    const sonda = codigo(v.codigo_sonda_caudal, 'MCA.______/MA.______');
     escribir(doc, `${mau}  /  Cód. Sonda Caudal  ${sonda}`, 215, 178, { size: 6.8 });
 
     etiqueta('Error T°', 203);
-    escribir(doc, `Cód. Sonda pH  ${texto(v.codigo_sonda_ph) || 'pHs ._______/MA._______/'}`, 215, 202, { size: 6.8 });
+    escribir(doc, `Cód. Sonda pH  ${codigo(v.codigo_sonda_ph, 'pHs ._______/MA._______/')}`, 215, 202, { size: 6.8 });
     const colErr = [215, 274, 333, 395];
     filaCeldas(doc, 221, 15, colErr, ['Error 0,0', 'Error 15,0', 'Error 30,0'], { size: 7.5, bold: true });
     const err = (x) => (x === null || x === undefined ? '' : String(x).replace('.', ','));
-    filaCeldas(doc, 236, 19, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)], { size: 8.5 });
+    filaCeldas(doc, 236, 19, colErr, [err(v.error_t0), err(v.error_t15), err(v.error_t30)].map(g), { size: 8.5 });
 
     etiqueta('Folio Muestreo', 279);
-    campoLinea(doc, 209, 519, 286, v.folio_foma);
+    campoLinea(doc, 209, 519, 286, g(v.folio_foma));
 
     // Lista de parámetros, con sus tres grupos.
     escribir(doc, 'Nota:  Marcar con una “x” en el casillero que corresponda', 85, 326, { size: 7, bold: true });
@@ -301,8 +352,8 @@ export const pdfVerifMau = (d = {}) => {
     filaCeldas(doc, y, 11, col, ['Parámetros  a verificar', 'Cumple', 'No Cumple', 'N/A'], (i) => ({ size: i === 0 ? 6 : 7.5, bold: true }));
     y += 11;
     const letras = ['a)', 'b)', 'c)'];
-    ITEMS_MAU.forEach(({ grupo, items }, g) => {
-        filaCeldas(doc, y, 11.5, col, [`${letras[g]} ${grupo}`, '', '', ''], (i) => ({ size: 8, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
+    ITEMS_MAU.forEach(({ grupo, items }, nGrupo) => {
+        filaCeldas(doc, y, 11.5, col, [`${letras[nGrupo]} ${grupo}`, '', '', ''], (i) => ({ size: 8, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
         y += 11.5;
         for (const [clave, etq] of items) {
             const ultimo = clave === 'estado_equipo';
@@ -310,9 +361,12 @@ export const pdfVerifMau = (d = {}) => {
             const h = Math.max(11.5, doc.heightOfString(etq, { width: col[1] - col[0] - 4 }) + 2);
             const grosor = ultimo ? 1.5 : 0.6;
             celda(doc, col[0], y, col[1] - col[0], h, etq, { size: ultimo ? 8 : 7.5, bold: ultimo, align: 'left', pad: 2, grosor });
+            // Sin respuesta: las tres casillas se anulan con «-» para que no se marque después a mano.
+            const sinRespuesta = g.anula && !v.items?.[clave];
             ['C', 'NC', 'NA'].forEach((op, i) => {
                 rect(doc, col[i + 1], y, col[i + 2] - col[i + 1], h, grosor);
                 if (v.items?.[clave] === op) textoEnCaja(doc, col[i + 1], y, col[i + 2] - col[i + 1], h, 'X', { size: 8, bold: true, pad: 0 });
+                else if (sinRespuesta) textoEnCaja(doc, col[i + 1], y, col[i + 2] - col[i + 1], h, GUION, { size: 8, bold: true, pad: 0 });
             });
             y += h;
         }
@@ -330,7 +384,7 @@ export const pdfVerifMau = (d = {}) => {
         { size: 5.6, bold: true, valign: 'top', pad: 2 });
     [['4,01', '3,90 - 4,10 pH'], ['7,01', '6,90 – 7,10 pH'], ['10,01', '9,90 – 10,10 pH']].forEach(([b, desv], i) => {
         const f = v.tabla_ph?.[i] || {};
-        filaCeldas(doc, 185 + i * 14.5, 14.5, colPh, [b, ...[f.ph_inicio, f.t_inicio, f.tc_inicio, f.ph_termino, f.t_termino, f.tc_termino].map(conComa), f.lote, f.marca, desv],
+        filaCeldas(doc, 185 + i * 14.5, 14.5, colPh, [b, ...[f.ph_inicio, f.t_inicio, f.tc_inicio, f.ph_termino, f.t_termino, f.tc_termino].map(conComa).map(g), g(f.lote), g(f.marca), desv],
             (k) => ({ size: k === 9 ? 6.5 : 6, bold: k === 0, align: 'left', pad: 2 }));
     });
 
@@ -341,15 +395,15 @@ export const pdfVerifMau = (d = {}) => {
         (i) => ({ size: i === 0 ? 7.5 : 5.6, bold: true, align: i === 0 ? 'left' : 'center', pad: 2 }));
     const siNo = (b) => (b === true ? 'SI' : b === false ? 'NO' : '');
     const conHora = (et, hora) => (texto(hora) ? `${et}  ${texto(hora)}` : et);
-    filaCeldas(doc, 285, 17, colNv, [conHora('Inicio', v.hora_inicio), conComa(v.nivel_real), conComa(v.nivel_equipo), siNo(v.acepta_nivel), conComa(v.volumen_obtenido), conComa(v.volumen_real), siNo(v.acepta_volumen)],
+    filaCeldas(doc, 285, 17, colNv, [conHora('Inicio', v.hora_inicio), ...[conComa(v.nivel_real), conComa(v.nivel_equipo), siNo(v.acepta_nivel), conComa(v.volumen_obtenido), conComa(v.volumen_real), siNo(v.acepta_volumen)].map(g)],
         (i) => ({ size: i === 0 ? 6 : 7.5, bold: i === 0, align: i === 0 ? 'left' : 'center', pad: 2, valign: i === 0 ? 'top' : 'center' }));
-    filaCeldas(doc, 302, 17, colNv, [conHora('Término', v.hora_termino), conComa(v.nivel_real_termino), conComa(v.nivel_equipo_termino), siNo(v.acepta_nivel_termino), conComa(v.volumen_obtenido_termino), conComa(v.volumen_real_termino), siNo(v.acepta_volumen_termino)],
+    filaCeldas(doc, 302, 17, colNv, [conHora('Término', v.hora_termino), ...[conComa(v.nivel_real_termino), conComa(v.nivel_equipo_termino), siNo(v.acepta_nivel_termino), conComa(v.volumen_obtenido_termino), conComa(v.volumen_real_termino), siNo(v.acepta_volumen_termino)].map(g)],
         (i) => ({ size: i === 0 ? 6 : 7.5, bold: i === 0, align: i === 0 ? 'left' : 'center', pad: 2, valign: i === 0 ? 'top' : 'center' }));
 
     escribir(doc, 'Observaciones:', 85, 343, { size: 7.5, bold: true });
-    escribir(doc, texto(v.observaciones), 85, 357, { size: 8, width: 440 });
+    escribir(doc, g(texto(v.observaciones)), 85, 357, { size: 8, width: 440 });
 
-    firmaFinal(doc, 577, v, 191, 419);
+    firmaFinal(doc, 577, v, 191, 419, g.vacio);
     pie(doc, F);
     doc.end();
     return listo;

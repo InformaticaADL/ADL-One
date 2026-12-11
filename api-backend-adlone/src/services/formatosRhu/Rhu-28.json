@@ -1,0 +1,391 @@
+{
+  "codigo": "Rhu-28",
+  "titulo": "Evaluación de Seguridad en Terreno",
+  "secciones": [
+    {
+      "titulo": "Antecedentes de muestreo",
+      "campos": [
+        {
+          "clave": "cliente",
+          "etiqueta": "Cliente",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 122,
+            "y": 178.6,
+            "ancho": 410
+          }
+        },
+        {
+          "clave": "lugar",
+          "etiqueta": "Lugar",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 115,
+            "y": 192.5,
+            "ancho": 417
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 116,
+            "y": 206.5,
+            "ancho": 100
+          }
+        },
+        {
+          "clave": "muestreador",
+          "etiqueta": "Muestreador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 154,
+            "y": 220.5,
+            "ancho": 378
+          }
+        },
+        {
+          "clave": "supervisor",
+          "etiqueta": "Supervisor",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 143,
+            "y": 234.5,
+            "ancho": 389
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Características de la muestra",
+      "campos": [
+        {
+          "clave": "tipo_muestra",
+          "etiqueta": "Tipo de muestra",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "AGUAS_SERVIDAS",
+              "texto": "Aguas servidas (A.S.)",
+              "pdf": {
+                "pagina": 0,
+                "x": 172.1,
+                "y": 311.5
+              }
+            },
+            {
+              "valor": "RIL",
+              "texto": "RIL",
+              "pdf": {
+                "pagina": 0,
+                "x": 239.2,
+                "y": 311.5
+              }
+            },
+            {
+              "valor": "AGUA_MAR",
+              "texto": "Agua de mar",
+              "pdf": {
+                "pagina": 0,
+                "x": 330.9,
+                "y": 311.5
+              }
+            },
+            {
+              "valor": "SUPERFICIAL",
+              "texto": "Superficial",
+              "pdf": {
+                "pagina": 0,
+                "x": 413.7,
+                "y": 311.5
+              }
+            },
+            {
+              "valor": "OTROS",
+              "texto": "Otros",
+              "pdf": {
+                "pagina": 0,
+                "x": 517.8,
+                "y": 311.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Elementos de protección personal",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "epp_uso",
+          "etiqueta": "Uso de elementos de protección personal",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 408.6
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 460.7
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 509
+            }
+          ],
+          "obs": {
+            "x": 292,
+            "ancho": 88,
+            "tamano": 8
+          },
+          "filas": [
+            {
+              "clave": "epp_adecuados",
+              "texto": "1. Durante las actividades de muestreo el personal cuenta con sus elementos de protección personal adecuados al riesgo o sustancia peligrosa a cubrir, proporcionados por ADL",
+              "pagina": 0,
+              "y": 463.2
+            }
+          ]
+        },
+        {
+          "clave": "epp_lista",
+          "etiqueta": "Elementos de protección personal indicados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 398.7
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 450.9
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 509.3
+            }
+          ],
+          "obs": {
+            "x": 282,
+            "ancho": 88,
+            "tamano": 8
+          },
+          "filas": [
+            {
+              "clave": "guantes",
+              "texto": "10. Guantes",
+              "pagina": 2,
+              "y": 559.1
+            },
+            {
+              "clave": "mascarillas",
+              "texto": "11. Mascarillas con filtros para ácidos",
+              "pagina": 2,
+              "y": 587.9
+            },
+            {
+              "clave": "antiparras",
+              "texto": "12. Antiparras",
+              "pagina": 2,
+              "y": 616.6
+            },
+            {
+              "clave": "casco",
+              "texto": "13. Casco",
+              "pagina": 2,
+              "y": 639.2
+            },
+            {
+              "clave": "overol",
+              "texto": "14. Overol de seguridad",
+              "pagina": 2,
+              "y": 661.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Seguridad en terreno",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "seguridad",
+          "etiqueta": "Seguridad en terreno",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 417
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 469.1
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 517.4
+            }
+          ],
+          "obs": {
+            "x": 299,
+            "ancho": 88,
+            "tamano": 8
+          },
+          "filas": [
+            {
+              "clave": "riesgos_conocidos",
+              "texto": "2. Durante las actividades, el personal tiene conocimiento de los riesgos existentes en el muestreo",
+              "pagina": 1,
+              "y": 164.2
+            },
+            {
+              "clave": "chequeo_epp",
+              "texto": "3. Antes de iniciar el muestreo, el personal chequea que cuenta con todos sus elementos de protección personal otorgados",
+              "pagina": 1,
+              "y": 262
+            },
+            {
+              "clave": "clima",
+              "texto": "4. Se consideran las condiciones climáticas con el objeto de asegurar la seguridad del personal y del equipo",
+              "pagina": 1,
+              "y": 365.8
+            },
+            {
+              "clave": "gobernacion_maritima",
+              "texto": "5. El personal de muestreo conoce los requerimientos y medidas preventivas de la gobernación marítima",
+              "pagina": 1,
+              "y": 469.5
+            },
+            {
+              "clave": "naturaleza_ril",
+              "texto": "6. Se considera la naturaleza y composición del RIL a muestrear, para tomar todas las medidas preventivas",
+              "pagina": 1,
+              "y": 609.9
+            },
+            {
+              "clave": "espacios_chuzos",
+              "texto": "7. Para espacios confinados como alcantarillas, el personal dispone de chuzos o ganchos",
+              "pagina": 2,
+              "y": 194.9
+            },
+            {
+              "clave": "espacios_respiracion",
+              "texto": "8. Para espacios confinados, el personal hace uso de su equipo de respiración autónomo",
+              "pagina": 2,
+              "y": 287.2
+            },
+            {
+              "clave": "muestra_compuesta",
+              "texto": "9. Al recolectar la muestra compuesta en envases con preservantes, el personal usa los elementos de protección indicados",
+              "pagina": 2,
+              "y": 402
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Equipos",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "equipos",
+          "etiqueta": "Equipos",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 418.2
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 470.3
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 518.5
+            }
+          ],
+          "obs": {
+            "x": 284,
+            "ancho": 104,
+            "tamano": 8
+          },
+          "filas": [
+            {
+              "clave": "condiciones_punto",
+              "texto": "15. Previo a la instalación del equipo, el personal conoce las condiciones de operatividad y seguridad en el punto de muestreo",
+              "pagina": 3,
+              "y": 212.3
+            },
+            {
+              "clave": "ubicacion_equipo",
+              "texto": "16. El personal ubica el equipo muestreador automático en una superficie plana y horizontal",
+              "pagina": 3,
+              "y": 284.6
+            },
+            {
+              "clave": "equipo_asegurado",
+              "texto": "17. Al terminar la programación del equipo, éste es asegurado y protegido",
+              "pagina": 3,
+              "y": 350.9
+            },
+            {
+              "clave": "documentos",
+              "texto": "18. Los documentos y formularios usados durante el muestreo son resguardados en carpetas y fundas resistentes al agua",
+              "pagina": 3,
+              "y": 514
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Responsable de la evaluación",
+      "campos": [
+        {
+          "clave": "firma_responsable",
+          "etiqueta": "Nombre y firma del responsable de la evaluación",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 3,
+            "x": 377,
+            "y": 612,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

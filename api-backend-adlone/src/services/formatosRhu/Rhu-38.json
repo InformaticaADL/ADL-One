@@ -1,0 +1,156 @@
+{
+  "codigo": "Rhu-38",
+  "titulo": "Plan Entrenamiento Asistente de Gestión de Calidad",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 208.7,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 227.8,
+            "ancho": 125,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 3 ítems (tiempo asignado y fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            296.7,
+            310.8,
+            325
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 392,
+              "ancho": 60,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 459,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma de conocimientos documentación general de la empresa.",
+            "2.- Recorrido por las diferentes áreas y unidades de la empresa.",
+            "3.- Aspectos de Seguridad."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico",
+          "etiqueta": "Plan específico: 14 ítems, en orden (tiempo asignado y fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            386.8,
+            402.9,
+            417.0,
+            431.1,
+            444.2,
+            458.7,
+            472.5,
+            486.7,
+            500.8,
+            515.0,
+            529.2,
+            543.0,
+            557.5,
+            571.9
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 392.5,
+              "ancho": 60,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 460,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Manual de Calidad",
+            "2.- Procedimientos generales y formularios asociados",
+            "3.- Personal",
+            "4.- Equipos",
+            "5.- Incidencia equipos defectuosos",
+            "6.- Subcontrataciones",
+            "7.- Tratamiento Acciones Correctivas y Preventivas",
+            "8.- Tratamiento Quejas y Apelaciones",
+            "9.- Auditorías Internas",
+            "10.- Revisión por la Dirección",
+            "11.- Control de Documentos",
+            "12.- Control de Registros",
+            "13.- Procedimientos Técnicos y actividades de terreno",
+            "14.- Normativa asociada a terreno."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 306,
+            "y": 679.1,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

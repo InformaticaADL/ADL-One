@@ -1,0 +1,105 @@
+{
+  "codigo": "Rhu-40",
+  "titulo": "Recepción y Comprensión Política de Calidad",
+  "secciones": [
+    {
+      "titulo": "Recepción",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre del trabajador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": [
+            {
+              "pagina": 0,
+              "x": 100,
+              "y": 269.0,
+              "ancho": 285,
+              "tamano": 10
+            },
+            {
+              "pagina": 0,
+              "x": 395,
+              "y": 490.5,
+              "ancho": 125,
+              "tamano": 9
+            }
+          ]
+        },
+        {
+          "clave": "version",
+          "etiqueta": "Versión de la Política de Calidad (OI-DaGe-01)",
+          "tipo": "texto",
+          "max": 8,
+          "pdf": {
+            "pagina": 0,
+            "x": 130,
+            "y": 305.5,
+            "ancho": 36,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "dia",
+          "etiqueta": "Día",
+          "tipo": "texto",
+          "max": 2,
+          "pdf": {
+            "pagina": 0,
+            "x": 345,
+            "y": 440.0,
+            "ancho": 25,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "mes",
+          "etiqueta": "Mes",
+          "tipo": "texto",
+          "max": 12,
+          "pdf": {
+            "pagina": 0,
+            "x": 388,
+            "y": 440.0,
+            "ancho": 62,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "anio",
+          "etiqueta": "Año (dos últimos dígitos)",
+          "tipo": "texto",
+          "max": 2,
+          "pdf": {
+            "pagina": 0,
+            "x": 515,
+            "y": 440.0,
+            "ancho": 13,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma del trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 438,
+            "y": 481,
+            "ancho": 150,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

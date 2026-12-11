@@ -1,0 +1,231 @@
+{
+  "codigo": "Rhu-29",
+  "titulo": "Supervisión llenado de envases en terreno",
+  "secciones": [
+    {
+      "titulo": "Antecedentes de muestreo",
+      "campos": [
+        {
+          "clave": "cliente",
+          "etiqueta": "Cliente",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 128,
+            "y": 183.6,
+            "ancho": 420,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "lugar",
+          "etiqueta": "Lugar",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 120,
+            "y": 199.2,
+            "ancho": 428,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 122,
+            "y": 214.6,
+            "ancho": 150,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "muestreador",
+          "etiqueta": "Muestreador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 155,
+            "y": 230.1,
+            "ancho": 393,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "supervisor",
+          "etiqueta": "Supervisor",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 144,
+            "y": 245.6,
+            "ancho": 404,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Características de la muestra",
+      "campos": [
+        {
+          "clave": "tipo_muestra",
+          "etiqueta": "Tipo de muestra",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "AGUAS_SERVIDAS",
+              "texto": "Aguas servidas A.S.",
+              "pdf": {
+                "pagina": 0,
+                "x": 193.3,
+                "y": 291.3
+              }
+            },
+            {
+              "valor": "RIL",
+              "texto": "RIL",
+              "pdf": {
+                "pagina": 0,
+                "x": 258.3,
+                "y": 291.3
+              }
+            },
+            {
+              "valor": "AGUA_DE_MAR",
+              "texto": "Agua de mar",
+              "pdf": {
+                "pagina": 0,
+                "x": 348.5,
+                "y": 291.3
+              }
+            },
+            {
+              "valor": "SUPERFICIAL",
+              "texto": "Superficial",
+              "pdf": {
+                "pagina": 0,
+                "x": 435,
+                "y": 291.3
+              }
+            },
+            {
+              "valor": "OTROS",
+              "texto": "Otros",
+              "pdf": {
+                "pagina": 0,
+                "x": 539.3,
+                "y": 291.3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Llenado de envases",
+      "nota": "C: Cumple · NC: No cumple · NA: No aplica",
+      "campos": [
+        {
+          "clave": "llenado",
+          "etiqueta": "Llenado de envases",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 450.8
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 495.2
+            },
+            {
+              "valor": "NA",
+              "texto": "NA",
+              "x": 536
+            }
+          ],
+          "obs": {
+            "x": 354,
+            "ancho": 72,
+            "tamano": 7
+          },
+          "filas": [
+            {
+              "clave": "equipos",
+              "texto": "Verificar que los equipos a utilizar en terreno estén con su verificación y/o calibración vigente, tener claro la ubicación de los puntos de muestreo (cliente, dirección, croquis)",
+              "pagina": 0,
+              "y": 420.7
+            },
+            {
+              "clave": "mascarilla",
+              "texto": "Usa mascarilla en el llenado de los envases con preservantes",
+              "pagina": 0,
+              "y": 469.9
+            },
+            {
+              "clave": "nch409",
+              "texto": "Se debe proceder de acuerdo a lo indicado según NCh 409/2 Of 2004",
+              "pagina": 0,
+              "y": 499
+            },
+            {
+              "clave": "llave",
+              "texto": "Abrir la llave seleccionada y dejar correr el agua por un periodo mínimo de un minuto",
+              "pagina": 0,
+              "y": 534.2
+            },
+            {
+              "clave": "micro",
+              "texto": "No toca la llave con la boca del envase microbiológico y se llena hasta 3/4 capacidad",
+              "pagina": 0,
+              "y": 577
+            },
+            {
+              "clave": "enjuague",
+              "texto": "Para los envases sin preservantes, antes del llenado enjuagar tres veces con la misma agua a muestrear",
+              "pagina": 0,
+              "y": 618.7
+            },
+            {
+              "clave": "preservantes",
+              "texto": "Envases con preservantes se llenan hasta su máxima capacidad",
+              "pagina": 0,
+              "y": 656.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_evaluador",
+          "etiqueta": "Firma del responsable de la evaluación",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 1,
+            "x": 417,
+            "y": 82,
+            "ancho": 200,
+            "alto": 40
+          }
+        }
+      ]
+    }
+  ]
+}

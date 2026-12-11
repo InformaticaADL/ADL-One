@@ -1,0 +1,355 @@
+{
+  "codigo": "Rhu-09",
+  "titulo": "Detección e Identificación de Necesidades de Capacitación",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 169,
+            "y": 206.4,
+            "ancho": 351
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 169,
+            "y": 223.3,
+            "ancho": 351
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 169,
+            "y": 240.4,
+            "ancho": 351
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I. Detección de necesidades (personal nuevo y antiguo)",
+      "campos": [
+        {
+          "clave": "resultado_desempeno",
+          "etiqueta": "Resultado de la evaluación de desempeño del período (Rhu-08/22/23)",
+          "tipo": "texto",
+          "max": 15,
+          "pdf": {
+            "pagina": 0,
+            "x": 462,
+            "y": 305.1,
+            "ancho": 62,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "conocimientos",
+          "etiqueta": "Tiene los conocimientos tecnológicos y académicos necesarios para desarrollar de manera óptima las funciones asignadas",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 470.7,
+                "y": 350.8
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 513.8,
+                "y": 350.8
+              }
+            }
+          ]
+        },
+        {
+          "clave": "conocimientos_detalle",
+          "etiqueta": "Si la respuesta es NO, conocimientos que no posee",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 0,
+            "x": 80,
+            "y": 377,
+            "ancho": 452,
+            "alto": 38,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "aptitudes",
+          "etiqueta": "Tiene las aptitudes necesarias para desarrollar de manera óptima las funciones asignadas",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 470.7,
+                "y": 431
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 512.9,
+                "y": 431
+              }
+            }
+          ]
+        },
+        {
+          "clave": "aptitudes_detalle",
+          "etiqueta": "Si la respuesta es NO, aptitudes que debiera potenciar",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 0,
+            "x": 80,
+            "y": 457,
+            "ancho": 452,
+            "alto": 40,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "responsabilidad",
+          "etiqueta": "Es suficientemente responsable para cumplir con las funciones que se le asignan",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 470.7,
+                "y": 514.3
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 512.9,
+                "y": 514.3
+              }
+            }
+          ]
+        },
+        {
+          "clave": "responsabilidad_detalle",
+          "etiqueta": "Si la respuesta es NO, en qué punto no cumple con este requisito",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 0,
+            "x": 80,
+            "y": 539,
+            "ancho": 452,
+            "alto": 40,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Proyección dentro de la organización (solo personal antiguo)",
+      "nota": "Existe la proyección para la persona evaluada de:",
+      "campos": [
+        {
+          "clave": "proy_funciones_area",
+          "etiqueta": "Realizar funciones diferentes dentro del área en que trabaja",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 1,
+                "x": 478,
+                "y": 163.6
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 1,
+                "x": 522.6,
+                "y": 163.6
+              }
+            }
+          ]
+        },
+        {
+          "clave": "proy_funciones_area_detalle",
+          "etiqueta": "Si la respuesta es sí, explicar",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 1,
+            "x": 72,
+            "y": 178,
+            "ancho": 460,
+            "alto": 40,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "proy_otras_areas",
+          "etiqueta": "Realizar funciones en áreas diferentes a la que trabaja",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 1,
+                "x": 478,
+                "y": 234.5
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 1,
+                "x": 522.6,
+                "y": 234.5
+              }
+            }
+          ]
+        },
+        {
+          "clave": "proy_otras_areas_detalle",
+          "etiqueta": "Si la respuesta es sí, explicar",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 1,
+            "x": 72,
+            "y": 249,
+            "ancho": 460,
+            "alto": 39,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "proy_personal_a_cargo",
+          "etiqueta": "Realizar funciones que implican tener personal bajo su cargo",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 1,
+                "x": 478,
+                "y": 305.4
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 1,
+                "x": 522.6,
+                "y": 305.4
+              }
+            }
+          ]
+        },
+        {
+          "clave": "proy_personal_a_cargo_detalle",
+          "etiqueta": "Si la respuesta es sí, explicar",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 1,
+            "x": 72,
+            "y": 320,
+            "ancho": 460,
+            "alto": 39,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "II. Identificación de necesidades",
+      "campos": [
+        {
+          "clave": "necesidades",
+          "etiqueta": "Necesidades de capacitación identificadas",
+          "tipo": "area",
+          "max": 900,
+          "pdf": {
+            "pagina": 1,
+            "x": 74,
+            "y": 401,
+            "ancho": 464,
+            "alto": 72,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "detecta",
+          "etiqueta": "Nombre y cargo de quien detecta",
+          "tipo": "texto",
+          "max": 80,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 1,
+            "x": 214,
+            "y": 486,
+            "ancho": 184,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "firma_detecta",
+          "etiqueta": "Firma de quien detecta",
+          "tipo": "firma",
+          "nombreDe": "detecta",
+          "pdf": {
+            "pagina": 1,
+            "x": 306,
+            "y": 524,
+            "ancho": 150,
+            "alto": 30
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "codigo": "Rhu-44",
+  "titulo": "Plan Entrenamiento Jefe de Terreno",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 187.1,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 200.9,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_dnc",
+          "etiqueta": "Fecha DNC",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 190,
+            "y": 215.4,
+            "ancho": 125,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "detalle_dnc",
+          "etiqueta": "Detección de Necesidad de Capacitación",
+          "tipo": "texto",
+          "max": 40,
+          "pdf": {
+            "pagina": 0,
+            "x": 320,
+            "y": 241.5,
+            "ancho": 188,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 4 ítems (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            321.2,
+            335.4,
+            349.6,
+            363.7
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 459,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma de conocimientos documentación general de la empresa.",
+            "2.- Recorrido por las diferentes áreas y unidades de la empresa.",
+            "3.- Bioseguridad de las áreas de trabajo.",
+            "4.- Planificación en las actividades asignadas"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico",
+          "etiqueta": "Plan específico: 8 ítems, en orden (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            413.6,
+            433.6,
+            457.7,
+            480.9,
+            499.1,
+            517.5,
+            540.2,
+            562.9
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 460,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma conocimiento del descriptor de cargo: Jefe de Terreno",
+            "2.- Toma de conocimiento de las planificaciones y requerimientos de",
+            "3.- Toma de Conocimiento de contactos clientes.",
+            "4.- Toma de Conocimiento de contacto de laboratorios de",
+            "5.- Toma conocimiento de contacto con proveedores.",
+            "6.- Toma conocimiento de personal a cargo.",
+            "7.- Toma conocimiento de funciones atingentes a su cargo.",
+            "8.- Desarrollo de indicadores de control de gestión para el área."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 306,
+            "y": 614.6,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

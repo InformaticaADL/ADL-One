@@ -1,0 +1,157 @@
+{
+  "codigo": "Rhu-13",
+  "titulo": "Recepción de Cargo",
+  "secciones": [
+    {
+      "titulo": "Ficha de entrega",
+      "campos": [
+        {
+          "clave": "entrega_epp",
+          "etiqueta": "Elementos de Protección Personal",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 234.9,
+            "y": 303.2
+          }
+        },
+        {
+          "clave": "entrega_ropa",
+          "etiqueta": "Ropa Corporativa",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 401.4,
+            "y": 301.6
+          }
+        },
+        {
+          "clave": "nombre",
+          "etiqueta": "Señor (a) - Nombre completo del trabajador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 112,
+            "y": 334.7,
+            "ancho": 410
+          }
+        },
+        {
+          "clave": "rut",
+          "etiqueta": "Rut (cédula de identidad)",
+          "tipo": "texto",
+          "max": 20,
+          "confidencial": true,
+          "prellenar": "rut",
+          "pdf": {
+            "pagina": 0,
+            "x": 112,
+            "y": 361.1,
+            "ancho": 410
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 112,
+            "y": 389.7,
+            "ancho": 405
+          }
+        },
+        {
+          "clave": "inicio_contrato",
+          "etiqueta": "Inicio de contrato",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 112,
+            "y": 428.9,
+            "ancho": 400
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Elementos entregados",
+      "campos": [
+        {
+          "clave": "articulos",
+          "etiqueta": "Artículos entregados",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            548.2,
+            578.0
+          ],
+          "columnas": [
+            {
+              "clave": "articulo",
+              "etiqueta": "Artículo",
+              "x": 52,
+              "ancho": 110
+            },
+            {
+              "clave": "cantidad",
+              "etiqueta": "Cantidad",
+              "x": 172,
+              "ancho": 48
+            },
+            {
+              "clave": "fecha_entrega",
+              "etiqueta": "Fecha entrega",
+              "x": 230,
+              "ancho": 76,
+              "tipo": "fecha"
+            },
+            {
+              "clave": "fecha_devolucion",
+              "etiqueta": "Fecha devolución",
+              "x": 316,
+              "ancho": 92,
+              "tipo": "fecha"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firmas",
+      "campos": [
+        {
+          "clave": "firma_empresa",
+          "etiqueta": "Firma Entrega Empresa",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 121,
+            "y": 689,
+            "ancho": 130,
+            "alto": 34
+          }
+        },
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma Trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 415,
+            "y": 689,
+            "ancho": 130,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

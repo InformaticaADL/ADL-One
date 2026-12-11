@@ -26,6 +26,7 @@ interface CompactProp {
 const STATIC_MODULE_LABELS: Record<string, string> = {
     '': 'Inicio',
     perfil: 'Configuración',
+    manual: 'Manual de usuario',
     notificaciones: 'Notificaciones',
     // Los avisos abren Fichas con este id (con guion): sin etiqueta, la ruta mostraba el id crudo «medio-ambiente».
     'medio-ambiente': 'Medio Ambiente',

@@ -1,0 +1,375 @@
+{
+  "codigo": "Rhu-17",
+  "titulo": "Capacitación en Seguridad",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "empresa",
+          "etiqueta": "Empresa",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 190.6,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "rut_empresa",
+          "etiqueta": "Rut de la empresa",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 217.2,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "area",
+          "etiqueta": "Área",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 243.8,
+            "ancho": 120,
+            "tamano": 10
+          },
+          "prellenar": "area"
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 80,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 399,
+            "y": 243.8,
+            "ancho": 108,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "relator",
+          "etiqueta": "Nombre del relator",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 270.4,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "resolucion",
+          "etiqueta": "Resolución",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 399,
+            "y": 270.4,
+            "ancho": 108,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 297.1,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "hora_inicio",
+          "etiqueta": "Hora inicio",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 181,
+            "y": 323.6,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "hora_termino",
+          "etiqueta": "Hora término",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 401,
+            "y": 323.6,
+            "ancho": 106,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa I - Clasificación de temas",
+      "nota": "Marque los temas tratados.",
+      "campos": [
+        {
+          "clave": "tema_1_analisis_de_accidentes",
+          "etiqueta": "1. Análisis de accidentes",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 404.8
+          }
+        },
+        {
+          "clave": "tema_2_normas_de_seguridad",
+          "etiqueta": "2. Normas de Seguridad",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 420
+          }
+        },
+        {
+          "clave": "tema_3_analisis_de_trabajo",
+          "etiqueta": "3. Análisis de trabajo",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 435.1
+          }
+        },
+        {
+          "clave": "tema_4_investigacion_de_accidentes",
+          "etiqueta": "4. Investigación de accidentes",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 450.3
+          }
+        },
+        {
+          "clave": "tema_5_prevencion_y_combate_de_incendio",
+          "etiqueta": "5. Prevención y combate de incendio",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 465.5
+          }
+        },
+        {
+          "clave": "tema_6_uso_de_elementos_de_proteccion_personal",
+          "etiqueta": "6. Uso de elementos de protección personal",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 480.6
+          }
+        },
+        {
+          "clave": "tema_7_uso_de_equipos_y_herramientas",
+          "etiqueta": "7. Uso de equipos y herramientas",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 495.8
+          }
+        },
+        {
+          "clave": "tema_8_manejo_y_almacenamiento_de_materiales",
+          "etiqueta": "8. Manejo y almacenamiento de materiales",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 315.5,
+            "y": 511
+          }
+        },
+        {
+          "clave": "tema_9_riesgos_electricos",
+          "etiqueta": "9. Riesgos eléctricos",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 404.8
+          }
+        },
+        {
+          "clave": "tema_10_senalizacion_interna",
+          "etiqueta": "10. Señalización interna",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 420
+          }
+        },
+        {
+          "clave": "tema_11_normas_de_higiene_y_aseo",
+          "etiqueta": "11. Normas de higiene y aseo",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 435.1
+          }
+        },
+        {
+          "clave": "tema_12_superficies_de_trabajo",
+          "etiqueta": "12. Superficies de trabajo",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 450.3
+          }
+        },
+        {
+          "clave": "tema_13_aspectos_legales",
+          "etiqueta": "13. Aspectos legales",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 465.5
+          }
+        },
+        {
+          "clave": "tema_14_proteccion_de_maquinas",
+          "etiqueta": "14. Protección de máquinas",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 480.6
+          }
+        },
+        {
+          "clave": "tema_15_radiacion_uv",
+          "etiqueta": "15. Radiación UV",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 495.8
+          }
+        },
+        {
+          "clave": "tema_16_otros",
+          "etiqueta": "16. Otros",
+          "tipo": "marca",
+          "pdf": {
+            "pagina": 0,
+            "x": 528.5,
+            "y": 511
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa II - Detalle de contenidos",
+      "campos": [
+        {
+          "clave": "detalle_contenidos",
+          "etiqueta": "Detalle de contenidos",
+          "tipo": "area",
+          "max": 1500,
+          "pdf": {
+            "pagina": 0,
+            "x": 70,
+            "y": 592,
+            "ancho": 462,
+            "alto": 166,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa III - Capacitación individual",
+      "nota": "La firma y la huella se ponen a mano en el documento impreso.",
+      "campos": [
+        {
+          "clave": "individual",
+          "etiqueta": "Capacitación individual",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            239.2
+          ],
+          "columnas": [
+            {
+              "clave": "nombre",
+              "etiqueta": "Nombre completo",
+              "x": 93,
+              "ancho": 168
+            },
+            {
+              "clave": "rut",
+              "etiqueta": "RUT",
+              "x": 268,
+              "ancho": 90
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Etapa III - Capacitación grupal",
+      "campos": [
+        {
+          "clave": "grupal",
+          "etiqueta": "Capacitación grupal",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            328.6,
+            357.4,
+            385
+          ],
+          "columnas": [
+            {
+              "clave": "nombre",
+              "etiqueta": "Nombre completo",
+              "x": 93,
+              "ancho": 168
+            },
+            {
+              "clave": "rut",
+              "etiqueta": "RUT",
+              "x": 268,
+              "ancho": 90
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

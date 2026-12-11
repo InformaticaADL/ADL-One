@@ -1,0 +1,430 @@
+{
+  "codigo": "Rhu-15",
+  "titulo": "Información de Riesgos Laborales (Derecho a Saber)",
+  "secciones": [
+    {
+      "titulo": "Información de la actividad",
+      "campos": [
+        {
+          "clave": "fecha_actividad",
+          "etiqueta": "Fecha inicio y fin de la actividad",
+          "tipo": "texto",
+          "max": 60,
+          "pdf": {
+            "pagina": 0,
+            "x": 314,
+            "y": 223.1,
+            "ancho": 238
+          }
+        },
+        {
+          "clave": "n_horas",
+          "etiqueta": "N° de horas",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 311,
+            "y": 287.3,
+            "ancho": 76
+          }
+        },
+        {
+          "clave": "horario_inicio",
+          "etiqueta": "Horario inicio",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 396,
+            "y": 287.3,
+            "ancho": 76
+          }
+        },
+        {
+          "clave": "horario_termino",
+          "etiqueta": "Horario término",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 481,
+            "y": 287.3,
+            "ancho": 74
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Toma de conocimiento del trabajador",
+      "nota": "Los datos se escriben al pie de cada hoja (1 a 17).",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": [
+            {
+              "pagina": 1,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 2,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 3,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 4,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 5,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 6,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 7,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 8,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 9,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 10,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 11,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 12,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 13,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 14,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 15,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 16,
+              "x": 128,
+              "y": 646.1,
+              "ancho": 300,
+              "tamano": 10
+            }
+          ]
+        },
+        {
+          "clave": "rut",
+          "etiqueta": "Rut",
+          "tipo": "texto",
+          "max": 20,
+          "confidencial": true,
+          "prellenar": "rut",
+          "pdf": [
+            {
+              "pagina": 1,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 2,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 3,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 4,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 5,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 6,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 7,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 8,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 9,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 10,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 11,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 12,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 13,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 14,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 15,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 16,
+              "x": 100,
+              "y": 670.3,
+              "ancho": 300,
+              "tamano": 10
+            }
+          ]
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": [
+            {
+              "pagina": 1,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 2,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 3,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 4,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 5,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 6,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 7,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 8,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 9,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 10,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 11,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 12,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 13,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 14,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 15,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            },
+            {
+              "pagina": 16,
+              "x": 118,
+              "y": 694.7,
+              "ancho": 300,
+              "tamano": 10
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

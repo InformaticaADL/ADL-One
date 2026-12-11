@@ -1,0 +1,209 @@
+{
+  "codigo": "Rhu-35",
+  "titulo": "Supervisión / Monitoreo de Proceso",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "tipo",
+          "etiqueta": "Tipo",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SUPERVISION",
+              "texto": "Supervisión",
+              "pdf": {
+                "pagina": 0,
+                "x": 361.9,
+                "y": 208.4
+              }
+            },
+            {
+              "valor": "MONITOREO",
+              "texto": "Monitoreo",
+              "pdf": {
+                "pagina": 0,
+                "x": 601.9,
+                "y": 208.4
+              }
+            }
+          ]
+        },
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 184,
+            "y": 246.6,
+            "ancho": 186,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 184,
+            "y": 273.9,
+            "ancho": 186,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 184,
+            "y": 286,
+            "ancho": 150,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "responsable",
+          "etiqueta": "Responsable de supervisión/monitoreo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 556,
+            "y": 244.5,
+            "ancho": 184,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "codigo_procedimiento",
+          "etiqueta": "Código del procedimiento a supervisar/monitorear",
+          "tipo": "texto",
+          "max": 60,
+          "pdf": {
+            "pagina": 0,
+            "x": 556,
+            "y": 272.3,
+            "ancho": 184,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Verificación",
+      "nota": "C: Cumple · NC: No cumple",
+      "campos": [
+        {
+          "clave": "verificacion",
+          "etiqueta": "Qué verificar y evidencia",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            344.7,
+            369.2
+          ],
+          "columnas": [
+            {
+              "clave": "que_verificar",
+              "etiqueta": "Qué verificar",
+              "x": 98,
+              "ancho": 334,
+              "tamano": 9
+            },
+            {
+              "clave": "evidencia",
+              "etiqueta": "Evidencia",
+              "x": 439,
+              "ancho": 192,
+              "tamano": 9
+            }
+          ]
+        },
+        {
+          "clave": "resultado",
+          "etiqueta": "Resultado por ítem",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "x": 654.7
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "x": 697.2
+            }
+          ],
+          "obs": {
+            "x": 721,
+            "ancho": 59,
+            "tamano": 7
+          },
+          "filas": [
+            {
+              "clave": "fila1",
+              "texto": "Ítem 1",
+              "pagina": 0,
+              "y": 347.6
+            },
+            {
+              "clave": "fila2",
+              "texto": "Ítem 2",
+              "pagina": 0,
+              "y": 372.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Conclusión",
+      "campos": [
+        {
+          "clave": "cumple",
+          "etiqueta": "Conclusión de la supervisión/monitoreo",
+          "tipo": "opcion",
+          "requerido": true,
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Cumple"
+            },
+            {
+              "valor": "NO",
+              "texto": "No cumple"
+            }
+          ]
+        },
+        {
+          "clave": "conclusion",
+          "etiqueta": "Conclusión de la supervisión/monitoreo (detalle)",
+          "tipo": "area",
+          "max": 400,
+          "pdf": {
+            "pagina": 0,
+            "x": 108,
+            "y": 413,
+            "ancho": 628,
+            "alto": 30,
+            "tamano": 9
+          }
+        }
+      ]
+    }
+  ]
+}

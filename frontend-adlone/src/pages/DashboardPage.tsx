@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { MainLayout } from '../components/layout/MainLayout';
 import { useNavStore } from '../store/navStore';
 import { useAuth } from '../contexts/AuthContext';
@@ -51,6 +51,8 @@ import NewRequestPage from '../features/urs/pages/NewRequestPage';
 import UniversalInbox from '../features/urs/components/UniversalInbox';
 import { UserNotificationsPage } from '../features/notifications/pages/UserNotificationsPage';
 import { ProfilePage } from '../features/auth/pages/ProfilePage';
+// El manual (~330 KB de texto) se descarga solo cuando alguien lo abre.
+const ManualUsuarioPage = lazy(() => import('../features/manual/ManualUsuarioPage'));
 import ChatModule from '../features/chat/ChatModule';
 import FacturacionModule from '../features/facturacion/components/FacturacionModule';
 import FacturacionSaludModule from '../features/facturacion-salud/components/FacturacionSaludModule';
@@ -287,6 +289,11 @@ if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => 
             if (activeModule === 'notificaciones') return <UserNotificationsPage />;
             if (activeModule === 'chat') return <ChatModule />;
             if (activeModule === 'perfil') return <ProfilePage />;
+            if (activeModule === 'manual') return (
+                <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Cargando el manual…</p>}>
+                    <ManualUsuarioPage />
+                </Suspense>
+            );
 
             // Para todo lo demás (Medio Ambiente, Calidad, Inicio, etc.), mostrar el WelcomePage
             return <WelcomePage />;

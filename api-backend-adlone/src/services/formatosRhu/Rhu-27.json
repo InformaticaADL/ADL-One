@@ -1,0 +1,769 @@
+{
+  "codigo": "Rhu-27",
+  "titulo": "Evaluación Capacitación Asistente Operaciones MAM",
+  "secciones": [
+    {
+      "titulo": "Identificación",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 192.3,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_capacitacion",
+          "etiqueta": "Fecha de capacitación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 209.3,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "responsable",
+          "etiqueta": "Responsable de capacitación / Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 229.7,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_evaluacion",
+          "etiqueta": "Fecha de evaluación",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 212,
+            "y": 246.8,
+            "ancho": 120,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación según OI-DaGe-17 (funciones)",
+      "nota": "Marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones por ítem.",
+      "campos": [
+        {
+          "clave": "f_eval",
+          "etiqueta": "Ítems evaluados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 268.7
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 312.6
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 370
+            }
+          ],
+          "obs": {
+            "x": 405,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "tamanoMarca": 9,
+          "filas": [
+            {
+              "clave": "f1",
+              "texto": "Prepara el material de muestreo: envases y equipos operativos",
+              "pagina": 0,
+              "y": 337.5
+            },
+            {
+              "clave": "f2",
+              "texto": "Lava y seca materiales de muestreo",
+              "pagina": 0,
+              "y": 361.4
+            },
+            {
+              "clave": "f3",
+              "texto": "Registro de trazabilidad asociado a los procesos",
+              "pagina": 0,
+              "y": 380.8
+            },
+            {
+              "clave": "f4",
+              "texto": "Prepara envases según derivación diaria, traslada y despacha muestras",
+              "pagina": 0,
+              "y": 418.5
+            },
+            {
+              "clave": "f5",
+              "texto": "Apoya en el ingreso de muestras (casos) en la Unidad de Gestión de Muestras",
+              "pagina": 0,
+              "y": 456.2
+            },
+            {
+              "clave": "f6",
+              "texto": "Ejecuta y supervisa el cumplimiento de normas y procedimientos de Calidad",
+              "pagina": 0,
+              "y": 493.8
+            },
+            {
+              "clave": "f7",
+              "texto": "Mantiene ordenada y limpia la sala de medio ambiente",
+              "pagina": 0,
+              "y": 531.5
+            },
+            {
+              "clave": "f8",
+              "texto": "Conoce y comprende la política de calidad",
+              "pagina": 0,
+              "y": 555.4
+            }
+          ]
+        },
+        {
+          "clave": "f_pond",
+          "etiqueta": "Ponderación obtenida y asignada (una fila por ítem, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            334.5,
+            358.4,
+            377.8,
+            415.5,
+            453.2,
+            490.8,
+            528.5,
+            552.4
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 462,
+              "ancho": 38,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 514,
+              "ancho": 38,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "Prepara el material de muestreo: envases y equipos operativos",
+            "Lava y seca materiales de muestreo",
+            "Registro de trazabilidad asociado a los procesos",
+            "Prepara envases según derivación diaria, traslada y despacha muestras",
+            "Apoya en el ingreso de muestras (casos) en la Unidad de Gestión de Muestras",
+            "Ejecuta y supervisa el cumplimiento de normas y procedimientos de Calidad",
+            "Mantiene ordenada y limpia la sala de medio ambiente",
+            "Conoce y comprende la política de calidad"
+          ]
+        },
+        {
+          "clave": "f_max",
+          "etiqueta": "Ponderación máxima (%)",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 0,
+            "x": 437.5,
+            "y": 277.6,
+            "ancho": 12,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "f_total_pts",
+          "etiqueta": "Total ponderación parcial (valor)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 0,
+            "x": 174,
+            "y": 572.1,
+            "ancho": 21,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "f_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 0,
+            "x": 209,
+            "y": 572.1,
+            "ancho": 10,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Limpieza y lavado de equipos en base (OI-InMa-01)",
+      "nota": "Ponderación máxima 30%. Marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones por ítem.",
+      "campos": [
+        {
+          "clave": "base_eval",
+          "etiqueta": "Ítems evaluados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 229
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 273
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 330.2
+            }
+          ],
+          "obs": {
+            "x": 365.5,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "tamanoMarca": 9,
+          "filas": [
+            {
+              "clave": "b1",
+              "texto": "Identifica equipo utilizado en actividades de muestreo en terreno",
+              "pagina": 1,
+              "y": 187.7
+            },
+            {
+              "clave": "b2",
+              "texto": "Limpia el interior de la base del equipo con esponja y agua tibia",
+              "pagina": 1,
+              "y": 220.4
+            },
+            {
+              "clave": "b3",
+              "texto": "Remoja app 1 hr. Lava con agua potable tibia mangueras, frascos y demás elementos",
+              "pagina": 1,
+              "y": 262.7
+            },
+            {
+              "clave": "b4",
+              "texto": "Usa detergente neutro en caso de presencia de grasas e hidrocarburos",
+              "pagina": 1,
+              "y": 300.5
+            },
+            {
+              "clave": "b5",
+              "texto": "Enjuaga con abundante agua corriente dos veces el material lavado",
+              "pagina": 1,
+              "y": 324.4
+            },
+            {
+              "clave": "b6",
+              "texto": "Realiza tres enjuagues con agua destilada",
+              "pagina": 1,
+              "y": 348.3
+            },
+            {
+              "clave": "b7",
+              "texto": "Verifica con azul de bromotimol la eliminación del detergente",
+              "pagina": 1,
+              "y": 376.8
+            },
+            {
+              "clave": "b8",
+              "texto": "Almacena mangueras, frascos, equipos y materiales en los estantes",
+              "pagina": 1,
+              "y": 414.4
+            }
+          ]
+        },
+        {
+          "clave": "base_pond",
+          "etiqueta": "Ponderación obtenida y asignada (una fila por ítem, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            184.7,
+            217.4,
+            259.7,
+            297.5,
+            321.4,
+            345.3,
+            373.8,
+            411.4
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 422.2,
+              "ancho": 38,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 493.6,
+              "ancho": 38,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "Identifica equipo utilizado en actividades de muestreo en terreno",
+            "Limpia el interior de la base del equipo con esponja y agua tibia",
+            "Remoja app 1 hr. Lava con agua potable tibia mangueras, frascos y demás elementos",
+            "Usa detergente neutro en caso de presencia de grasas e hidrocarburos",
+            "Enjuaga con abundante agua corriente dos veces el material lavado",
+            "Realiza tres enjuagues con agua destilada",
+            "Verifica con azul de bromotimol la eliminación del detergente",
+            "Almacena mangueras, frascos, equipos y materiales en los estantes"
+          ]
+        },
+        {
+          "clave": "base_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 1,
+            "x": 134,
+            "y": 440,
+            "ancho": 30,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Limpieza y lavado de equipos en terreno (OI-InMa-01)",
+      "nota": "Ponderación máxima 30%. Marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones por ítem.",
+      "campos": [
+        {
+          "clave": "terreno_eval",
+          "etiqueta": "Ítems evaluados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 229
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 273
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 330.2
+            }
+          ],
+          "obs": {
+            "x": 365.5,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "tamanoMarca": 9,
+          "filas": [
+            {
+              "clave": "t1",
+              "texto": "Identifica equipo utilizado en actividades de muestreo en terreno",
+              "pagina": 1,
+              "y": 527.9
+            },
+            {
+              "clave": "t2",
+              "texto": "Enjuaga con agua corriente dos veces la base del equipo y las mangueras",
+              "pagina": 1,
+              "y": 559.9
+            },
+            {
+              "clave": "t3",
+              "texto": "Cambia juego de envases recolectores de muestras por un juego limpio",
+              "pagina": 1,
+              "y": 588.4
+            }
+          ]
+        },
+        {
+          "clave": "terreno_pond",
+          "etiqueta": "Ponderación obtenida y asignada (una fila por ítem, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            524.9,
+            556.9,
+            585.4
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 422.2,
+              "ancho": 38,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 493.6,
+              "ancho": 38,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "Identifica equipo utilizado en actividades de muestreo en terreno",
+            "Enjuaga con agua corriente dos veces la base del equipo y las mangueras",
+            "Cambia juego de envases recolectores de muestras por un juego limpio"
+          ]
+        },
+        {
+          "clave": "terreno_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 1,
+            "x": 132.5,
+            "y": 619.3,
+            "ancho": 30,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Lavado simple de botellas y equipos de apoyo (OI-InMa-19)",
+      "nota": "Marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones por ítem.",
+      "campos": [
+        {
+          "clave": "simple_eval",
+          "etiqueta": "Ítems evaluados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 268.7
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 312.6
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 370
+            }
+          ],
+          "obs": {
+            "x": 405,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "tamanoMarca": 9,
+          "filas": [
+            {
+              "clave": "s1",
+              "texto": "Enjuaga las botellas y equipos de apoyo con agua potable",
+              "pagina": 2,
+              "y": 206.6
+            },
+            {
+              "clave": "s2",
+              "texto": "Enjuaga las botellas y equipos de apoyo con agua destilada tres veces",
+              "pagina": 2,
+              "y": 230.5
+            },
+            {
+              "clave": "s3",
+              "texto": "Registra la actividad en OI-FoMa-13",
+              "pagina": 2,
+              "y": 249.8
+            }
+          ]
+        },
+        {
+          "clave": "simple_pond",
+          "etiqueta": "Ponderación obtenida y asignada (una fila por ítem, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 2,
+          "filas": [
+            203.6,
+            227.5,
+            246.8
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 462,
+              "ancho": 38,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 514,
+              "ancho": 38,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "Enjuaga las botellas y equipos de apoyo con agua potable",
+            "Enjuaga las botellas y equipos de apoyo con agua destilada tres veces",
+            "Registra la actividad en OI-FoMa-13"
+          ]
+        },
+        {
+          "clave": "simple_max",
+          "etiqueta": "Ponderación máxima (%)",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 1,
+            "x": 437.5,
+            "y": 753.7,
+            "ancho": 12,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "simple_total_pts",
+          "etiqueta": "Total ponderación parcial (valor)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 174,
+            "y": 261.5,
+            "ancho": 21,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "simple_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 209,
+            "y": 261.5,
+            "ancho": 10,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Lavado profundo de botellas y equipos de apoyo (OI-InMa-19)",
+      "nota": "Marque Realiza actividad, No realiza actividad o Realiza actividad parcial; observación y ponderaciones por ítem.",
+      "campos": [
+        {
+          "clave": "profundo_eval",
+          "etiqueta": "Ítems evaluados",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 268.7
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 312.6
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 370
+            }
+          ],
+          "obs": {
+            "x": 405,
+            "ancho": 49,
+            "tamano": 7
+          },
+          "tamanoMarca": 9,
+          "filas": [
+            {
+              "clave": "p1",
+              "texto": "Remoja las botellas y equipos de apoyo en HCl al 10% durante 10-15 minutos",
+              "pagina": 2,
+              "y": 355.1
+            },
+            {
+              "clave": "p2",
+              "texto": "Enjuaga con abundante agua potable",
+              "pagina": 2,
+              "y": 374.1
+            },
+            {
+              "clave": "p3",
+              "texto": "Sumerge botellas y equipos de apoyo en Extran y lava con hisopo",
+              "pagina": 2,
+              "y": 393.7
+            },
+            {
+              "clave": "p4",
+              "texto": "Enjuaga las botellas y equipos de apoyo con agua destilada 3 veces",
+              "pagina": 2,
+              "y": 417.6
+            },
+            {
+              "clave": "p5",
+              "texto": "Verifica con prueba de Bromotimol la eliminación del detergente",
+              "pagina": 2,
+              "y": 441.5
+            },
+            {
+              "clave": "p6",
+              "texto": "Realiza 3 enjuagues con agua destilada",
+              "pagina": 2,
+              "y": 460.8
+            },
+            {
+              "clave": "p7",
+              "texto": "Registra la actividad en OI-FoMa-13",
+              "pagina": 2,
+              "y": 475.5
+            }
+          ]
+        },
+        {
+          "clave": "profundo_pond",
+          "etiqueta": "Ponderación obtenida y asignada (una fila por ítem, en el mismo orden)",
+          "tipo": "lista",
+          "pagina": 2,
+          "filas": [
+            352.1,
+            371.1,
+            390.7,
+            414.6,
+            438.5,
+            457.8,
+            472.5
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 462,
+              "ancho": 38,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 514,
+              "ancho": 38,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "Remoja las botellas y equipos de apoyo en HCl al 10% durante 10-15 minutos",
+            "Enjuaga con abundante agua potable",
+            "Sumerge botellas y equipos de apoyo en Extran y lava con hisopo",
+            "Enjuaga las botellas y equipos de apoyo con agua destilada 3 veces",
+            "Verifica con prueba de Bromotimol la eliminación del detergente",
+            "Realiza 3 enjuagues con agua destilada",
+            "Registra la actividad en OI-FoMa-13"
+          ]
+        },
+        {
+          "clave": "profundo_max",
+          "etiqueta": "Ponderación máxima (%)",
+          "tipo": "numero",
+          "max": 4,
+          "pdf": {
+            "pagina": 2,
+            "x": 437.5,
+            "y": 290.6,
+            "ancho": 12,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "profundo_total_pts",
+          "etiqueta": "Total ponderación parcial (valor)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 174,
+            "y": 487.3,
+            "ancho": 21,
+            "tamano": 8
+          }
+        },
+        {
+          "clave": "profundo_total_pct",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 2,
+            "x": 209,
+            "y": 487.3,
+            "ancho": 10,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_responsable",
+          "etiqueta": "Nombre y firma del responsable de la evaluación",
+          "tipo": "firma",
+          "nombreDe": "responsable",
+          "pdf": {
+            "pagina": 2,
+            "x": 421.6,
+            "y": 536,
+            "ancho": 220,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

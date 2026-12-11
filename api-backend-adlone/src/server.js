@@ -45,6 +45,7 @@ import revisionDuplicadosRoutes from './routes/revision-duplicados.routes.js';
 import biologiaMolecularRoutes from './routes/biologia-molecular.routes.js';
 import verificacionTemperaturaRoutes from './routes/verificacionTemperatura.routes.js';
 import firmaRemotaRoutes from './routes/firmaRemota.routes.js';
+import escaneoRemotoRoutes from './routes/escaneoRemoto.routes.js';
 import fichaFirmaRoutes from './routes/fichaFirma.routes.js';
 import fichaFirmaInternaRoutes from './routes/fichaFirmaInterna.routes.js';
 import ursInternaRoutes from './routes/ursInterna.routes.js';
@@ -244,6 +245,10 @@ app.use(helmet({
 // Va ANTES de CORS: la página la sirve este mismo backend (mismo origen), pero
 // el navegador manda "Origin" en el POST de la firma y el filtro global lo
 // rechazaba por no estar en CORS_ORIGIN (la IP del servidor cambia según la red).
+// Página pública para escanear un documento con el celular (Contrataciones). Va DENTRO de /firma/ porque en el servidor
+// nginx publica solo /firma/ (FIRMA_REMOTA_URL_BASE): así el QR funciona igual que el de firma. Antes de /firma (si no,
+// el router de firma tomaría «escaneo» como un token) y antes de CORS por lo mismo que /firma.
+app.use('/firma/escaneo', escaneoRemotoRoutes);
 app.use('/firma', firmaRemotaRoutes);
 app.use(cors(corsOptions));
 app.use(compression());

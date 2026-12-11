@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconRefresh, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -62,6 +63,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const [fichaTecnica, setFichaTecnica] = useState<{ id: number; codigo: string } | null>(null);
     // Fichas del periodo o la hoja "Resumen" con estadística y gráficos.
     const [vista, setVista] = useState<'fichas' | 'patron'>('fichas');
+    const [recargaPatron, setRecargaPatron] = useState(0);
     // Selección para la mesa de trabajo (varios equipos a la vez).
     const [seleccion, setSeleccion] = useState<number[]>([]);
     const [mesa, setMesa] = useState<number[]>([]);
@@ -176,6 +178,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Verificación de Temperatura' }]}
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
+                        <BotonRecargar
+                            onRecargar={vista === 'patron' ? () => setRecargaPatron((n) => n + 1) : cargar}
+                            cargando={vista === 'patron' ? false : cargando}
+                        />
                         <BotonFormatoFicha codigos={['OI-FoGe-39']} />
                         <Button onClick={() => setCrearAbierto(true)}>
                             <IconFilePlus size={16} /> Crear fichas
@@ -205,7 +211,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
             </div>
             )}
 
-            {vista === 'patron' && !sedesAlcance.restringido && <ErroresPatronPanel />}
+            {/* La key cambia con «Actualizar»: el panel se vuelve a montar y pide sus datos de nuevo. */}
+            {vista === 'patron' && !sedesAlcance.restringido && <ErroresPatronPanel key={recargaPatron} />}
 
             {vista !== 'patron' && <div className="mb-4 flex flex-wrap items-end gap-3">
                 <div className="w-full sm:w-52">
@@ -222,11 +229,6 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             <div className="h-full rounded-full bg-success transition-all" style={{ width: `${avance}%` }} />
                         </div>
                     </div>
-                )}
-                {vista === 'fichas' && (
-                    <Button variant="ghost" size="sm" onClick={cargar} disabled={cargando}>
-                        <IconRefresh size={15} className={cn(cargando && 'animate-spin')} /> Actualizar
-                    </Button>
                 )}
             </div>}
 

@@ -1,0 +1,140 @@
+{
+  "codigo": "Rhu-11",
+  "titulo": "Plan Entrenamiento Muestreador Medio Ambiente",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 185.3,
+            "ancho": 318,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 199.7,
+            "ancho": 125,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 3 ítems (tiempo asignado y fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            259.7,
+            273.9,
+            288.1
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 392,
+              "ancho": 60,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 459,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma de conocimientos documentación general de la empresa.",
+            "2.- Recorrido por las diferentes áreas y unidades de la empresa.",
+            "3.- Bioseguridad de las áreas de trabajo."
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico",
+          "etiqueta": "Plan específico: 6 ítems (el 4 es el bloque «Toma de muestras»)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            348.8,
+            373.3,
+            397.4,
+            411.2,
+            579.5,
+            603.2
+          ],
+          "columnas": [
+            {
+              "clave": "tiempo",
+              "etiqueta": "Tiempo asignado",
+              "x": 392.5,
+              "ancho": 60,
+              "tamano": 9
+            },
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 460,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma conocimiento normativa actual vigente.",
+            "2.- Introducción y capacitación sobre procedimientos aplicables al programa de monitoreo de aguas residuales.",
+            "3.- Procedimientos generales y específicos aplicables al muestreo:  Llenado de formulario.",
+            "4.- Toma de muestras  Materiales a utilizar (procesamiento en terreno de la muestra).  Coordinación con el e",
+            "5.- Verificación/ajuste de equipos utilizados en el muestreo.",
+            "6.- Bioseguridad en establecimientos emisores, riesgos asociados al muestreo y seguridad durante la toma de mu"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 306,
+            "y": 685.3,
+            "ancho": 200,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

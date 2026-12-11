@@ -1,0 +1,851 @@
+{
+  "codigo": "Rhu-31",
+  "titulo": "Evaluación Teórica de Seguridad",
+  "secciones": [
+    {
+      "titulo": "Identificación",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre del trabajador(a)",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 250,
+            "y": 307.1,
+            "ancho": 277,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 134,
+            "y": 345.1,
+            "ancho": 150,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "firma_trabajador",
+          "etiqueta": "Firma del trabajador",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 397.7,
+            "y": 358,
+            "ancho": 120,
+            "alto": 30
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I. Comprensión de la Ley 16.744",
+      "nota": "Elija V si la respuesta es verdadera o F si es falsa.",
+      "campos": [
+        {
+          "clave": "l1_a",
+          "etiqueta": "A) En Chile NO existe una Ley que nos proteja de las consecuencias de un accidente del trabajo",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 449.2,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_b",
+          "etiqueta": "B) Toda empresa debe informar los riesgos a los cuales estarán expuestos todos los trabajadores durante sus jornadas normales de trabajo",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 472.4,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_c",
+          "etiqueta": "C) Los objetivos de la Ley 16.744 son Prevenir, el otorgamiento de Prestaciones Médicas, la Rehabilitación del accidentado y otorgamiento de Prestaciones Económicas que correspondan",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 507.0,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_d",
+          "etiqueta": "D) Al trabajador, la empresa le descuenta un 30% de su remuneración mensual para poder solventar el seguro de la Ley 16.744",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 552.9,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_e",
+          "etiqueta": "E) La Ley 16.744 nos protege de Accidentes del Trabajo, Accidentes de Trayecto y de Enfermedades Profesionales",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 587.3,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_f",
+          "etiqueta": "F) Algunos accidentes del trabajo ocurren por la sola mala suerte del trabajador accidentado",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 622.0,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_g",
+          "etiqueta": "G) Todo accidente que ocurre dentro de su lugar de trabajo es considerado un accidente del trabajo",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 644.9,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l1_h",
+          "etiqueta": "H) Todos los accidentes tienen una causa y consecuencias",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 0,
+            "x": 75.5,
+            "y": 679.4,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II. Riesgos",
+      "nota": "Elija V si la respuesta es verdadera o F si es falsa.",
+      "campos": [
+        {
+          "clave": "l2_a",
+          "etiqueta": "A) Frente algún desperfecto eléctrico puedo intervenir los equipos energizados",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 199.4,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_b",
+          "etiqueta": "B) Debo usar siempre los elementos de protección personal en todo momento mientras me encuentro realizando alguna actividad o trabajo",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 233.2,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_c",
+          "etiqueta": "C) Para evitar caídas no debo usar pasa manos mientras bajo una escala",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 279.2,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_d",
+          "etiqueta": "D) Para trabajos en exteriores debo usar ropa protectora para radiaciones solares, protector UV",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 313.7,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_e",
+          "etiqueta": "E) Solo debo fumar en los lugares autorizados por mi empresa o recintos habilitados para este efecto",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 348.2,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_f",
+          "etiqueta": "F) Para evitar colisiones vehiculares debo manejar con precaución en caminos que presenten condiciones desfavorables",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 383.3,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_g",
+          "etiqueta": "G) Al levantar cajas debo flectar las rodillas y mantener la columna recta, así se evitan lesiones lumbares o a la columna vertebral",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 418.5,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        },
+        {
+          "clave": "l2_h",
+          "etiqueta": "H) La seguridad no me ayuda en nada",
+          "tipo": "opcion",
+          "pdf": {
+            "pagina": 1,
+            "x": 75.5,
+            "y": 464.6,
+            "tamano": 10
+          },
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "III. Elementos de Protección Personal (EPP)",
+      "nota": "Marque la alternativa correcta.",
+      "campos": [
+        {
+          "clave": "p1",
+          "etiqueta": "1. ¿Cuáles de los siguientes artículos son considerados EPP?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Gafas de seguridad",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 154.5
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Los tampones para los oídos",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 167.3
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Los guantes",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 179.9
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Todas las opciones anteriores",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 192.5
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p2",
+          "etiqueta": "2. ¿Quién decide usar el EPP y cuándo se requiere?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. El trabajador",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 243.2
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. La empresa",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 255.9
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. El jefe directo",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 268.5
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Ninguna de las anteriores",
+              "pdf": {
+                "pagina": 2,
+                "x": 130,
+                "y": 281.1
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p3",
+          "etiqueta": "3. ¿De quién es la responsabilidad de proporcionar el EPP requerido?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Del trabajador",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 331.8
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. De la empresa",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 344.4
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Organismo administrador",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 357.1
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Ninguna de las anteriores",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 369.7
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p4",
+          "etiqueta": "4. ¿De quién es la responsabilidad de usar el EPP requerido?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Del trabajador",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 420.4
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. De la empresa",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 433
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Organismo administrador",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 445.7
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Ninguna de las anteriores",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 458.3
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p5",
+          "etiqueta": "5. ¿Cuál de las siguientes es una razón válida para no usar el EPP cuando es requerido?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Usted está ocupado",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 521.5
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Solo está haciendo un trabajo rápido",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 534.2
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Es incómodo",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 546.8
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Ninguna de las opciones anteriores",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 559.4
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p6",
+          "etiqueta": "6. ¿Cuál es el propósito de usar un casco de seguridad?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Protegerlo de objetos que caen",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 673.3
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Protegerlo de peligros por encima de su cabeza",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 685.9
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. La protección de oír",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 698.7
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. A y B",
+              "pdf": {
+                "pagina": 2,
+                "x": 126,
+                "y": 711.3
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p7",
+          "etiqueta": "7. ¿Cuál de las siguientes puede causar una lesión severa a los ojos si no se usa la protección ocular?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Las partículas metálicas aéreas",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 205.3
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Proyección de residuos industriales",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 217.9
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Químicos",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 230.6
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Todas las opciones anteriores",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 243.2
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p8",
+          "etiqueta": "8. Las gafas de seguridad (antiparras) ofrecen protección adecuada para los ojos cuando trabajan con químicos",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Verdadero",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 306.5
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Falso",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 319.2
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p9",
+          "etiqueta": "9. Cuando los niveles de ruido alcanzan los 85 decibeles o más se exige usar protección auditiva",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Verdadero",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 382.4
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Falso",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 395
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p10",
+          "etiqueta": "10. El EPP ofrece poca o ninguna protección si no se usa correctamente",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Verdadero",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 445.7
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Falso",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 458.3
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p11",
+          "etiqueta": "11. Todas las mascarillas para los ácidos y vapores brindan el mismo nivel básico de protección",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Verdadero",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 521.5
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Falso",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 534.2
+              }
+            }
+          ]
+        },
+        {
+          "clave": "p12",
+          "etiqueta": "12. ¿Con qué frecuencia debe usted inspeccionar su EPP para cerciorar que está en buena condición y funcionamiento?",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "A",
+              "texto": "a. Antes de cada uso",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 597.5
+              }
+            },
+            {
+              "valor": "B",
+              "texto": "b. Una vez por semana",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 610.1
+              }
+            },
+            {
+              "valor": "C",
+              "texto": "c. Una vez por mes",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 622.7
+              }
+            },
+            {
+              "valor": "D",
+              "texto": "d. Cuando sea necesario",
+              "pdf": {
+                "pagina": 3,
+                "x": 126,
+                "y": 635.4
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

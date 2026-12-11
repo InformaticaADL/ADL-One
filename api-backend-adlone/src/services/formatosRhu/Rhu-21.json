@@ -1,0 +1,712 @@
+{
+  "codigo": "Rhu-21",
+  "titulo": "Pauta II Evaluación Supervisión en Terreno",
+  "secciones": [
+    {
+      "titulo": "Antecedentes de muestreo",
+      "campos": [
+        {
+          "clave": "cliente",
+          "etiqueta": "Cliente",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 127,
+            "y": 208.6,
+            "ancho": 400,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "lugar",
+          "etiqueta": "Lugar",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 120,
+            "y": 226.6,
+            "ancho": 405,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 122,
+            "y": 244.5,
+            "ancho": 150,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "muestreador",
+          "etiqueta": "Muestreador",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 155,
+            "y": 262.5,
+            "ancho": 372,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "supervisor",
+          "etiqueta": "Supervisor",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 144,
+            "y": 280.4,
+            "ancho": 383,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Pauta A: instrucciones, preparación y actividades",
+      "nota": "Cumple (V) · No cumple (X) · No aplica (N/A)",
+      "campos": [
+        {
+          "clave": "pauta_a",
+          "etiqueta": "Evaluación de gestión, preparación y actividades",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 483,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "marca": "V"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "marca": "X"
+            },
+            {
+              "valor": "NA",
+              "texto": "N/A",
+              "marca": "N/A"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "a1",
+              "texto": "1. Hora programada muestreo/Hora real muestreo",
+              "pagina": 0,
+              "y": 368.5
+            },
+            {
+              "clave": "a2",
+              "texto": "2. Entrega Cotización",
+              "pagina": 0,
+              "y": 380
+            },
+            {
+              "clave": "a3",
+              "texto": "3. Indicación de norma a aplicar",
+              "pagina": 0,
+              "y": 391.5
+            },
+            {
+              "clave": "a4",
+              "texto": "4. Lugar, Fecha y Hora para muestrear",
+              "pagina": 0,
+              "y": 403
+            },
+            {
+              "clave": "a5",
+              "texto": "5. Antecedentes históricos (pH, T°, Caudal)",
+              "pagina": 0,
+              "y": 414.5
+            },
+            {
+              "clave": "a6",
+              "texto": "6. Programación y solicitud de insumos (placas)",
+              "pagina": 0,
+              "y": 426
+            },
+            {
+              "clave": "a7",
+              "texto": "7. Consideraciones especiales del muestreo",
+              "pagina": 0,
+              "y": 437.5
+            },
+            {
+              "clave": "a8",
+              "texto": "8. Consideraciones especiales de seguridad",
+              "pagina": 0,
+              "y": 449
+            },
+            {
+              "clave": "a9",
+              "texto": "9. Consideraciones de transporte",
+              "pagina": 0,
+              "y": 460.4
+            },
+            {
+              "clave": "a10",
+              "texto": "10. Revisión acta – validación (Finalizado muestreo)",
+              "pagina": 0,
+              "y": 471.9
+            },
+            {
+              "clave": "a11",
+              "texto": "11. Preparación de material",
+              "pagina": 0,
+              "y": 499.3
+            },
+            {
+              "clave": "a12",
+              "texto": "12. Preparación de equipos",
+              "pagina": 0,
+              "y": 510.8
+            },
+            {
+              "clave": "a13",
+              "texto": "13. Preparación de insumos",
+              "pagina": 0,
+              "y": 522.4
+            },
+            {
+              "clave": "a14",
+              "texto": "14. Completado check list de material",
+              "pagina": 0,
+              "y": 533.9
+            },
+            {
+              "clave": "a15",
+              "texto": "15. Completado check list de vehículo",
+              "pagina": 0,
+              "y": 545.3
+            },
+            {
+              "clave": "a16",
+              "texto": "16. Presencia de registros de verificación",
+              "pagina": 0,
+              "y": 556.8
+            },
+            {
+              "clave": "a17",
+              "texto": "17. Presencia de acta y registros que apliquen",
+              "pagina": 0,
+              "y": 568.3
+            },
+            {
+              "clave": "a18",
+              "texto": "18. Aplicación de metodología de muestreo",
+              "pagina": 0,
+              "y": 642
+            },
+            {
+              "clave": "a19",
+              "texto": "19. Llenado de actas / registros",
+              "pagina": 0,
+              "y": 653.5
+            },
+            {
+              "clave": "a20",
+              "texto": "20. Validación de acta en terreno mediante V°B° de cliente",
+              "pagina": 0,
+              "y": 665
+            },
+            {
+              "clave": "a21",
+              "texto": "21. Solicitud de firma a Jefe departamento o Supervisor",
+              "pagina": 0,
+              "y": 676.5
+            },
+            {
+              "clave": "a22",
+              "texto": "22. Entrega de muestras a laboratorio en tiempo estipulado",
+              "pagina": 0,
+              "y": 688
+            },
+            {
+              "clave": "a23",
+              "texto": "23. Registro de información en libro de recepción de muestras",
+              "pagina": 0,
+              "y": 699.5
+            },
+            {
+              "clave": "a24",
+              "texto": "24. Entrega de copia de acta a laboratorio",
+              "pagina": 1,
+              "y": 168.8
+            },
+            {
+              "clave": "a25",
+              "texto": "25. Retiro de termógrafo de nevera y material sobrante",
+              "pagina": 1,
+              "y": 180.3
+            },
+            {
+              "clave": "a26",
+              "texto": "26. Escaneo de registros de muestreo (Aguas y Riles)",
+              "pagina": 1,
+              "y": 191.8
+            }
+          ]
+        },
+        {
+          "clave": "obs_a_1",
+          "etiqueta": "Observaciones (línea 1)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 1,
+            "x": 168,
+            "y": 231.0,
+            "ancho": 358,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "obs_a_2",
+          "etiqueta": "Observaciones (línea 2)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 1,
+            "x": 87,
+            "y": 244.4,
+            "ancho": 438,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "obs_a_3",
+          "etiqueta": "Observaciones (línea 3)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 1,
+            "x": 87,
+            "y": 259.9,
+            "ancho": 438,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Pauta B: equipo y muestreo",
+      "nota": "Cumple (V) · No cumple (X) · No aplica (N/A)",
+      "campos": [
+        {
+          "clave": "pauta_b",
+          "etiqueta": "Muestreo, instalación, programación, revisión y desinstalación",
+          "tipo": "tabla",
+          "valorEn": {
+            "x": 472,
+            "tamano": 9
+          },
+          "opciones": [
+            {
+              "valor": "C",
+              "texto": "C",
+              "marca": "V"
+            },
+            {
+              "valor": "NC",
+              "texto": "NC",
+              "marca": "X"
+            },
+            {
+              "valor": "NA",
+              "texto": "N/A",
+              "marca": "N/A"
+            }
+          ],
+          "filas": [
+            {
+              "clave": "b1",
+              "texto": "1. Muestreo puntual: Definición de duración y volumen de muestra",
+              "pagina": 1,
+              "y": 340.4
+            },
+            {
+              "clave": "b2",
+              "texto": "2. Muestreo puntual: Escurrimiento por 1 minuto mínimo",
+              "pagina": 1,
+              "y": 354.3
+            },
+            {
+              "clave": "b3",
+              "texto": "3. Muestreo puntual: Muestra de agua aleatoria",
+              "pagina": 1,
+              "y": 368.2
+            },
+            {
+              "clave": "b4",
+              "texto": "4. Muestreo puntual: Tiempo máximo: 15 minutos",
+              "pagina": 1,
+              "y": 382.2
+            },
+            {
+              "clave": "b5",
+              "texto": "5. Área: Revisión de área para instalar (ext. – int.)",
+              "pagina": 1,
+              "y": 412.1
+            },
+            {
+              "clave": "b6",
+              "texto": "6. Instalación: Instalación de sondas en terreno",
+              "pagina": 1,
+              "y": 441.9
+            },
+            {
+              "clave": "b7",
+              "texto": "7. Instalación: Sonda de A/V",
+              "pagina": 1,
+              "y": 455.9
+            },
+            {
+              "clave": "b8",
+              "texto": "8. Instalación: Sonda de pH",
+              "pagina": 1,
+              "y": 469.8
+            },
+            {
+              "clave": "b9",
+              "texto": "9. Instalación: Strainer o Filtro",
+              "pagina": 1,
+              "y": 483.7
+            },
+            {
+              "clave": "b10",
+              "texto": "10. Instalación: Manguera de succión",
+              "pagina": 1,
+              "y": 497.6
+            },
+            {
+              "clave": "b11",
+              "texto": "11. Instalación: Precauciones para evitar la adulteración de muestras",
+              "pagina": 1,
+              "y": 511.5
+            },
+            {
+              "clave": "b12",
+              "texto": "12. Programación: Medición y aforo de canal",
+              "pagina": 1,
+              "y": 541.4
+            },
+            {
+              "clave": "b13",
+              "texto": "13. Programación: Elección de tipo de muestreo a realizar (tiempo o caudal)",
+              "pagina": 1,
+              "y": 554.1
+            },
+            {
+              "clave": "b14",
+              "texto": "14. Programación: Selección de programa en equipo",
+              "pagina": 1,
+              "y": 566.9
+            },
+            {
+              "clave": "b15",
+              "texto": "15. Revisión: Revisión de brazo distribuidor",
+              "pagina": 1,
+              "y": 641.9
+            },
+            {
+              "clave": "b16",
+              "texto": "16. Revisión: Revisión de largo de manguera",
+              "pagina": 1,
+              "y": 655.8
+            },
+            {
+              "clave": "b17",
+              "texto": "17. Revisión: Recepción primera muestra/toma de temperatura",
+              "pagina": 1,
+              "y": 669.7
+            },
+            {
+              "clave": "b18",
+              "texto": "18. Revisión: Revisión y selección de batería",
+              "pagina": 1,
+              "y": 683.7
+            },
+            {
+              "clave": "b19",
+              "texto": "19. Gabinete interior: Botellas con y sin tapas",
+              "pagina": 2,
+              "y": 168.7
+            },
+            {
+              "clave": "b20",
+              "texto": "20. Gabinete interior: Brazo distribuidor (en laboratorio)",
+              "pagina": 2,
+              "y": 182.7
+            },
+            {
+              "clave": "b21",
+              "texto": "21. Gabinete interior: Elásticos",
+              "pagina": 2,
+              "y": 196.7
+            },
+            {
+              "clave": "b22",
+              "texto": "22. Gabinete interior: Gabinete (interior)",
+              "pagina": 2,
+              "y": 210.7
+            },
+            {
+              "clave": "b23",
+              "texto": "23. Gabinete interior: Sensor de T°",
+              "pagina": 2,
+              "y": 224.6
+            },
+            {
+              "clave": "b24",
+              "texto": "24. Gabinete interior: Hielo",
+              "pagina": 2,
+              "y": 238.5
+            },
+            {
+              "clave": "b25",
+              "texto": "25. Gabinete interior: Tubo de Silicona",
+              "pagina": 2,
+              "y": 252.4
+            },
+            {
+              "clave": "b26",
+              "texto": "26. Seguridad: Zapatos",
+              "pagina": 2,
+              "y": 282.3
+            },
+            {
+              "clave": "b27",
+              "texto": "27. Seguridad: Casco",
+              "pagina": 2,
+              "y": 296.2
+            },
+            {
+              "clave": "b28",
+              "texto": "28. Seguridad: Overol",
+              "pagina": 2,
+              "y": 310.2
+            },
+            {
+              "clave": "b29",
+              "texto": "29. Seguridad: Cotona",
+              "pagina": 2,
+              "y": 324.1
+            },
+            {
+              "clave": "b30",
+              "texto": "30. Seguridad: Mascarilla Filtro",
+              "pagina": 2,
+              "y": 338
+            },
+            {
+              "clave": "b31",
+              "texto": "31. Seguridad: Mascarilla Facial",
+              "pagina": 2,
+              "y": 351.9
+            },
+            {
+              "clave": "b32",
+              "texto": "32. Seguridad: Detector de gases",
+              "pagina": 2,
+              "y": 365.8
+            },
+            {
+              "clave": "b33",
+              "texto": "33. Seguridad: Conos",
+              "pagina": 2,
+              "y": 379.8
+            },
+            {
+              "clave": "b34",
+              "texto": "34. Seguridad: Sellos",
+              "pagina": 2,
+              "y": 393.7
+            },
+            {
+              "clave": "b35",
+              "texto": "35. Seguridad: Guantes",
+              "pagina": 2,
+              "y": 407.6
+            },
+            {
+              "clave": "b36",
+              "texto": "36. Utensilios: Buffer 7.0",
+              "pagina": 2,
+              "y": 437.5
+            },
+            {
+              "clave": "b37",
+              "texto": "37. Utensilios: Buffer 4.0",
+              "pagina": 2,
+              "y": 451.4
+            },
+            {
+              "clave": "b38",
+              "texto": "38. Utensilios: Alcohol al 70%",
+              "pagina": 2,
+              "y": 465.3
+            },
+            {
+              "clave": "b39",
+              "texto": "39. Utensilios: Regla",
+              "pagina": 2,
+              "y": 479.3
+            },
+            {
+              "clave": "b40",
+              "texto": "40. Utensilios: Agua Destilada",
+              "pagina": 2,
+              "y": 493.2
+            },
+            {
+              "clave": "b41",
+              "texto": "41. Verificación o calibración: Sonda de pH",
+              "pagina": 2,
+              "y": 523.1
+            },
+            {
+              "clave": "b42",
+              "texto": "42. Verificación o calibración: Sonda de A/V",
+              "pagina": 2,
+              "y": 537
+            },
+            {
+              "clave": "b43",
+              "texto": "43. Verificación o calibración: Verificación de volumen",
+              "pagina": 2,
+              "y": 550.9
+            },
+            {
+              "clave": "b44",
+              "texto": "44. Control final: Funcionamiento completo",
+              "pagina": 2,
+              "y": 642.6
+            },
+            {
+              "clave": "b45",
+              "texto": "45. Control final: Registro de datos",
+              "pagina": 2,
+              "y": 656.5
+            },
+            {
+              "clave": "b46",
+              "texto": "46. Control final: Comunicación a PC (RS232)",
+              "pagina": 2,
+              "y": 670.5
+            },
+            {
+              "clave": "b47",
+              "texto": "47. Control final: Cálculo de alícuota",
+              "pagina": 2,
+              "y": 684.4
+            },
+            {
+              "clave": "b48",
+              "texto": "48. Control final: Almacenamiento Datos Brutos",
+              "pagina": 2,
+              "y": 698.3
+            },
+            {
+              "clave": "b49",
+              "texto": "49. Preparación de compósito: Preparación de Compósito",
+              "pagina": 3,
+              "y": 188.6
+            },
+            {
+              "clave": "b50",
+              "texto": "50. Desinstalación: Desinstalación de sonda de A/V en terreno",
+              "pagina": 3,
+              "y": 220.3
+            },
+            {
+              "clave": "b51",
+              "texto": "51. Desinstalación: Desinstalación de sonda de pH en terreno",
+              "pagina": 3,
+              "y": 234.2
+            },
+            {
+              "clave": "b52",
+              "texto": "52. Desinstalación: Toma de temperatura a primera muestra",
+              "pagina": 3,
+              "y": 248.1
+            },
+            {
+              "clave": "b53",
+              "texto": "53. Desinstalación: Tapado de botellas",
+              "pagina": 3,
+              "y": 262
+            },
+            {
+              "clave": "b54",
+              "texto": "54. Desinstalación: Retiro de piezas (manguera de succión, filtro, etc)",
+              "pagina": 3,
+              "y": 276
+            },
+            {
+              "clave": "b55",
+              "texto": "55. Desinstalación: Limpieza y orden de lugar una vez finalizado muestreo",
+              "pagina": 3,
+              "y": 289.9
+            }
+          ]
+        },
+        {
+          "clave": "obs_b_1",
+          "etiqueta": "Observaciones (línea 1)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 3,
+            "x": 168,
+            "y": 329.5,
+            "ancho": 358,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "obs_b_2",
+          "etiqueta": "Observaciones (línea 2)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 3,
+            "x": 87,
+            "y": 345,
+            "ancho": 438,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "obs_b_3",
+          "etiqueta": "Observaciones (línea 3)",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 3,
+            "x": 87,
+            "y": 360.4,
+            "ancho": 438,
+            "tamano": 10
+          }
+        }
+      ]
+    }
+  ]
+}

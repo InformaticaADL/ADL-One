@@ -1,0 +1,147 @@
+{
+  "codigo": "Rhu-18",
+  "titulo": "Participación Curso de Capacitación",
+  "secciones": [
+    {
+      "titulo": "Curso",
+      "campos": [
+        {
+          "clave": "nombre_curso",
+          "etiqueta": "Nombre del curso",
+          "tipo": "texto",
+          "max": 100,
+          "requerido": true,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 188.7,
+            "ancho": 290,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "tipo_capacitacion",
+          "etiqueta": "Tipo de capacitación",
+          "tipo": "texto",
+          "max": 100,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 218.3,
+            "ancho": 290,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "relator",
+          "etiqueta": "Relator",
+          "tipo": "texto",
+          "max": 100,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 251.6,
+            "ancho": 290,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ejecucion",
+          "etiqueta": "Fecha de ejecución",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 270.1,
+            "ancho": 290,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "lugar",
+          "etiqueta": "Lugar de realización",
+          "tipo": "texto",
+          "max": 100,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 300,
+            "ancho": 290,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "objetivos",
+          "etiqueta": "Objetivos de la capacitación",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 236,
+            "y": 328,
+            "ancho": 290,
+            "alto": 24,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Participantes",
+      "nota": "La firma de cada participante se pone a mano en el documento impreso.",
+      "campos": [
+        {
+          "clave": "participantes",
+          "etiqueta": "Participantes",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            390.2,
+            405.4,
+            420.6,
+            435.6,
+            450.7,
+            465.8,
+            480.9,
+            495.9,
+            511.0,
+            526.2
+          ],
+          "columnas": [
+            {
+              "clave": "nombre",
+              "etiqueta": "Nombre, Apellidos",
+              "x": 136,
+              "ancho": 192
+            },
+            {
+              "clave": "rut",
+              "etiqueta": "RUT",
+              "x": 336,
+              "ancho": 82
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_relator",
+          "etiqueta": "Firma Relator",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 196,
+            "y": 578,
+            "ancho": 180,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

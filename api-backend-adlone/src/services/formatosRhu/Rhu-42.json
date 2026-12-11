@@ -1,0 +1,220 @@
+{
+  "codigo": "Rhu-42",
+  "titulo": "Evaluación Capacitación Verificación Intermedia de Temperatura - MAM",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 80,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 213,
+            "y": 228.0,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_capacitacion",
+          "etiqueta": "Fecha de capacitación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 213,
+            "y": 245.1,
+            "ancho": 150,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "responsable",
+          "etiqueta": "Responsable de capacitación / Cargo",
+          "tipo": "texto",
+          "max": 80,
+          "prellenar": "usuario",
+          "pdf": {
+            "pagina": 0,
+            "x": 213,
+            "y": 265.6,
+            "ancho": 340,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_evaluacion",
+          "etiqueta": "Fecha de evaluación",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 213,
+            "y": 282.5,
+            "ancho": 150,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación según OI-PoMa-12",
+      "campos": [
+        {
+          "clave": "actividades",
+          "etiqueta": "Descripción de actividades",
+          "tipo": "tabla",
+          "opciones": [
+            {
+              "valor": "REALIZA",
+              "texto": "Realiza actividad",
+              "x": 268.7
+            },
+            {
+              "valor": "NO_REALIZA",
+              "texto": "No realiza actividad",
+              "x": 312.7
+            },
+            {
+              "valor": "PARCIAL",
+              "texto": "Realiza actividad parcial",
+              "x": 370
+            }
+          ],
+          "obs": {
+            "x": 406,
+            "ancho": 47,
+            "tamano": 6
+          },
+          "filas": [
+            {
+              "clave": "termometro",
+              "texto": "1. Uso termómetro patrón y sonda asociada",
+              "pagina": 0,
+              "y": 377.9
+            },
+            {
+              "clave": "preparacion",
+              "texto": "2. Preparación de equipos y materiales de uso",
+              "pagina": 0,
+              "y": 392.6
+            },
+            {
+              "clave": "lectura",
+              "texto": "3. Lectura y verificación de Temperatura",
+              "pagina": 0,
+              "y": 407.3
+            },
+            {
+              "clave": "promedio",
+              "texto": "4. Promedio Temperaturas",
+              "pagina": 0,
+              "y": 422
+            },
+            {
+              "clave": "error_fc",
+              "texto": "5. Error de medición y aplicación factor de corrección (FC)",
+              "pagina": 0,
+              "y": 441.4
+            },
+            {
+              "clave": "rango",
+              "texto": "6. Rango aceptación",
+              "pagina": 0,
+              "y": 460.6
+            },
+            {
+              "clave": "frecuencia",
+              "texto": "7. Frecuencia",
+              "pagina": 0,
+              "y": 475.3
+            },
+            {
+              "clave": "relleno",
+              "texto": "8. Relleno de OI-FoGe-39 Verificación Intermedia de Temperatura",
+              "pagina": 0,
+              "y": 494.7
+            }
+          ]
+        },
+        {
+          "clave": "ponderaciones",
+          "etiqueta": "Ponderaciones (una fila por actividad, en el orden 1 a 8)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            374.9,
+            389.6,
+            404.3,
+            419.0,
+            438.4,
+            457.6,
+            472.3,
+            491.7
+          ],
+          "columnas": [
+            {
+              "clave": "obtenida",
+              "etiqueta": "Ponderación obtenida",
+              "x": 458,
+              "ancho": 47,
+              "tamano": 8
+            },
+            {
+              "clave": "asignada",
+              "etiqueta": "Ponderación asignada",
+              "x": 510,
+              "ancho": 47,
+              "tamano": 8
+            }
+          ],
+          "etiquetasFilas": [
+            "1. Uso termómetro patrón y sonda asociada",
+            "2. Preparación de equipos y materiales de uso",
+            "3. Lectura y verificación de Temperatura",
+            "4. Promedio Temperaturas",
+            "5. Error de medición y aplicación factor de corrección (FC)",
+            "6. Rango aceptación",
+            "7. Frecuencia",
+            "8. Relleno de OI-FoGe-39 Verificación Intermedia de Temperatura"
+          ]
+        },
+        {
+          "clave": "total_parcial",
+          "etiqueta": "Total ponderación parcial (%)",
+          "tipo": "numero",
+          "max": 6,
+          "pdf": {
+            "pagina": 0,
+            "x": 176,
+            "y": 511.0,
+            "ancho": 26,
+            "tamano": 8
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_evaluador",
+          "etiqueta": "Firma del responsable de la evaluación",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 423,
+            "y": 657,
+            "ancho": 190,
+            "alto": 40
+          }
+        }
+      ]
+    }
+  ]
+}

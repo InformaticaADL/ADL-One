@@ -2,6 +2,7 @@
 import { formatearFechaHoraCorta } from '@/lib/fechas';
 import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconEdit, IconSend, IconDeviceMobile, IconArrowBackUp, IconX, IconHistory, IconPlayerPlay, IconUser, IconCalendarEvent, IconMapPin, IconSignature, IconCheck, IconClipboardList, IconLock, IconArrowsMaximize } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -123,7 +124,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Recepción, puesta en marcha y verificación de equipos (OI-FoGe-42)."
                 onBack={onBack}
                 breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Puesta en Marcha' }]}
-                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonRecargar onRecargar={cargar} cargando={cargando} /><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
             />
 
 

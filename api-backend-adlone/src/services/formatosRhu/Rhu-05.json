@@ -1,0 +1,292 @@
+{
+  "codigo": "Rhu-05",
+  "titulo": "Capacitación Interna",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "numero",
+          "etiqueta": "N°",
+          "tipo": "texto",
+          "max": 20,
+          "pdf": {
+            "pagina": 0,
+            "x": 485,
+            "y": 197.3,
+            "ancho": 74
+          }
+        },
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre completo",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 186,
+            "y": 249.7,
+            "ancho": 358
+          }
+        },
+        {
+          "clave": "cargo",
+          "etiqueta": "Cargo",
+          "tipo": "texto",
+          "max": 90,
+          "prellenar": "cargo",
+          "pdf": {
+            "pagina": 0,
+            "x": 186,
+            "y": 270.4,
+            "ancho": 358
+          }
+        },
+        {
+          "clave": "personal",
+          "etiqueta": "Personal",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "NUEVO",
+              "texto": "Nuevo",
+              "pdf": {
+                "pagina": 0,
+                "x": 255.75,
+                "y": 293.9
+              }
+            },
+            {
+              "valor": "ANTIGUO",
+              "texto": "Antiguo",
+              "pdf": {
+                "pagina": 0,
+                "x": 426.75,
+                "y": 293.9
+              }
+            }
+          ]
+        },
+        {
+          "clave": "tipo_contrato",
+          "etiqueta": "Tipo de contrato",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "TEMPORAL",
+              "texto": "Temporal",
+              "pdf": {
+                "pagina": 0,
+                "x": 255.75,
+                "y": 315.05
+              }
+            },
+            {
+              "valor": "PERMANENTE",
+              "texto": "Permanente",
+              "pdf": {
+                "pagina": 0,
+                "x": 426.75,
+                "y": 315.05
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Capacitación",
+      "campos": [
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 110,
+            "y": 366.7,
+            "ancho": 78,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "hora_inicio",
+          "etiqueta": "Hora de inicio",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 277,
+            "y": 366.7,
+            "ancho": 78,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "hora_termino",
+          "etiqueta": "Hora de término",
+          "tipo": "texto",
+          "max": 10,
+          "pdf": {
+            "pagina": 0,
+            "x": 461,
+            "y": 366.7,
+            "ancho": 73,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "codigo_procedimiento",
+          "etiqueta": "Código de procedimiento",
+          "tipo": "texto",
+          "max": 80,
+          "pdf": {
+            "pagina": 0,
+            "x": 221,
+            "y": 386.6,
+            "ancho": 312
+          }
+        },
+        {
+          "clave": "otro",
+          "etiqueta": "Otro",
+          "tipo": "texto",
+          "max": 100,
+          "pdf": {
+            "pagina": 0,
+            "x": 93,
+            "y": 403.7,
+            "ancho": 440
+          }
+        },
+        {
+          "clave": "experiencia",
+          "etiqueta": "Experiencia",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 247,
+                "y": 427.2
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 442.1,
+                "y": 427.2
+              }
+            }
+          ]
+        },
+        {
+          "clave": "incluye_evaluacion",
+          "etiqueta": "Incluye evaluación",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "SI",
+              "texto": "Sí",
+              "pdf": {
+                "pagina": 0,
+                "x": 247,
+                "y": 448.4
+              }
+            },
+            {
+              "valor": "NO",
+              "texto": "No",
+              "pdf": {
+                "pagina": 0,
+                "x": 442.35,
+                "y": 448.4
+              }
+            }
+          ]
+        },
+        {
+          "clave": "fecha_eficacia",
+          "etiqueta": "Fecha para evaluación de eficacia de capacitación",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 265,
+            "y": 481.6,
+            "ancho": 158,
+            "tamano": 9
+          }
+        },
+        {
+          "clave": "relator",
+          "etiqueta": "Relator asignado",
+          "tipo": "texto",
+          "max": 90,
+          "pdf": {
+            "pagina": 0,
+            "x": 173,
+            "y": 504.8,
+            "ancho": 358
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Descripción de la actividad",
+      "campos": [
+        {
+          "clave": "descripcion",
+          "etiqueta": "Descripción de la actividad",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 49,
+            "y": 554,
+            "ancho": 514,
+            "alto": 25,
+            "tamano": 9
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Firmas",
+      "campos": [
+        {
+          "clave": "firma_capacitador",
+          "etiqueta": "Firma capacitador",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 0,
+            "x": 169.8,
+            "y": 607.8,
+            "ancho": 150,
+            "alto": 34
+          }
+        },
+        {
+          "clave": "firma_capacitado",
+          "etiqueta": "Firma capacitado",
+          "tipo": "firma",
+          "nombreDe": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 444.2,
+            "y": 607.8,
+            "ancho": 150,
+            "alto": 34
+          }
+        }
+      ]
+    }
+  ]
+}

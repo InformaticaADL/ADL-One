@@ -1,0 +1,326 @@
+{
+  "codigo": "Rhu-26",
+  "titulo": "Evaluación Teórica Capacitación Unidad Gestión de Muestras MAM",
+  "secciones": [
+    {
+      "titulo": "Identificación",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 142,
+            "y": 214.1,
+            "ancho": 145,
+            "tamano": 11
+          }
+        },
+        {
+          "clave": "fecha",
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "requerido": true,
+          "prellenar": "hoy",
+          "pdf": {
+            "pagina": 0,
+            "x": 132,
+            "y": 241.7,
+            "ancho": 140,
+            "tamano": 11
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Evaluación teórica",
+      "nota": "Verdadero (V) o falso (F); en caso de ser falso, fundamentar.",
+      "campos": [
+        {
+          "clave": "p1",
+          "etiqueta": "1. Objetivo de la recepción de muestras: trazabilidad y confidencialidad",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 334.8,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p1_fundamento",
+          "etiqueta": "1. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 362.3,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p2",
+          "etiqueta": "2. No es necesario toda la información de toma de muestras para ingresarla",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 405.7,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p2_fundamento",
+          "etiqueta": "2. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 433.3,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p3",
+          "etiqueta": "3. Para cualquier muestreo se selecciona «RILes»",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 476.7,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p3_fundamento",
+          "etiqueta": "3. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 504.3,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p4",
+          "etiqueta": "4. Responsable del Muestreo: seleccionar al muestreador",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 547.8,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p4_fundamento",
+          "etiqueta": "4. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 575.2,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p5",
+          "etiqueta": "5. Punto de Muestreo: escribir la coordenada geográfica",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 632.5,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p5_fundamento",
+          "etiqueta": "5. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 100,
+            "y": 660.1,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p6",
+          "etiqueta": "6. Tablas Medio Ambiente: seleccionar la tabla de la fuente emisora",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 0,
+            "x": 534,
+            "y": 717.4,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p6_fundamento",
+          "etiqueta": "6. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 193.2,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p7",
+          "etiqueta": "7. pH término botella 1: valor de pH medido al inicio",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 1,
+            "x": 534,
+            "y": 236.7,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p7_fundamento",
+          "etiqueta": "7. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 264.3,
+            "ancho": 402,
+            "alto": 42,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "p8",
+          "etiqueta": "8. Equipo de Muestreo: equipo para medir pH y temperatura",
+          "tipo": "opcion",
+          "opciones": [
+            {
+              "valor": "V",
+              "texto": "V"
+            },
+            {
+              "valor": "F",
+              "texto": "F"
+            }
+          ],
+          "pdf": {
+            "pagina": 1,
+            "x": 534,
+            "y": 307.6,
+            "tamano": 12
+          }
+        },
+        {
+          "clave": "p8_fundamento",
+          "etiqueta": "8. Fundamento (si es falso)",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 1,
+            "x": 100,
+            "y": 335.2,
+            "ancho": 402,
+            "alto": 14,
+            "tamano": 10
+          }
+        }
+      ]
+    }
+  ]
+}

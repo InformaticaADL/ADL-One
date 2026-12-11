@@ -1,0 +1,188 @@
+{
+  "codigo": "Rhu-33",
+  "titulo": "Plan de Entrenamiento Gestión de Muestras Medio Ambiente",
+  "secciones": [
+    {
+      "titulo": "Antecedentes",
+      "campos": [
+        {
+          "clave": "nombre",
+          "etiqueta": "Nombre",
+          "tipo": "texto",
+          "max": 90,
+          "requerido": true,
+          "prellenar": "nombre",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 216.0,
+            "ancho": 325,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_ingreso",
+          "etiqueta": "Fecha de ingreso",
+          "tipo": "fecha",
+          "prellenar": "fecha_ingreso",
+          "pdf": {
+            "pagina": 0,
+            "x": 192,
+            "y": 233.1,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "fecha_dnc",
+          "etiqueta": "Fecha DNC",
+          "tipo": "fecha",
+          "pdf": {
+            "pagina": 0,
+            "x": 197,
+            "y": 261.2,
+            "ancho": 120,
+            "tamano": 10
+          }
+        },
+        {
+          "clave": "detalle_dnc",
+          "etiqueta": "Detección de Necesidad de Capacitación",
+          "tipo": "area",
+          "max": 300,
+          "pdf": {
+            "pagina": 0,
+            "x": 93,
+            "y": 302,
+            "ancho": 430,
+            "alto": 30,
+            "tamano": 10
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "I.- Plan de entrenamiento general",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_general",
+          "etiqueta": "Plan general: 4 ítems (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            401,
+            426.2,
+            450.3,
+            473.3
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 445,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma de conocimientos documentación general de la",
+            "2.- Recorrido por las diferentes áreas y unidades de la",
+            "3.- Bioseguridad de las áreas de trabajo.",
+            "4.- Planificación en las actividades asignadas"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico (parte 1)",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico_1",
+          "etiqueta": "Plan específico, página 1: ítem 1 (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 0,
+          "filas": [
+            662.1
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 445,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "1.- Toma conocimiento normativa actual vigente atingente al"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "II.- Plan de entrenamiento específico (parte 2)",
+      "nota": "Cada fila corresponde, en orden, a un ítem impreso en el formulario.",
+      "campos": [
+        {
+          "clave": "plan_especifico_2",
+          "etiqueta": "Plan específico, página 2: ítems 2 al 10, en orden (fecha de cumplimiento)",
+          "tipo": "lista",
+          "pagina": 1,
+          "filas": [
+            166.6,
+            191.8,
+            214.4,
+            237.1,
+            259.5,
+            282.2,
+            305.2,
+            327.7,
+            350.3
+          ],
+          "columnas": [
+            {
+              "clave": "fecha_cumplimiento",
+              "etiqueta": "Fecha de cumplimiento",
+              "tipo": "fecha",
+              "x": 445,
+              "ancho": 85,
+              "tamano": 9
+            }
+          ],
+          "etiquetasFilas": [
+            "2.- Toma conocimiento de los procedimientos técnicos",
+            "3.- Ingreso de muestras agua/Ril",
+            "4.- Ingreso de muestras otros servicios",
+            "5.- Envío muestras a laboratorio de derivación",
+            "6.- Seguimientos informes derivación",
+            "7.- Elaboración informes OI",
+            "8.- Uso de software ADL soft.",
+            "9.- Envío de informes a clientes",
+            "10.- Elaboración y modificación de informes"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Firma",
+      "campos": [
+        {
+          "clave": "firma_supervisor",
+          "etiqueta": "Firma y Cargo Supervisor Entrenamiento",
+          "tipo": "firma",
+          "pdf": {
+            "pagina": 1,
+            "x": 390.8,
+            "y": 389.1,
+            "ancho": 200,
+            "alto": 22
+          }
+        }
+      ]
+    }
+  ]
+}

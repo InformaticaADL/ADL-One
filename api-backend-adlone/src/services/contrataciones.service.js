@@ -8,7 +8,9 @@ import {
     PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS,
 } from '../utils/rutaIngreso.js';
 import { LLENADO } from './contrataciones.pdf.js';
+import { ESQUEMAS, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
 import { cifrarCampos, descifrarCampos } from '../utils/cifrado.js';
+import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
 
 // Campos confidenciales por formulario (datos personales sensibles): se guardan CIFRADOS en la base y se descifran solo al
 // leerlos para la pantalla o el PDF. El nombre del candidato NO se cifra: va aparte en rhu.contratacion (listas, carpeta).
@@ -17,7 +19,8 @@ const CONFIDENCIAL = {
     'Rhu-14': ['remuneracion', 'cuenta_banco'],
     'Rhu-01': ['rut', 'fecha_nacimiento', 'domicilio', 'sueldo'],
 };
-const confidencialesDe = (codigo) => CONFIDENCIAL[codigo] ?? [];
+// Los formularios con esquema (formatosRhu/Rhu-XX.json) marcan sus campos confidenciales en el propio esquema.
+const confidencialesDe = (codigo) => CONFIDENCIAL[codigo] ?? confidencialesDeEsquema(ESQUEMAS[codigo]);
 
 // Gestión de Calidad › Contrataciones: cada candidato recorre la ruta de ingreso y capacitación (11 pasos, ver
 // utils/rutaIngreso.js) paso a paso. Cada paso tiene sus formularios OI-FoGe-Rhu; al completarlos, el proceso avanza.
@@ -35,6 +38,7 @@ const confidencialesDe = (codigo) => CONFIDENCIAL[codigo] ?? [];
 const T = 'rhu.contratacion';
 const TF = 'rhu.contratacion_formulario';
 const TD = 'rhu.contratacion_documento';
+const TE = 'rhu.contratacion_enmienda'; // migración add_rhu_contratacion_enmienda.sql
 
 // Documentos firmados: una carpeta por proceso, ordenada por paso (ver rutaDocumento). Fuera de /uploads —que se sirve
 // público— para que solo se entreguen por la API, con sesión y permiso. RHU_ARCHIVOS_PATH permite llevarla a otro disco.
@@ -90,6 +94,8 @@ const validar = (codigo, d, paso) => {
     if (codigo === 'Rhu-06' && paso === PASO_EVALUACION && !['SI', 'NO'].includes(d.aprueba)) throw error('Indique si aprueba la evaluación para capacitación.');
     if (codigo === 'Rhu-35' && paso === PASO_MONITOREO && !['SI', 'NO'].includes(d.cumple)) throw error('Indique la conclusión del monitoreo: si cumple o no.');
     if (!LLENADO[codigo] && !esFecha(d.fecha)) throw error('Indique la fecha en que se realizó.');
+    const faltan = ESQUEMAS[codigo] ? faltantesObligatorios(ESQUEMAS[codigo], d) : [];
+    if (faltan.length) throw error(`Faltan campos obligatorios: ${faltan.join(', ')}.`);
 };
 
 const cargar = async (pool, id) => {
@@ -107,6 +113,23 @@ const formulariosDe = async (pool, id) => (await pool.request().input('id', sql.
         try { datos = JSON.parse(f.datos || '{}'); } catch { datos = {}; }
         return { ...f, datos: descifrarCampos(datos, confidencialesDe(f.codigo)) };
     });
+
+const hayEnmiendas = async (pool) => !!(await pool.request().query(`SELECT OBJECT_ID('${TE}', 'U') AS e`)).recordset[0].e;
+
+/** Historial de enmiendas de un proceso (sin los datos anteriores: esos quedan solo en la base, de respaldo). */
+const enmiendasDe = async (pool, id) => {
+    if (!(await hayEnmiendas(pool))) return [];
+    return (await pool.request().input('id', sql.Int, Number(id)).query(`
+        SELECT e.id_enmienda, e.id_formulario, e.paso, e.codigo, e.instancia, e.motivo, e.campos,
+               CONVERT(VARCHAR(19), e.fecha_enmienda, 120) AS fecha_enmienda, u.nombre_usuario AS enmendado_por
+        FROM ${TE} e LEFT JOIN mae_usuario u ON u.id_usuario = e.id_usuario
+        WHERE e.id_contratacion = @id ORDER BY e.fecha_enmienda DESC, e.id_enmienda DESC`)).recordset
+        .map((e) => ({ ...e, campos: String(e.campos || '').split(',').filter(Boolean) }));
+};
+
+/** Claves que cambiaron entre dos versiones del formulario (comparando el valor de cada una). */
+const camposCambiados = (antes = {}, despues = {}) => [...new Set([...Object.keys(antes), ...Object.keys(despues)])]
+    .filter((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(despues[k] ?? null));
 
 const publica = (c) => ({
     id_contratacion: c.id_contratacion,
@@ -144,7 +167,58 @@ const contratacionesService = {
             formularios: await formulariosDe(pool, id),
             // Formularios del paso en que va (los que se llenan ahora).
             pendientes: formulariosDelPaso(c.paso_actual, area),
+            enmiendas: await enmiendasDe(pool, id),
         };
+    },
+
+    /**
+     * Enmienda un formulario YA COMPLETO que tiene un error. Solo Gestión de Calidad (o Informática, por soporte), con
+     * un motivo obligatorio. El formulario se actualiza y sigue completo (no cambia su fecha de completado ni el paso en
+     * que va el proceso); en rhu.contratacion_enmienda queda quién, cuándo, por qué, qué cambió y cómo estaba antes.
+     */
+    async enmendar(id, idFormulario, datos = {}, motivo, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        if (!(await hayEnmiendas(pool))) throw error('Falta ejecutar la migración add_rhu_contratacion_enmienda.sql.', 503);
+        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede enmendar un formulario completado.', 403);
+        const porque = texto(motivo, 1000);
+        if (porque.length < 10) throw error('Escriba el motivo de la enmienda (al menos 10 caracteres).');
+        if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw error('Datos del formulario no válidos.');
+
+        const c = await cargar(pool, id);
+        if (c.estado === 'ANULADO') throw error('El proceso está anulado: sus formularios no se pueden enmendar.', 409);
+        const f = (await formulariosDe(pool, id)).find((x) => x.id_formulario === Number(idFormulario));
+        if (!f) throw error('Formulario no encontrado en este proceso.', 404);
+        if (f.estado !== 'COMPLETO') throw error('Solo se enmiendan formularios completados; este todavía se puede editar como borrador.', 409);
+
+        // Las mismas reglas de un formulario completo: una enmienda no puede dejar vacío lo obligatorio.
+        validar(f.codigo, datos, f.paso);
+        const campos = camposCambiados(f.datos, datos);
+        if (!campos.length) throw error('No hay cambios que enmendar.');
+
+        const confidenciales = confidencialesDe(f.codigo);
+        const nuevo = JSON.stringify(cifrarCampos(datos, confidenciales));
+        if (nuevo.length > 2_000_000) throw error('El formulario es demasiado grande (revise la firma).');
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        try {
+            await new sql.Request(tx)
+                .input('f', sql.Int, f.id_formulario).input('d', sql.NVarChar(sql.MAX), nuevo)
+                .query(`UPDATE ${TF} SET datos = @d, fecha_modificacion = GETDATE() WHERE id_formulario = @f AND estado = 'COMPLETO'`);
+            await new sql.Request(tx)
+                .input('id', sql.Int, c.id_contratacion).input('f', sql.Int, f.id_formulario).input('p', sql.Int, f.paso)
+                .input('cod', sql.VarChar(20), f.codigo).input('i', sql.Int, f.instancia).input('m', sql.NVarChar(1000), porque)
+                .input('campos', sql.NVarChar(1000), campos.join(',').slice(0, 1000))
+                .input('antes', sql.NVarChar(sql.MAX), JSON.stringify(cifrarCampos(f.datos, confidenciales)))
+                .input('u', sql.Numeric(10, 0), Number(usuario.id))
+                .query(`INSERT INTO ${TE} (id_contratacion, id_formulario, paso, codigo, instancia, motivo, campos, datos_anteriores, id_usuario)
+                        VALUES (@id, @f, @p, @cod, @i, @m, @campos, @antes, @u)`);
+            await tx.commit();
+        } catch (e) {
+            await tx.rollback().catch(() => {});
+            throw e;
+        }
+        return this.obtener(id);
     },
 
     async crear(body = {}, usuario) {
@@ -244,11 +318,14 @@ const contratacionesService = {
         await exigirTablas(pool);
         const c = await cargar(pool, id);
         const hayDocs = (await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`)).recordset[0].d;
+        const conEnmiendas = await hayEnmiendas(pool);
         // Solo tablas del esquema rhu: Contrataciones no escribe en la auditoría, así que no hay nada que borrar allí.
         const tx = new sql.Transaction(pool);
         await tx.begin();
         try {
             const req = () => new sql.Request(tx).input('id', sql.Int, c.id_contratacion);
+            // Las enmiendas primero: apuntan a los formularios.
+            if (conEnmiendas) await req().query(`DELETE FROM ${TE} WHERE id_contratacion = @id`);
             if (hayDocs) await req().query(`DELETE FROM ${TD} WHERE id_contratacion = @id`);
             await req().query(`DELETE FROM ${TF} WHERE id_contratacion = @id`);
             await req().query(`DELETE FROM ${T} WHERE id_contratacion = @id`);
@@ -325,6 +402,25 @@ const contratacionesService = {
         } finally {
             borrarSilencioso(archivo?.path && fs.existsSync(archivo.path) ? archivo.path : null);
         }
+    },
+
+    /**
+     * Elimina un documento subido o escaneado por error (registro y archivo), para volver a subirlo o escanearlo. No toca
+     * las otras versiones ni el formulario llenado en ADL One. En un proceso anulado no se puede, igual que subir.
+     */
+    async eliminarDocumento(id, idDocumento) {
+        const pool = await getConnection();
+        await exigirDocumentos(pool);
+        const c = await cargar(pool, id);
+        if (c.estado === 'ANULADO') throw error('El proceso está anulado: sus documentos no se pueden modificar.', 409);
+        const d = (await documentosDe(pool, id)).find((x) => x.id_documento === Number(idDocumento));
+        if (!d) throw error('Documento no encontrado.', 404);
+        // Primero el registro: si borrar el archivo fallara, queda un archivo suelto, nunca un registro sin archivo.
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('doc', sql.Int, d.id_documento)
+            .query(`DELETE FROM ${TD} WHERE id_documento = @doc AND id_contratacion = @id`);
+        borrarSilencioso(rutaAbsoluta(d.ruta));
+        return this.documentos(id);
     },
 
     /** Un documento para verlo o descargarlo: su ruta en disco y un nombre legible. */

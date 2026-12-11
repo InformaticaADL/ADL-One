@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconArrowsExchange, IconSearch, IconFileTypePdf, IconCircleCheck, IconClock, IconBan, IconRefresh } from '@tabler/icons-react';
+import { IconArrowsExchange, IconSearch, IconFileTypePdf, IconCircleCheck, IconClock, IconBan } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -144,6 +145,7 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                 breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Traspaso de Equipos' }]}
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
+                        <BotonRecargar onRecargar={cargar} cargando={cargando} />
                         <BotonFormatoFicha codigos={['OI-FoGe-36']} />
                         <Button onClick={() => setEligiendo(true)}><IconArrowsExchange size={16} /> Nuevo traspaso</Button>
                     </div>
@@ -167,9 +169,6 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                             {l} <span className="opacity-70">({conteo[v]})</span>
                         </button>
                     ))}
-                    <Button variant="ghost" size="sm" className="shrink-0" onClick={cargar} disabled={cargando} title="Actualizar">
-                        <IconRefresh size={15} />
-                    </Button>
                 </div>
             </div>
 

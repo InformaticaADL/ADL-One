@@ -5,6 +5,8 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
 import contratacionesService, { CARPETA_TEMPORAL, tiposDocumento } from '../services/contrataciones.service.js';
 import { pdfFormulario } from '../services/contrataciones.pdf.js';
+import { ESQUEMAS } from '../services/formatosRhu/index.js';
+import escaneoRemotoService, { urlEscaneo } from '../services/escaneoRemoto.service.js';
 import { crearZip } from '../utils/zip.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
@@ -52,6 +54,28 @@ const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, ''
 const esInformatica = (user) => sinTildes(user?.role).includes('informatica')
     || (Array.isArray(user?.roles) ? user.roles : []).some((r) => sinTildes(r).includes('informatica'));
 
+// Esquemas de llenado de los formularios (campos de la pantalla). Sin coordenadas: esas solo las usa el PDF. Antes de /:id.
+router.get('/formatos', permiso, manejar(async (req, res) => {
+    const sinPdf = (c) => {
+        const { pdf: _pdf, ...resto } = c;
+        if (Array.isArray(resto.opciones)) resto.opciones = resto.opciones.map(({ pdf: _p, x: _x, ...o }) => o);
+        if (Array.isArray(resto.filas)) resto.filas = resto.filas.map((f) => (typeof f === 'object' ? { clave: f.clave, texto: f.texto } : f));
+        if (Array.isArray(resto.columnas)) resto.columnas = resto.columnas.map(({ x: _x, ancho: _a, tamano: _t, ...col }) => col);
+        delete resto.obs;
+        return { ...resto, ...(c.obs ? { conObservacion: true } : {}) };
+    };
+    const formatos = Object.fromEntries(Object.entries(ESQUEMAS).map(([codigo, e]) => [codigo, {
+        ...e, secciones: (e.secciones ?? []).map((s) => ({ ...s, campos: (s.campos ?? []).map(sinPdf) })),
+    }]));
+    return successResponse(res, formatos);
+}, 'No se pudieron leer los formatos de los formularios'));
+
+// Escanear el documento firmado con el celular: la web consulta si ya llegó (y recibe la lista de documentos). Antes de /:id.
+router.get('/escaneo/:token', permiso, manejar(async (req, res) => {
+    if (!/^[a-f0-9]{64}$/.test(req.params.token)) return errorResponse(res, 'Sesión no válida', 400);
+    return successResponse(res, escaneoRemotoService.estado(req.params.token, req.user?.id));
+}, 'No se pudo leer el escaneo'));
+
 // Fichas registradas de un formulario en todos los procesos (sección Fichas). Antes de /:id.
 router.get('/formularios/:codigo/registros', permiso, manejar(async (req, res) => {
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
@@ -82,6 +106,12 @@ router.post('/:id/formularios/:codigo/completar', permiso, manejar(async (req, r
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     return successResponse(res, await contratacionesService.completar(req.params.id, req.params.codigo, req.body || {}, req.user), 'Formulario completo');
 }, 'No se pudo completar el formulario'));
+// Enmendar un formulario ya completado (error en un dato): solo Gestión de Calidad, con motivo obligatorio (lo valida el servicio).
+router.post('/:id/formularios/:idFormulario/enmendar', permiso, manejar(async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id)) || !/^\d+$/.test(String(req.params.idFormulario))) return errorResponse(res, 'Formulario no válido', 400);
+    const { datos, motivo } = req.body || {};
+    return successResponse(res, await contratacionesService.enmendar(req.params.id, req.params.idFormulario, datos, motivo, req.user), 'Formulario enmendado');
+}, 'No se pudo enmendar el formulario'));
 router.get('/:id/formularios/:codigo/pdf', permiso, manejar(async (req, res) => {
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     // ?paso=: un mismo formulario puede ir en dos pasos (ej. Rhu-35 en supervisión y en monitoreo).
@@ -100,6 +130,29 @@ router.post('/:id/documentos', permiso, subirDocumento, manejar(async (req, res)
     const docs = await contratacionesService.subirDocumento(req.params.id, req.body.paso, req.body.codigo, req.file, req.user);
     return successResponse(res, docs, 'Documento guardado');
 }, 'No se pudo guardar el documento'));
+// Escanear el documento firmado con el celular: crea la sesión y devuelve el QR. Lo que envía el celular se guarda igual
+// que «Subir documento firmado» (mismo paso, formulario y versión nueva), a nombre de quien generó el QR.
+router.post('/:id/escaneo', permiso, manejar(async (req, res) => {
+    const { paso, codigo, titulo } = req.body || {};
+    if (!codigoValido(codigo)) return errorResponse(res, 'Formulario no válido', 400);
+    const proceso = await contratacionesService.obtener(req.params.id); // que exista (y se pueda leer)
+    const usuario = { id: req.user?.id, name: req.user?.name };
+    const sesion = await escaneoRemotoService.crear({
+        titulo: titulo || `OI-FoGe-${codigo}`,
+        // Sin datos personales en la página del celular: solo el número de proceso y el paso.
+        subtitulo: `Proceso N° ${String(proceso.id_contratacion).padStart(6, '0')} · paso ${Number(paso)}`,
+        usuario,
+        url: (token) => urlEscaneo(req, token),
+        codigo, // las hojas deben traer impreso este código (OI-FoGe/Rhu-XX); si no, el celular avisa «Documento inválido»
+        guardar: (archivo, quien) => contratacionesService.subirDocumento(req.params.id, paso, codigo, archivo, quien),
+    });
+    return successResponse(res, sesion, 'Escanee el código con el celular');
+}, 'No se pudo preparar el escaneo'));
+// Eliminar un documento subido o escaneado por error, para volver a subirlo o escanearlo.
+router.delete('/:id/documentos/:idDocumento', permiso, manejar(async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id)) || !/^\d+$/.test(String(req.params.idDocumento))) return errorResponse(res, 'Documento no válido', 400);
+    return successResponse(res, await contratacionesService.eliminarDocumento(req.params.id, req.params.idDocumento), 'Documento eliminado');
+}, 'No se pudo eliminar el documento'));
 router.get('/:id/documentos/:idDocumento', permiso, manejar(async (req, res) => {
     const { ruta, mime, nombre } = await contratacionesService.archivoDocumento(req.params.id, req.params.idDocumento);
     res.setHeader('Content-Type', mime);
