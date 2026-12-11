@@ -20,18 +20,39 @@ export const DOCUMENTOS = {
 
 const esCompuesta = (tipo) => /compuest/i.test(String(tipo || ''));
 
+/** Partes del OI-FoGe-26 (pH, oxígeno, cloro) que mide este conjunto de puntos. */
+const partesQueMide = (puntos) => {
+    const medidas = new Set(puntos.flatMap((p) => p.tecnicas || []).map(Number));
+    return Object.keys(TECNICAS).filter((parte) => TECNICAS[parte].some((id) => medidas.has(id)));
+};
+
+/** Qué puntos necesita cada documento: el FoMa-19 todos, el FoMa-03 los compuestos y el FoGe-26 los que miden pH, oxígeno o cloro. */
+const NECESITA = {
+    materiales: () => true,
+    mau: (p) => esCompuesta(p.tipo_ficha),
+    equipos: (p) => partesQueMide([p]).length > 0,
+};
+
 /**
- * Qué documentos pide una visita. `puntos` = [{ tipo_ficha, tecnicas: [id_tecnica de terreno] }].
- * Devuelve [{ tipo, codigo, nombre, partes? }] en el orden en que se llenan.
+ * Qué documentos pide una visita. `puntos` = [{ id_agendamam?, punto?, programa?, tipo_ficha, tecnicas: [id_tecnica de terreno] }].
+ * Devuelve [{ tipo, codigo, nombre, partes?, agendas, donde }] en el orden en que se llenan. El documento se rellena una vez por visita, pero solo
+ * se pide en los puntos que lo necesitan: `agendas` son sus ids y `donde` dice cuáles son y de qué programa.
  */
 export const documentosDeVisita = (puntos = []) => {
-    const medidas = new Set(puntos.flatMap((p) => p.tecnicas || []).map(Number));
-    const partes = Object.keys(TECNICAS).filter((parte) => TECNICAS[parte].some((id) => medidas.has(id)));
-    const pedidos = [{ tipo: 'materiales', ...DOCUMENTOS.materiales }];
-    if (puntos.some((p) => esCompuesta(p.tipo_ficha))) pedidos.push({ tipo: 'mau', ...DOCUMENTOS.mau });
-    if (partes.length) pedidos.push({ tipo: 'equipos', ...DOCUMENTOS.equipos, partes });
+    const aplicaA = (tipo) => puntos.filter(NECESITA[tipo]);
+    const detalle = (tipo) => ({
+        agendas: aplicaA(tipo).map((p) => p.id_agendamam).filter((id) => id !== undefined && id !== null).map(Number),
+        donde: aplicaA(tipo).map((p) => ({ id_agendamam: p.id_agendamam ?? null, punto: p.punto ?? null, programa: p.programa ?? null })),
+    });
+    const partes = partesQueMide(puntos);
+    const pedidos = [{ tipo: 'materiales', ...DOCUMENTOS.materiales, ...detalle('materiales') }];
+    if (aplicaA('mau').length) pedidos.push({ tipo: 'mau', ...DOCUMENTOS.mau, ...detalle('mau') });
+    if (partes.length) pedidos.push({ tipo: 'equipos', ...DOCUMENTOS.equipos, partes, ...detalle('equipos') });
     return pedidos;
 };
+
+/** Los tipos de documento que pide un solo punto (para mostrar o enlazar un documento ya hecho solo donde corresponde). */
+export const tiposQueNecesita = (punto) => documentosDeVisita([punto]).map((d) => d.tipo);
 
 const fallo = (mensaje) => ({ error: mensaje });
 const texto = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -136,13 +157,26 @@ export const momentoDeFirma = (valor, ahora = new Date()) => {
     return Number.isFinite(atraso) && atraso >= -10 * 60 * 1000 && atraso <= DIAS_PARA_SUBIR * 86400000 ? d : null;
 };
 
-/** Revisa lo que envía la app y deja solo lo que el formulario define: `{ campos }` o `{ error }`. */
+/** true si no hay ningún dato escrito ni marcado (null, texto vacío, listas y objetos vacíos). Un «no» (false) o un 0 sí cuentan como respuesta. */
+export const sinDatos = (valor) => {
+    if (valor === null || valor === undefined) return true;
+    if (typeof valor === 'string') return valor.trim() === '';
+    if (Array.isArray(valor)) return valor.every(sinDatos);
+    if (typeof valor === 'object') return Object.values(valor).every(sinDatos);
+    return false;
+};
+
+const MENSAJE_EN_BLANCO = 'El documento está en blanco. Rellena al menos un dato antes de enviarlo.';
+
+/** Revisa lo que envía la app y deja solo lo que el formulario define: `{ campos }` o `{ error }`. Un documento sin ningún dato no se recibe. */
 export const validarDocumento = (tipo, datos, partes = []) => {
     const d = datos && typeof datos === 'object' ? datos : {};
-    if (tipo === 'materiales') return materiales(d);
-    if (tipo === 'mau') return mau(d);
-    if (tipo === 'equipos' && partes.length) return equipos(d, partes);
-    return fallo('Formulario desconocido.');
+    let r;
+    if (tipo === 'materiales') r = materiales(d);
+    else if (tipo === 'mau') r = mau(d);
+    else if (tipo === 'equipos' && partes.length) r = equipos(d, partes);
+    else return fallo('Formulario desconocido.');
+    return sinDatos(r.campos) ? fallo(MENSAJE_EN_BLANCO) : r;
 };
 
 /**

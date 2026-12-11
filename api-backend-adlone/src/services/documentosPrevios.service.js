@@ -4,7 +4,7 @@ import crud, { TIPOS, tipoSql } from './verificacionTerrenoCrud.service.js';
 import { familiaDe } from './verificacionTerreno.service.js';
 import { firmaDeMuestreador } from './firmaMuestreador.js';
 import { ITEMS_VERIF_EQUIPOS, BUFFERS_PH, ITEMS_MAU, ITEMS_MATERIALES, CARACTERISTICAS } from './verificacionTerreno.items.js';
-import { documentosDeVisita, validarDocumento, momentoDeFirma, DIAS_PARA_SUBIR, DOCUMENTOS } from './documentosPrevios.reglas.js';
+import { documentosDeVisita, tiposQueNecesita, validarDocumento, momentoDeFirma, DIAS_PARA_SUBIR, DOCUMENTOS } from './documentosPrevios.reglas.js';
 import { hoyChile } from '../utils/fechaChile.js';
 
 // Documentos previos al servicio que rellena el muestreador de instalación desde ADL SAMPLING. Un juego por visita (centro y día de la agenda):
@@ -17,11 +17,13 @@ const LINK = 'mae_ma_documento_servicio';
 const agendasPendientes = async (pool, idMuestreador) => (await pool.request().input('m', sql.Numeric(10, 0), Number(idMuestreador)).query(`
     SELECT a.id_agendamam, a.id_fichaingresoservicio AS id_ficha, CONVERT(VARCHAR(10), a.fecha_muestreo, 23) AS fecha, f.id_centro,
            LTRIM(RTRIM(c.nombre_centro)) AS centro, LTRIM(RTRIM(e.nombre_empresa)) AS empresa,
-           LTRIM(RTRIM(f.tipo_fichaingresoservicio)) AS tipo_ficha, LTRIM(RTRIM(f.ma_punto_muestreo)) AS punto
+           LTRIM(RTRIM(f.tipo_fichaingresoservicio)) AS tipo_ficha, LTRIM(RTRIM(f.ma_punto_muestreo)) AS punto,
+           LTRIM(RTRIM(o.nombre_objetivomuestreo_ma)) AS programa
     FROM App_Ma_Agenda_MUESTREOS a
     JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
     JOIN mae_centro c ON c.id_centro = f.id_centro
     LEFT JOIN mae_empresa e ON e.id_empresa = f.id_empresa
+    LEFT JOIN mae_objetivomuestreo_ma o ON o.id_objetivomuestreo_ma = f.id_objetivomuestreo_ma
     WHERE a.id_muestreador = @m AND a.id_estadomuestreo = 1 AND ISNULL(a.instalacion_completado, 'N') <> 'S'
       AND a.fecha_muestreo BETWEEN DATEADD(DAY, -7, CAST(GETDATE() AS DATE)) AND DATEADD(DAY, 31, CAST(GETDATE() AS DATE))
     ORDER BY a.fecha_muestreo, c.nombre_centro, a.id_agendamam`)).recordset;
@@ -31,11 +33,13 @@ const agendasDeLaVisita = async (pool, idMuestreador, idCentro, fecha) => (/^\d{
     .input('m', sql.Numeric(10, 0), Number(idMuestreador)).input('c', sql.Numeric(10, 0), Number(idCentro) || 0).input('f', sql.VarChar(10), fecha).query(`
     SELECT a.id_agendamam, a.id_fichaingresoservicio AS id_ficha, CONVERT(VARCHAR(10), a.fecha_muestreo, 23) AS fecha, f.id_centro,
            LTRIM(RTRIM(c.nombre_centro)) AS centro, LTRIM(RTRIM(e.nombre_empresa)) AS empresa,
-           LTRIM(RTRIM(f.tipo_fichaingresoservicio)) AS tipo_ficha, LTRIM(RTRIM(f.ma_punto_muestreo)) AS punto
+           LTRIM(RTRIM(f.tipo_fichaingresoservicio)) AS tipo_ficha, LTRIM(RTRIM(f.ma_punto_muestreo)) AS punto,
+           LTRIM(RTRIM(o.nombre_objetivomuestreo_ma)) AS programa
     FROM App_Ma_Agenda_MUESTREOS a
     JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
     JOIN mae_centro c ON c.id_centro = f.id_centro
     LEFT JOIN mae_empresa e ON e.id_empresa = f.id_empresa
+    LEFT JOIN mae_objetivomuestreo_ma o ON o.id_objetivomuestreo_ma = f.id_objetivomuestreo_ma
     WHERE a.id_muestreador = @m AND a.id_estadomuestreo IN (1, 3) AND f.id_centro = @c AND a.fecha_muestreo = CONVERT(DATE, @f, 23)
     ORDER BY a.id_agendamam`)).recordset : []);
 
@@ -75,7 +79,7 @@ const armarVisitas = async (pool, idMuestreador, agendas) => {
     for (const a of agendas) {
         const clave = `${Number(a.id_centro)}|${a.fecha}`;
         if (!porVisita.has(clave)) porVisita.set(clave, { id_centro: Number(a.id_centro), fecha: a.fecha, centro: a.centro, empresa: a.empresa, puntos: [] });
-        porVisita.get(clave).puntos.push({ id_agendamam: Number(a.id_agendamam), punto: a.punto, tipo_ficha: a.tipo_ficha, tecnicas: tecnicas.get(Number(a.id_ficha)) || [] });
+        porVisita.get(clave).puntos.push({ id_agendamam: Number(a.id_agendamam), punto: a.punto, programa: a.programa || null, tipo_ficha: a.tipo_ficha, tecnicas: tecnicas.get(Number(a.id_ficha)) || [] });
     }
     return [...porVisita.values()].map((v) => ({
         id_centro: v.id_centro, fecha: v.fecha, centro: v.centro, empresa: v.empresa,
@@ -185,7 +189,11 @@ const enviar = async (idMuestreador, tipo, body = {}) => {
     const columnas = Object.keys(fila);
     // Cubre todos los puntos de la visita (mismo centro y día) de este muestreador, también los que ya se muestrearon: antes solo los pendientes,
     // y los puntos hechos antes de enviar el documento quedaban sin él en «Muestreos completados».
-    const agendas = [...new Set([...visita.agendas, ...(await agendasDeLaVisita(pool, idMuestreador, visita.id_centro, visita.fecha)).map((a) => Number(a.id_agendamam))])];
+    // El documento se rellena una vez por visita, pero solo se enlaza a los puntos que lo necesitan (el FoGe-26, a los que miden pH, oxígeno o cloro).
+    const filas = await agendasDeLaVisita(pool, idMuestreador, visita.id_centro, visita.fecha);
+    const completa = (await armarVisitas(pool, idMuestreador, filas)).find((v) => v.id_centro === visita.id_centro && v.fecha === visita.fecha);
+    const aplica = completa?.documentos.find((d) => d.tipo === tipo)?.agendas;
+    const agendas = [...new Set(aplica?.length ? aplica : [...visita.agendas, ...filas.map((a) => Number(a.id_agendamam))])];
     const tx = new sql.Transaction(pool);
     await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
@@ -218,6 +226,14 @@ const enviar = async (idMuestreador, tipo, body = {}) => {
     }
 };
 
+/** Los tipos de documento que pide el punto de esa ficha: un documento ya hecho solo se muestra donde corresponde, no en todos los puntos de la visita. */
+const tiposDeFicha = async (pool, idFicha) => {
+    const f = (await pool.request().input('f', sql.Numeric(10, 0), Number(idFicha)).query(`SELECT LTRIM(RTRIM(tipo_fichaingresoservicio)) AS tipo_ficha FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @f`)).recordset[0];
+    if (!f) return null;
+    const tecnicas = await tecnicasDeTerreno(pool, [idFicha]);
+    return new Set(tiposQueNecesita({ tipo_ficha: f.tipo_ficha, tecnicas: tecnicas.get(Number(idFicha)) || [] }));
+};
+
 /** Muestreador de instalación o de retiro de esa agenda. */
 const PARTICIPA = '(a.id_muestreador = @m OR a.id_muestreador2 = @m)';
 
@@ -242,7 +258,9 @@ const deAgenda = async (idMuestreador, idAgendamam) => {
             UNION SELECT l.tipo, l.id_documento FROM ${LINK} l WHERE l.id_agendamam = a.id_agendamam AND ${vigente()}) d
         WHERE a.id_agendamam = @a AND ${PARTICIPA}
         ORDER BY d.tipo`);
-    return r.recordset.map((x) => ({ tipo: x.tipo, hecho: Number(x.id_documento), ...DOCUMENTOS[x.tipo] }));
+    const ficha = (await pool.request().input('a', sql.Numeric(10, 0), Number(idAgendamam)).query('SELECT id_fichaingresoservicio AS id FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @a')).recordset[0];
+    const necesarios = ficha ? await tiposDeFicha(pool, ficha.id) : null;
+    return r.recordset.filter((x) => !necesarios || necesarios.has(x.tipo)).map((x) => ({ tipo: x.tipo, hecho: Number(x.id_documento), ...DOCUMENTOS[x.tipo] }));
 };
 
 /** El PDF de un documento propio o de una agenda en la que participa. */
@@ -269,7 +287,8 @@ const deFicha = async (idFicha, frecuencia) => {
         SELECT DISTINCT l.tipo, l.id_documento FROM ${LINK} l
         JOIN App_Ma_Agenda_MUESTREOS a ON a.id_agendamam = l.id_agendamam
         WHERE a.id_fichaingresoservicio = @ficha AND LTRIM(RTRIM(a.frecuencia_correlativo)) = @corr AND ${vigente()}`);
-    return r.recordset.map((x) => ({ tipo: x.tipo, id: Number(x.id_documento), ...DOCUMENTOS[x.tipo] }));
+    const necesarios = await tiposDeFicha(pool, idFicha);
+    return r.recordset.filter((x) => !necesarios || necesarios.has(x.tipo)).map((x) => ({ tipo: x.tipo, id: Number(x.id_documento), ...DOCUMENTOS[x.tipo] }));
 };
 
 export default { visitas, opciones, vistaPrevia, enviar, pdfMuestreador, deFicha, deAgenda };

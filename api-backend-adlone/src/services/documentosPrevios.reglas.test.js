@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { documentosDeVisita, validarDocumento, momentoDeFirma, foliosDeFoma } from './documentosPrevios.reglas.js';
+import { documentosDeVisita, tiposQueNecesita, validarDocumento, momentoDeFirma, foliosDeFoma } from './documentosPrevios.reglas.js';
 import { ITEMS_VERIF_EQUIPOS, ITEMS_MAU } from './verificacionTerreno.items.js';
 
 const tipos = (puntos) => documentosDeVisita(puntos).map((d) => d.tipo);
@@ -26,15 +26,17 @@ test('FoMa-19: descarta claves que no son del formulario y acepta que falte cual
     const r = validarDocumento('materiales', { items: { balde: true, casco: false, inventado: true }, caracteristica: 'RIL', estado: 'ANULADA' });
     assert.deepStrictEqual(r.campos.items, { balde: true });
     assert.strictEqual('estado' in r.campos, false);
-    const vacio = validarDocumento('materiales', {});
-    assert.strictEqual(vacio.error, undefined);
-    assert.deepStrictEqual([vacio.campos.items, vacio.campos.caracteristica], [{}, null]);
+    assert.match(validarDocumento('materiales', {}).error, /en blanco/); // sin ningún dato no se recibe
+    const casiVacio = validarDocumento('materiales', { lote_lavado: 'L1' });
+    assert.strictEqual(casiVacio.error, undefined);
+    assert.deepStrictEqual([casiVacio.campos.items, casiVacio.campos.caracteristica], [{}, null]);
 });
 
 test('FoMa-03: nada es obligatorio; solo quedan las marcas y valores válidos', () => {
-    const vacio = validarDocumento('mau', {});
-    assert.strictEqual(vacio.error, undefined);
-    assert.deepStrictEqual([vacio.campos.id_equipo, vacio.campos.items], [null, {}]);
+    assert.match(validarDocumento('mau', {}).error, /en blanco/);
+    const casiVacio = validarDocumento('mau', { acepta_nivel: false });
+    assert.strictEqual(casiVacio.error, undefined); // un «no» también es una respuesta
+    assert.deepStrictEqual([casiVacio.campos.id_equipo, casiVacio.campos.items], [null, {}]);
     const r = validarDocumento('mau', { id_equipo: 5, items: { puertos: 'NC', humedad: 'X', inventado: 'C' }, nivel_real: '12,5', hora_inicio: '25:00' });
     assert.deepStrictEqual(r.campos.items, { puertos: 'NC' });
     assert.strictEqual(r.campos.nivel_real, 12.5);
@@ -43,9 +45,11 @@ test('FoMa-03: nada es obligatorio; solo quedan las marcas y valores válidos', 
 });
 
 test('FoGe-26: solo guarda las partes pedidas, estén o no llenas', () => {
-    const vacio = validarDocumento('equipos', {}, ['ph', 'cloro']);
-    assert.strictEqual(vacio.error, undefined);
-    assert.deepStrictEqual([vacio.campos.id_equipo_ph, vacio.campos.items_cloro], [null, {}]);
+    assert.match(validarDocumento('equipos', {}, ['ph', 'cloro']).error, /en blanco/);
+    assert.match(validarDocumento('equipos', { items_ph: {}, ajuste_ph: [{}, {}, {}] }, ['ph', 'cloro']).error, /en blanco/);
+    const poco = validarDocumento('equipos', { id_equipo_ph: 7 }, ['ph', 'cloro']);
+    assert.strictEqual(poco.error, undefined); // solo la parte pedida y sin marcar el resto
+    assert.deepStrictEqual([poco.campos.id_equipo_ph, poco.campos.items_cloro], [7, {}]);
     const r = validarDocumento('equipos', { id_equipo_ph: 7, items_ph: todos(ITEMS_VERIF_EQUIPOS.ph), ajuste_ph: [{ ph: '4,01', lote: 'A1', otro: 'x' }] }, ['ph', 'cloro']);
     assert.strictEqual(r.campos.ajuste_ph.length, 3);
     assert.deepStrictEqual(r.campos.ajuste_ph[0], { ph: '4,01', lote: 'A1' });
@@ -62,7 +66,7 @@ test('la hora de firma del teléfono solo se acepta si es reciente y no es futur
 test('un tipo desconocido o un cuerpo raro no pasa', () => {
     assert.match(validarDocumento('otro', {}).error, /desconocido/);
     assert.match(validarDocumento('equipos', {}, []).error, /desconocido/);
-    assert.strictEqual(validarDocumento('materiales', null).error, undefined);
+    assert.match(validarDocumento('materiales', null).error, /en blanco/);
 });
 
 const punto = (id, folio, extra = {}) => ({ id, folio, grupo: 7, servicio: 1, programa: 'Certificación ASC', tipo: 'Puntual', oi: null, hecho: `2026-12-01 1${id}:00`, ...extra });
@@ -94,4 +98,22 @@ test('FoMa-19: cada «Otro» marcado guarda lo escrito, sin límite de largo', (
         otro_riles: true, otro_riles_texto: largo, eq_otro: true,
         eq_otro_2: true, eq_otro_2_texto: 'Dron acuático', eq_otro_3: true, casco: true,
     });
+});
+
+test('cada documento dice a qué puntos aplica: el FoGe-26 solo a los que miden pH, oxígeno o cloro', () => {
+    const puntos = [
+        { id_agendamam: 1, punto: 'Borde Aze 1', programa: 'Certificación ASC', tipo_ficha: 'Puntual', tecnicas: [488] },
+        { id_agendamam: 2, punto: 'Llave Cocina', programa: 'Agua potable', tipo_ficha: 'Puntual', tecnicas: [466, 363, 488] },
+    ];
+    const [materiales, equipos] = documentosDeVisita(puntos);
+    assert.deepStrictEqual(materiales.agendas, [1, 2]); // el FoMa-19 va en todos
+    assert.deepStrictEqual(equipos.agendas, [2]);
+    assert.deepStrictEqual(equipos.donde, [{ id_agendamam: 2, punto: 'Llave Cocina', programa: 'Agua potable' }]);
+    assert.deepStrictEqual(tiposQueNecesita(puntos[0]), ['materiales']);
+    assert.deepStrictEqual(tiposQueNecesita(puntos[1]), ['materiales', 'equipos']);
+});
+
+test('el FoMa-03 solo aplica a los puntos compuestos', () => {
+    const puntos = [{ id_agendamam: 1, tipo_ficha: 'Puntual', tecnicas: [] }, { id_agendamam: 2, tipo_ficha: 'Compuesta', tecnicas: [] }];
+    assert.deepStrictEqual(documentosDeVisita(puntos).find((d) => d.tipo === 'mau').agendas, [2]);
 });
