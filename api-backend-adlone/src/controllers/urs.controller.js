@@ -356,11 +356,18 @@ class UrsController {
             }
 
             const baseDir = path.resolve(process.env.UPLOAD_PATH || 'uploads');
+            const ruta = String(adjunto.ruta_archivo || '');
+            // Las solicitudes creadas en ADL One guardan una ruta relativa a UPLOAD_PATH; las que llegan desde la app
+            // móvil ADL Sampling guardan la ruta absoluta de su carpeta de fotos (RUTA_FOTOS\URS_ADJUNTOS\…).
             // Strip leading 'uploads/' from legacy records to avoid path doubling
-            const relPath = adjunto.ruta_archivo.replace(/^uploads[\\/]/, '');
-            const filePath = path.resolve(baseDir, relPath);
+            const filePath = path.isAbsolute(ruta) ? path.resolve(ruta) : path.resolve(baseDir, ruta.replace(/^uploads[\\/]/, ''));
 
-            if (!filePath.startsWith(baseDir + path.sep) && filePath !== baseDir) {
+            // Solo se entregan archivos dentro de las carpetas permitidas (sin «..» ni rutas a otras partes del disco).
+            const permitidas = [baseDir, process.env.RUTA_FOTOS ? path.resolve(process.env.RUTA_FOTOS) : null].filter(Boolean);
+            const comparable = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+            const dentro = permitidas.some((b) => comparable(filePath).startsWith(comparable(b) + path.sep));
+            if (!dentro) {
+                logger.warn(`Adjunto ${idAdjunto} fuera de las carpetas permitidas: ${filePath}`);
                 return res.status(403).json({ error: 'Acceso denegado' });
             }
 
