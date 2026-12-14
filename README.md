@@ -923,6 +923,12 @@ frontend-adlone/
 - **Resumen de Calidad de Medio Ambiente** en la página de inicio.
 - **Informes de laboratorio por análisis** con sufijo de versión de la OI (se pueden ingresar antes de que el muestreo tenga OI), botón único **Exportar** (PDF o Excel) para fichas y calendario, historial de firmas, chat en vivo de solicitudes para muestreadores y mensajes de validación en español.
 
+**Manual de usuario (Inicio → Abrir manual)**
+- Contenido en `frontend-adlone/src/features/manual/manual.json`; pantalla `ManualUsuarioPage.tsx`. **Cada perfil ve lo mismo que su menú**: cada pantalla del manual lleva `requiere.pantallas` (las opciones del menú que la abren, ids de `mae_menu_link` o de los paneles con tarjetas) y solo se muestra si alguna está en el menú del usuario. El panel de Equipos usa la misma regla que el manual (`features/admin/utils/equiposVisibles.ts`).
+- `requiere.permisos` (alguno de esos permisos), `requiere.calidad` (sistema de calidad, sin MAM) y `requiere.areaCalidad` (cualquier área de Gestión de Calidad, MAM incluida) afinan por dentro. Cada **tarea** puede llevar su propio `requiere` con el permiso del botón que usa: quien no lo tiene no ve esa tarea.
+- `rutas` y `capitulos` por módulo: si el usuario llega a la pantalla solo por otro módulo, ve esa ruta y la pantalla se ubica en ese capítulo (ej. Área Técnica ve Puesta en Marcha, Verificación Caudal y Muestreadores en Medio Ambiente).
+- Al agregar una pantalla al menú o un permiso a un botón, agregar o ajustar aquí su `requiere`.
+
 **Contrataciones (Gestión de Calidad → Contrataciones)**
 - **Ruta de ingreso de 11 pasos** (`utils/rutaIngreso.js`, espejo en `frontend-adlone/src/features/admin/utils/rutaIngreso.ts`): las 38 fichas OI-FoGe-Rhu ordenadas por paso y por cargo, con las reglas de avance (entrevista, rondas de Rhu-06, monitoreo Rhu-39 en el paso 11 para todos los cargos y reentrenamiento si no cumple). Tests en `rutaIngreso.test.js`.
 - **Esquema SQL `rhu`** (migraciones, en este orden: `add_esquema_rhu_contrataciones.sql`, `add_rhu_contratacion_documento.sql`, `add_rhu_contratacion_enmienda.sql` y `add_rhu_contratacion_registro_previo.sql`): `rhu.contratacion`, `rhu.contratacion_formulario`, `rhu.contratacion_documento` y `rhu.contratacion_enmienda`, separados de las fichas de equipos y de Medio Ambiente. Cada contratación tiene su carpeta y su **expediente** se descarga en ZIP (`utils/zip.js`).

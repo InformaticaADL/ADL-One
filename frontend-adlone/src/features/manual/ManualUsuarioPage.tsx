@@ -8,7 +8,8 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavStore } from '../../store/navStore';
-import { esAreaSistemaCalidad } from '../admin/utils/areasRoles';
+import { esAreaSistemaCalidad, esAreaCalidad } from '../admin/utils/areasRoles';
+import { equipoVisible, PANTALLAS_EQUIPOS } from '../admin/utils/equiposVisibles';
 import fondo from '../../assets/images/fondo-login.png';
 import manual from './manual.json';
 
@@ -20,13 +21,27 @@ import manual from './manual.json';
 // al costado, los pasos como línea de tiempo que se van marcando y «Anterior / Siguiente». Cada capítulo tiene un
 // color de la paleta de acentos de ADL One (los mismos de las categorías, que cambian con el tema claro u oscuro).
 
-interface Requiere { permisos?: string[]; calidad?: boolean }
-interface Tarea { titulo: string; pasos: string[]; resultado?: string }
+/**
+ * Quién ve una pantalla del manual.
+ * · pantallas: las pantallas de ADL One que documenta (ids del menú). Se muestra solo si alguna está en el menú del
+ *   usuario: así el manual enseña exactamente lo que su menú le deja abrir.
+ * · permisos: además (o sin `pantallas`, en su lugar), alguno de estos permisos: lo que pide la pantalla por dentro.
+ * · calidad: ver el sistema de calidad (Gestión de Calidad o Informática, sin Calidad MAM), por rol.
+ * · areaCalidad: ser de cualquier área de Gestión de Calidad, MAM incluida (o Informática), por rol: la regla de
+ *   los botones exclusivos de Calidad, como Enmendar en Contrataciones.
+ */
+interface Requiere { pantallas?: string[]; permisos?: string[]; calidad?: boolean; areaCalidad?: boolean }
+/** Una tarea puede pedir su propio permiso (el del botón que usa): si el usuario no lo tiene, no se le muestra. */
+interface Tarea { titulo: string; pasos: string[]; resultado?: string; requiere?: Requiere }
 interface Estado { nombre: string; significado: string }
 interface Pregunta { p: string; r: string }
 interface Pantalla {
     id: string; titulo: string; ruta: string; descripcion: string; quien?: string;
     requiere?: Requiere; tareas?: Tarea[]; estados?: Estado[]; notas?: string[]; preguntas?: Pregunta[];
+    /** Ruta según el módulo por el que entra el usuario, cuando no es el de `ruta` (ej. Área Técnica abre Puesta en Marcha desde Medio Ambiente). */
+    rutas?: Record<string, string>;
+    /** Capítulo donde va según ese módulo (ej. Puesta en Marcha junto a Medio Ambiente para Área Técnica). */
+    capitulos?: Record<string, string>;
 }
 /** «requiere» del capítulo: a qué áreas pertenece (los permisos de su módulo). Sin él, el capítulo es para todos. */
 interface Capitulo { id: string; titulo: string; descripcion: string; requiere?: Requiere; pantallas: Pantalla[] }
@@ -333,16 +348,57 @@ export const ManualUsuarioPage: React.FC = () => {
     // Si una pantalla trae las dos, basta con una (así lo valida también el servidor, por ejemplo en Seguimiento de firmas).
     // Primero el capítulo (¿es de su área?) y después cada pantalla: así una pantalla de resumen sin permiso propio
     // (por ejemplo «Ciclo de una ficha») solo la ve quien trabaja en ese módulo.
+    // Lo que el menú del usuario le deja abrir: pantalla → módulos por los que llega. Sale del mismo menú que ve a la
+    // izquierda (ya filtrado por el servidor según sus permisos) y de los paneles con tarjetas (Equipos, Técnicos).
+    const alcance = useMemo(() => {
+        const m = new Map<string, Set<string>>();
+        const agregar = (pantalla: string, modulo: string) => m.set(pantalla, (m.get(pantalla) ?? new Set()).add(modulo));
+        const modulos = (nav.dynamicModules ?? []) as { id: string; links?: { id: string; subgrupo?: string }[] }[];
+        for (const mod of modulos) {
+            if (!(mod.links ?? []).length) agregar(mod.id, mod.id); // módulo con portada propia (ej. Admin. Info)
+            for (const l of mod.links ?? []) agregar(l.id, mod.id);
+        }
+        const gc = modulos.find((x) => x.id === 'gestion_calidad' && (x.links ?? []).length);
+        if (gc) {
+            if ((gc.links ?? []).some((l) => l.subgrupo === 'Medio Ambiente')) {
+                agregar('gc-hub-mam', 'gestion_calidad');
+                for (const id of PANTALLAS_EQUIPOS) if (equipoVisible(id, hasPermission)) agregar(id, 'gestion_calidad');
+            }
+            if (hasPermission(['MA_MUESTREADORES', 'GC_ACCESO'])) agregar('admin-muestreadores', 'gestion_calidad');
+        }
+        return m;
+    }, [nav.dynamicModules, hasPermission]);
+    // Sin menú cargado todavía, se usa solo la regla de permisos (mejor mostrar de más que dejar el manual vacío).
+    const hayMenu = alcance.size > 0;
+
     const capitulos = useMemo(() => {
         const pasa = (r?: Requiere) => {
-            if (verTodo || !r || (!r.calidad && !r.permisos?.length)) return true;
-            return (!!r.calidad && esAreaSistemaCalidad(roles)) || (!!r.permisos?.length && hasPermission(r.permisos));
+            if (verTodo || !r) return true;
+            if (r.pantallas?.length && hayMenu && !r.pantallas.some((x) => alcance.has(x))) return false;
+            if (!r.calidad && !r.areaCalidad && !r.permisos?.length) return true;
+            return (!!r.calidad && esAreaSistemaCalidad(roles)) || (!!r.areaCalidad && esAreaCalidad(roles))
+                || (!!r.permisos?.length && hasPermission(r.permisos));
         };
+        // El módulo alternativo por el que entra, si NO llega por el de la ruta general (ej. Área Técnica abre Puesta en
+        // Marcha desde Medio Ambiente y no desde Gestión de Calidad). Con él cambian su ruta y su capítulo.
+        const alternativo = (p: Pantalla, opciones?: Record<string, string>) => {
+            if (verTodo || !opciones || !p.requiere?.pantallas?.length) return null;
+            const suyos = new Set(p.requiere.pantallas.flatMap((x) => [...(alcance.get(x) ?? [])]));
+            const otros = Object.keys(opciones);
+            if (!suyos.size || [...suyos].some((mod) => !otros.includes(mod))) return null;
+            return otros.find((mod) => suyos.has(mod)) ?? null;
+        };
+        const visibles = CAPITULOS.flatMap((c) => c.pantallas.filter((p) => pasa(p.requiere)).map((p) => {
+            const modRuta = alternativo(p, p.rutas);
+            const modCap = alternativo(p, p.capitulos);
+            const tareas = p.tareas?.filter((t) => pasa(t.requiere));
+            return { capitulo: (modCap && p.capitulos?.[modCap]) || c.id, pantalla: { ...p, tareas, ruta: (modRuta && p.rutas?.[modRuta]) || p.ruta } };
+        }));
+        // Un capítulo aparece si el usuario ve alguna de sus pantallas (las suyas o las que se le ubican ahí).
         return CAPITULOS
-            .filter((c) => pasa(c.requiere))
-            .map((c) => ({ ...c, pantallas: c.pantallas.filter((p) => pasa(p.requiere)) }))
+            .map((c) => ({ ...c, pantallas: visibles.filter((v) => v.capitulo === c.id).map((v) => v.pantalla) }))
             .filter((c) => c.pantallas.length > 0);
-    }, [verTodo, roles, hasPermission]);
+    }, [verTodo, roles, hasPermission, alcance, hayMenu]);
 
     const lineal = useMemo(() => capitulos.flatMap((c) => c.pantallas.map((p) => [c, p] as [Capitulo, Pantalla])), [capitulos]);
     const totalTareas = useMemo(() => lineal.reduce((n, [, p]) => n + (p.tareas?.length ?? 0), 0), [lineal]);

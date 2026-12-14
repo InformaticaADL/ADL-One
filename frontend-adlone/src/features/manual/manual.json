@@ -842,27 +842,6 @@
       "id": "fichas-terreno",
       "titulo": "Fichas de ingreso y terreno (Medio Ambiente)",
       "descripcion": "El recorrido completo de una ficha de ingreso de servicio: Comercial la crea, el Área Técnica y Coordinación la validan, Coordinación la agenda, el muestreador la ejecuta en terreno y luego se revisan los resultados y documentos.",
-      "requiere": {
-        "permisos": [
-          "AI_MA_HOY_EN_VIVO",
-          "FI_APROBAR_COO",
-          "FI_APROBAR_TEC",
-          "FI_ASIG_GRUPO",
-          "FI_CONSULTAR",
-          "FI_CREAR",
-          "FI_EDITAR",
-          "FI_EXP_MC",
-          "FI_RECHAZAR_COO",
-          "FI_RECHAZAR_TEC",
-          "FI_VER",
-          "GEM_USUARIOS",
-          "MA_CALENDARIO_ACCESO",
-          "MA_COMERCIAL_HISTORIAL_ACCESO",
-          "MA_COMERCIAL_HISTORIAL_DETALLE",
-          "MA_COMERCIAL_REMUESTREAR",
-          "MA_COORDINACION_ACCESO"
-        ]
-      },
       "pantallas": [
         {
           "id": "ciclo-ficha",
@@ -944,7 +923,12 @@
               "p": "¿Una visita con varios puntos se aprueba punto por punto?",
               "r": "No. Al aprobar o devolver una visita, la decisión se aplica a todos sus puntos a la vez."
             }
-          ]
+          ],
+          "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ]
+          }
         },
         {
           "id": "fichas-menu",
@@ -953,6 +937,9 @@
           "descripcion": "Portada del proceso de fichas. Muestra solo las tarjetas que su rol puede usar; cada tarjeta abre una etapa del proceso.",
           "quien": "Comercial, Área Técnica, Coordinación y jefaturas de Medio Ambiente.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CREAR",
               "FI_CONSULTAR",
@@ -996,6 +983,9 @@
           "descripcion": "Punto de partida para registrar un servicio nuevo: de a una ficha (o una visita) con el formulario, o muchas a la vez desde archivos.",
           "quien": "Comercial.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CREAR"
             ]
@@ -1022,6 +1012,9 @@
           "descripcion": "Formulario por pasos para crear una ficha o una visita con varios puntos. Tiene dos pestañas: «Antecedentes» y «Puntos y análisis».",
           "quien": "Comercial.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CREAR"
             ]
@@ -1129,6 +1122,9 @@
           "descripcion": "Crea muchas fichas de una vez a partir de archivos PDF o planillas Excel (.xlsx). El sistema extrae los datos, los valida y muestra una revisión antes de crear.",
           "quien": "Comercial.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CREAR"
             ]
@@ -1174,6 +1170,9 @@
           "descripcion": "Listado de todas las fichas con su estado y avance. Desde aquí se busca una ficha, se abre para revisarla o validarla, se agrupan fichas en una visita y se exporta.",
           "quien": "Comercial, Área Técnica y Coordinación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CONSULTAR",
               "FI_VER",
@@ -1227,7 +1226,13 @@
                 "En «Formato», elija «PDF» (las fichas completas) o «Excel» (el listado).",
                 "Presione «Descargar»."
               ],
-              "resultado": "El PDF admite hasta 200 fichas; si son más, acote los filtros o elija Excel."
+              "resultado": "El PDF admite hasta 200 fichas; si son más, acote los filtros o elija Excel.",
+              "requiere": {
+                "permisos": [
+                  "FI_EXPORTAR_CFI",
+                  "FI_EXP_AFE"
+                ]
+              }
             }
           ],
           "notas": [
@@ -1243,6 +1248,9 @@
           "descripcion": "Muestra toda la información de una ficha o visita y es donde el Área Técnica y Coordinación la aprueban o la devuelven. También permite editarla, cancelarla y exportarla en PDF.",
           "quien": "Área Técnica, Coordinación y Comercial.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_CONSULTAR",
               "FI_VER",
@@ -1274,7 +1282,12 @@
                 "Si quiere, escriba una «Observación para el muestreador (opcional)». Se suma debajo de lo ya escrito y se lee en el teléfono.",
                 "Presione «Aprobar Técnica» y confirme con «Confirmar»."
               ],
-              "resultado": "Aparece «Ficha ACEPTADA técnicamente» (en visitas, «Visita ACEPTADA técnicamente (N puntos)»). La ficha pasa a «Pendiente Área Coordinación» y se avisa a las personas configuradas."
+              "resultado": "Aparece «Ficha ACEPTADA técnicamente» (en visitas, «Visita ACEPTADA técnicamente (N puntos)»). La ficha pasa a «Pendiente Área Coordinación» y se avisa a las personas configuradas.",
+              "requiere": {
+                "permisos": [
+                  "FI_APROBAR_TEC"
+                ]
+              }
             },
             {
               "titulo": "Pedir una corrección a Comercial (Área Técnica)",
@@ -1282,7 +1295,12 @@
                 "En la pestaña «Validación e Historial», marque «Ingresar observación» y escriba el motivo. Es obligatorio.",
                 "Presione «Pedir Corrección Comercial» y confirme con «Confirmar»."
               ],
-              "resultado": "Aparece «Revisión solicitada a Comercial». La ficha queda en «Rechazada Técnica» y vuelve a Comercial con el motivo."
+              "resultado": "Aparece «Revisión solicitada a Comercial». La ficha queda en «Rechazada Técnica» y vuelve a Comercial con el motivo.",
+              "requiere": {
+                "permisos": [
+                  "FI_RECHAZAR_TEC"
+                ]
+              }
             },
             {
               "titulo": "Aprobar en Coordinación",
@@ -1293,7 +1311,12 @@
                 "Si quiere, agregue una «Observación para el muestreador (opcional)».",
                 "Presione «Aprobar Coordinación» y confirme con «Confirmar»."
               ],
-              "resultado": "Aparece «Ficha APROBADA para programación». La ficha pasa a «PENDIENTE PROGRAMACIÓN» y aparece en «Asignación Terreno». Si ya tenía fecha y muestreador (por una edición), vuelve a «EN PROCESO»."
+              "resultado": "Aparece «Ficha APROBADA para programación». La ficha pasa a «PENDIENTE PROGRAMACIÓN» y aparece en «Asignación Terreno». Si ya tenía fecha y muestreador (por una edición), vuelve a «EN PROCESO».",
+              "requiere": {
+                "permisos": [
+                  "FI_APROBAR_COO"
+                ]
+              }
             },
             {
               "titulo": "Devolver una ficha a Comercial (Coordinación)",
@@ -1301,7 +1324,12 @@
                 "En la pestaña «Validación e Historial», marque «Ingresar observación» y escriba el motivo.",
                 "Presione «Devolver a Comercial» y confirme con «Confirmar»."
               ],
-              "resultado": "Aparece «Ficha devuelta a Comercial». La ficha queda en «Rechazada Coordinación». También sirve para una ficha ya aprobada que aún no se programa (por ejemplo, de carga masiva): Comercial podrá editarla y volverá a validación técnica."
+              "resultado": "Aparece «Ficha devuelta a Comercial». La ficha queda en «Rechazada Coordinación». También sirve para una ficha ya aprobada que aún no se programa (por ejemplo, de carga masiva): Comercial podrá editarla y volverá a validación técnica.",
+              "requiere": {
+                "permisos": [
+                  "FI_RECHAZAR_COO"
+                ]
+              }
             },
             {
               "titulo": "Cancelar una ficha o una visita",
@@ -1311,14 +1339,25 @@
                 "Escriba la «Observación *», por ejemplo «duplicada de la ficha N° …».",
                 "Presione «Sí, cancelar la ficha» (o «Sí, cancelar la visita»)."
               ],
-              "resultado": "La ficha queda «CANCELADO» y sale de las bandejas de Área Técnica, Coordinación y Asignación. No se borra: queda el motivo en el historial. Si ya estaba en programación, sus servicios agendados también se cancelan. Esta acción es irreversible."
+              "resultado": "La ficha queda «CANCELADO» y sale de las bandejas de Área Técnica, Coordinación y Asignación. No se borra: queda el motivo en el historial. Si ya estaba en programación, sus servicios agendados también se cancelan. Esta acción es irreversible.",
+              "requiere": {
+                "permisos": [
+                  "FI_EDITAR",
+                  "MA_CALENDARIO_CANCELAR"
+                ]
+              }
             },
             {
               "titulo": "Descargar la ficha en PDF",
               "pasos": [
                 "Presione «Exportar PDF» en el encabezado."
               ],
-              "resultado": "Se descarga la ficha técnica. Si la ficha fue rechazada, el botón aparece en rojo como advertencia."
+              "resultado": "Se descarga la ficha técnica. Si la ficha fue rechazada, el botón aparece en rojo como advertencia.",
+              "requiere": {
+                "permisos": [
+                  "FI_EXPORTAR_CFI"
+                ]
+              }
             }
           ],
           "estados": [
@@ -1374,6 +1413,9 @@
           "descripcion": "Pantalla por pasos, igual a la de creación, para corregir una ficha o visita: antecedentes, puntos, parámetros y precio. Al guardar, vuelve a validación técnica.",
           "quien": "Comercial (especialmente cuando le devuelven una ficha).",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_EDITAR"
             ]
@@ -1409,6 +1451,9 @@
           "descripcion": "Pantalla «Planificación y Asignación». Coordinación agenda las fichas aprobadas: elige fecha y responsable para el próximo servicio de cada punto, arma visitas y mira la agenda de los muestreadores.",
           "quien": "Coordinación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_ASIG_GRUPO"
             ]
@@ -1482,6 +1527,9 @@
           "descripcion": "Programa servicio por servicio una ficha con muchos servicios (por ejemplo, mensual): fecha y muestreador de cada correlativo.",
           "quien": "Coordinación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_ASIG_GRUPO"
             ]
@@ -1514,6 +1562,9 @@
           "descripcion": "Pantalla «Calendario de Servicios». Muestra los muestreos agendados por mes, semana, día o año. Desde aquí se reagenda, se reasigna, se quita la asignación o se cancela un muestreo, según sus permisos.",
           "quien": "Coordinación, jefaturas y quienes siguen la programación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "MA_CALENDARIO_ACCESO"
             ]
@@ -1535,7 +1586,13 @@
                 "En «Gestión de Agenda», cambie la «Fecha de Muestreo (Agenda)» (requiere permiso de reagendar) y/o elija otro muestreador en «Re-Asignar Muestreador» (requiere permiso de reasignar).",
                 "Presione «Guardar Cambios»."
               ],
-              "resultado": "El muestreo se mueve y se envía el aviso «Cambio en el muestreo» a las personas configuradas. Si el muestreo estaba cancelado, aparece «Reactivar y Reagendar Muestreo»: presione «Sí, Reactivar»."
+              "resultado": "El muestreo se mueve y se envía el aviso «Cambio en el muestreo» a las personas configuradas. Si el muestreo estaba cancelado, aparece «Reactivar y Reagendar Muestreo»: presione «Sí, Reactivar».",
+              "requiere": {
+                "permisos": [
+                  "MA_CALENDARIO_REAGENDAR",
+                  "MA_CALENDARIO_REASIGNAR"
+                ]
+              }
             },
             {
               "titulo": "Reagendar una visita completa",
@@ -1545,7 +1602,13 @@
                 "Elija el «Nuevo muestreador *» y la «Nueva fecha *».",
                 "Presione «Reagendar»."
               ],
-              "resultado": "Aparece «Visita reagendada.». Se mueven solo los puntos que faltan por realizar."
+              "resultado": "Aparece «Visita reagendada.». Se mueven solo los puntos que faltan por realizar.",
+              "requiere": {
+                "permisos": [
+                  "FI_GEST_ASIG",
+                  "MA_CALENDARIO_REAGENDAR"
+                ]
+              }
             },
             {
               "titulo": "Quitar la asignación",
@@ -1553,7 +1616,13 @@
                 "En el resumen del muestreo presione «Quitar asignación» (o «Quitar asignación de la visita» / «Dejar pendiente de coordinar» en una visita).",
                 "Confirme con «Sí, quitar la asignación»."
               ],
-              "resultado": "Aparece «Asignación quitada.». El muestreo vuelve a quedar pendiente de coordinar, sin responsable ni fecha, y se puede agendar de nuevo."
+              "resultado": "Aparece «Asignación quitada.». El muestreo vuelve a quedar pendiente de coordinar, sin responsable ni fecha, y se puede agendar de nuevo.",
+              "requiere": {
+                "permisos": [
+                  "FI_GEST_ASIG",
+                  "MA_CALENDARIO_CANCELAR"
+                ]
+              }
             },
             {
               "titulo": "Cancelar un muestreo",
@@ -1563,7 +1632,12 @@
                 "Escriba las «Observaciones adicionales *».",
                 "Presione «Sí, Cancelar» (o «Sí, cancelar la visita» / «Sí, cancelar el punto»)."
               ],
-              "resultado": "Aparece «Muestreo cancelado correctamente.» y se envía el aviso «Muestreo Cancelado». Esta acción es irreversible."
+              "resultado": "Aparece «Muestreo cancelado correctamente.» y se envía el aviso «Muestreo Cancelado». Esta acción es irreversible.",
+              "requiere": {
+                "permisos": [
+                  "MA_CALENDARIO_CANCELAR"
+                ]
+              }
             },
             {
               "titulo": "Exportar el calendario",
@@ -1612,6 +1686,10 @@
           "descripcion": "Histórico de servicios ejecutados, agrupados por día. Indica qué falta para cerrar cada muestreo y permite abrir su detalle.",
           "quien": "Comercial, Área Técnica, Coordinación y GEM.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso",
+              "gem-muestreos-completados"
+            ],
             "permisos": [
               "MA_COMERCIAL_HISTORIAL_ACCESO",
               "FI_EXP_MC"
@@ -1660,7 +1738,10 @@
           "notas": [
             "La etiqueta «Nuevo» aparece en muestreos completados hace menos de 24 horas.",
             "Para abrir el detalle se necesita permiso de detalle del historial (o de ver o aprobar fichas)."
-          ]
+          ],
+          "rutas": {
+            "gem": "GEM › Serv. Completados"
+          }
         },
         {
           "id": "muestreo-detalle",
@@ -1669,6 +1750,10 @@
           "descripcion": "Muestra lo registrado en terreno para un muestreo: resultados, informe de laboratorio, fotos, firmas y documentos. Desde aquí se envía el FoMa al cliente, se exporta el PDF y se pide un remuestreo.",
           "quien": "Comercial, Área Técnica, Coordinación y GEM.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso",
+              "gem-muestreos-completados"
+            ],
             "permisos": [
               "MA_COMERCIAL_HISTORIAL_DETALLE",
               "FI_VER",
@@ -1718,14 +1803,22 @@
               "pasos": [
                 "Presione «Remuestreo» en el encabezado."
               ],
-              "resultado": "Se abre la pantalla «Nuevo Remuestreo» con los datos de la ficha original."
+              "resultado": "Se abre la pantalla «Nuevo Remuestreo» con los datos de la ficha original.",
+              "requiere": {
+                "permisos": [
+                  "MA_COMERCIAL_REMUESTREAR"
+                ]
+              }
             }
           ],
           "notas": [
             "Si el muestreo no tiene correo de empresa ni contactos confirmados del centro, el FoMa no se puede enviar. Los contactos se confirman en «Contactos de centro».",
             "El informe de laboratorio solo lo editan los usuarios GEM, desde su módulo; ahí también se marca «Realizado por GEM» con el código de caso de ADL Soft.",
             "El botón «Información» abre la ayuda de esta pantalla."
-          ]
+          ],
+          "rutas": {
+            "gem": "GEM › Serv. Completados › Abrir"
+          }
         },
         {
           "id": "ficha-remuestreo",
@@ -1734,6 +1827,9 @@
           "descripcion": "Crea una ficha nueva para repetir un muestreo, con los datos de la ficha original ya cargados.",
           "quien": "Comercial.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "MA_COMERCIAL_REMUESTREAR"
             ]
@@ -1764,6 +1860,9 @@
           "descripcion": "Pantalla «Administrador de Rutas». Guarda rutas de muestreo reutilizables, las ordena en grupos y crea ejecuciones (agenda las fichas de la ruta con fecha y muestreador).",
           "quien": "Coordinación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_ASIG_GRUPO"
             ]
@@ -1785,7 +1884,12 @@
                 "Marque las fichas a incluir («Todas» o «Ninguna» para marcar rápido).",
                 "Presione «Crear Ejecución (N fichas)»."
               ],
-              "resultado": "Aparece «Ejecución creada: N ficha(s) asignadas». Las fichas quedan agendadas."
+              "resultado": "Aparece «Ejecución creada: N ficha(s) asignadas». Las fichas quedan agendadas.",
+              "requiere": {
+                "permisos": [
+                  "MA_RUTA_CREAR"
+                ]
+              }
             },
             {
               "titulo": "Ejecutar todas las rutas de un grupo",
@@ -1794,14 +1898,24 @@
                 "Elija la «Fecha de muestreo *», el «Muestreador Instalación *» y, si quiere, el «Muestreador Retiro» y «Observaciones».",
                 "Presione «Ejecutar N rutas» y espere sin cerrar la ventana.",
                 "Al terminar, presione «Cerrar»."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "MA_RUTA_CREAR"
+                ]
+              }
             },
             {
               "titulo": "Organizar rutas en grupos",
               "pasos": [
                 "Presione «Grupos». Escriba el nombre del grupo y una descripción opcional. Presione «Crear grupo».",
                 "Para mover una ruta, en su menú presione «Añadir a grupo» (o «Cambiar grupo»), elija el «Grupo» y presione «Guardar»."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "MA_RUTA_CREAR"
+                ]
+              }
             },
             {
               "titulo": "Clonar o eliminar una ruta",
@@ -1809,7 +1923,13 @@
                 "Para clonar: en el menú presione «Clonar ruta», escriba el «Nombre de la copia *», elija un grupo si quiere y presione «Clonar».",
                 "Para eliminar: en el menú presione «Eliminar ruta» y confirme con «Eliminar»."
               ],
-              "resultado": "Al eliminar, las fichas no se borran: solo la planificación de la ruta."
+              "resultado": "Al eliminar, las fichas no se borran: solo la planificación de la ruta.",
+              "requiere": {
+                "permisos": [
+                  "MA_RUTA_CREAR",
+                  "MA_RUTA_ELIMINAR"
+                ]
+              }
             }
           ],
           "notas": [
@@ -1824,6 +1944,9 @@
           "descripcion": "Mapa con las fichas por programar. Se eligen fichas en orden para armar una ruta, guardarla como ruta base o asignarla de inmediato.",
           "quien": "Coordinación.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "FI_ASIG_GRUPO"
             ]
@@ -1863,6 +1986,9 @@
           "descripcion": "La operación en visitas: qué se hizo, qué falta y dónde se atasca.",
           "quien": "Coordinación y jefaturas.",
           "requiere": {
+            "pantallas": [
+              "ma-fichas-ingreso"
+            ],
             "permisos": [
               "MA_COORDINACION_ACCESO"
             ]
@@ -1899,6 +2025,9 @@
           "descripcion": "Seguimiento en tiempo real de los muestreadores en terreno: quién está en ruta, en pausa, terminó o no tiene señal. También permite ver días anteriores.",
           "quien": "Coordinación y jefaturas.",
           "requiere": {
+            "pantallas": [
+              "ma-hoy-en-vivo"
+            ],
             "permisos": [
               "AI_MA_HOY_EN_VIVO"
             ]
@@ -1932,10 +2061,13 @@
         {
           "id": "usuarios-gem",
           "titulo": "Usuarios GEM",
-          "ruta": "Admin. Info › Medio Ambiente › Usuarios GEM",
+          "ruta": "Medio Ambiente › Usuarios GEM",
           "descripcion": "Administra las cuentas del área GEM MaM: crear, editar, habilitar o deshabilitar usuarios y definir qué empresas ve cada uno.",
           "quien": "Administración de Medio Ambiente.",
           "requiere": {
+            "pantallas": [
+              "admin-usuarios-gem"
+            ],
             "permisos": [
               "GEM_USUARIOS"
             ]
@@ -1993,6 +2125,9 @@
           "descripcion": "Correos a los que va el FoMa de cada centro, los correos escritos en terreno que esperan confirmación y la copia interna del FoMa.",
           "quien": "Administración de Medio Ambiente.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "GEM_USUARIOS"
             ]
@@ -2050,20 +2185,6 @@
       "id": "equipos",
       "titulo": "Equipos y verificaciones",
       "descripcion": "Inventario de los equipos de Medio Ambiente, su ingreso, traspasos, puestas en marcha, verificaciones, fichas y documentos, además de la ficha de cada muestreador. Se entra por Gestión de Calidad › Medio Ambiente › Equipos (y › Técnicos para los muestreadores).",
-      "requiere": {
-        "permisos": [
-          "AI_MA_CREAR_EQUIPO",
-          "EQ_CONSULTA_ALCANCE",
-          "GC_ACCESO",
-          "GC_EQUIPOS",
-          "GC_PM_FIRMA_CALIDAD",
-          "GC_PM_FIRMA_TECNICA",
-          "GC_VERIF_TEMP",
-          "MA_A_GEST_EQUIPO",
-          "MA_MUESTREADORES",
-          "MA_VERIF_TERRENO"
-        ]
-      },
       "pantallas": [
         {
           "id": "equipos-hub",
@@ -2072,14 +2193,8 @@
           "descripcion": "Panel de tarjetas con todas las secciones de equipos que su rol puede usar. Las tarjetas se agrupan en Equipos, Verificaciones y Documentación.",
           "quien": "Gestión de Calidad, Área Técnica de Medio Ambiente y el muestreador de sede (solo consulta de sus equipos).",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "EQ_CONSULTA_ALCANCE",
-              "GC_PM_FIRMA_CALIDAD",
-              "GC_VERIF_TEMP",
-              "MA_VERIF_TERRENO"
+            "pantallas": [
+              "gc-hub-mam"
             ]
           },
           "tareas": [
@@ -2109,11 +2224,8 @@
           "descripcion": "Lista de todos los equipos con su código, tipo, sede, estado, vigencia, responsable y documento. Desde aquí se abren sus fichas, se editan, se cambian de estado y se revisan las solicitudes de los equipos.",
           "quien": "Gestión de Calidad y Área Técnica de Medio Ambiente. El muestreador de sede la usa solo para consultar sus equipos.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "EQ_CONSULTA_ALCANCE"
+            "pantallas": [
+              "admin-equipos-gestion"
             ]
           },
           "tareas": [
@@ -2166,7 +2278,12 @@
                 "En la ventana «Actualizar equipo», revise las observaciones anteriores y escriba la «Observación de esta actualización» (obligatoria, después de la fecha).",
                 "Presione «Actualizar»."
               ],
-              "resultado": "Aparece «Equipo actualizado correctamente». La observación se agrega al equipo y queda una versión nueva en su historial."
+              "resultado": "Aparece «Equipo actualizado correctamente». La observación se agrega al equipo y queda una versión nueva en su historial.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_EDITAR_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Volver a una versión anterior del equipo",
@@ -2175,7 +2292,12 @@
                 "En «Historial de Versiones», busque la versión que necesita.",
                 "Presione «Habilitar» en esa fila."
               ],
-              "resultado": "Aparece «Versión … habilitada correctamente.»"
+              "resultado": "Aparece «Versión … habilitada correctamente.»",
+              "requiere": {
+                "permisos": [
+                  "EQ_HISTORY"
+                ]
+              }
             },
             {
               "titulo": "Poner un equipo Fuera de Servicio u Operativo",
@@ -2185,7 +2307,13 @@
                 "Si el equipo es el equipo asociado de otros equipos operativos, lea la advertencia: esos equipos también se ven afectados.",
                 "Presione «Confirmar»."
               ],
-              "resultado": "Aparece «Equipo puesto como Fuera de Servicio» (u «Operativo»)."
+              "resultado": "Aparece «Equipo puesto como Fuera de Servicio» (u «Operativo»).",
+              "requiere": {
+                "permisos": [
+                  "EQ_ACTIVAR",
+                  "EQ_DESACTIVAR"
+                ]
+              }
             },
             {
               "titulo": "Habilitar un equipo no operativo para la verificación de temperatura",
@@ -2193,7 +2321,12 @@
                 "En el menú de «Acciones» de un equipo que mide temperatura y no está operativo, elija «Habilitar para verificación de T°».",
                 "Presione el botón de confirmación de la ventana."
               ],
-              "resultado": "El equipo aparece en Verificación de Temperatura y se le pueden crear fichas. Para revertirlo, elija «Quitar habilitación para verificación de T°»."
+              "resultado": "El equipo aparece en Verificación de Temperatura y se le pueden crear fichas. Para revertirlo, elija «Quitar habilitación para verificación de T°».",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_EDITAR_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Revisar una solicitud de equipos (dar de baja, reactivar, traspaso, pérdida u otra)",
@@ -2206,7 +2339,13 @@
                 "Si está pendiente de Calidad y es pérdida, problema o revisión, presione «Aprobar Final». En «Resolución Final de Calidad» escriba la «Observación de Calidad» (obligatoria), ajuste «Actualizar Vigencia» si aparece y presione «Aprobar Final».",
                 "Si es un equipo nuevo o un traspaso, se abre el formulario del equipo con los datos de la solicitud: revíselo y guárdelo."
               ],
-              "resultado": "La solicitud avanza a la siguiente etapa o queda aprobada, y el equipo se actualiza."
+              "resultado": "La solicitud avanza a la siguiente etapa o queda aprobada, y el equipo se actualiza.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_SOLICITUDES",
+                  "MA_A_GEST_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Rechazar una solicitud de equipos",
@@ -2215,7 +2354,13 @@
                 "En «Motivo de Rechazo», escriba el «Feedback / Observaciones». Es obligatorio.",
                 "Presione «Confirmar Rechazo»."
               ],
-              "resultado": "Aparece «Rechazo completado»."
+              "resultado": "Aparece «Rechazo completado».",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_SOLICITUDES",
+                  "MA_A_GEST_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Aplicar en el equipo una solicitud aceptada",
@@ -2224,7 +2369,13 @@
                 "Revise «Qué hay que cambiar» y los datos del equipo.",
                 "Presione «Actualizar» (o «Ahora no» para dejarla para después)."
               ],
-              "resultado": "Aparece «Equipo actualizado». Si era un traspaso, se abre la ficha de entrega (OI-FoGe-36) con el nuevo responsable."
+              "resultado": "Aparece «Equipo actualizado». Si era un traspaso, se abre la ficha de entrega (OI-FoGe-36) con el nuevo responsable.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_SOLICITUDES",
+                  "MA_A_GEST_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Marcar como realizada una solicitud pendiente del equipo",
@@ -2232,7 +2383,13 @@
                 "Si en la columna «Alerta» aparece el triángulo amarillo, presiónelo.",
                 "En «Solicitudes Pendientes», presione «Realizar» en la solicitud que corresponda.",
                 "Presione «Cerrar»."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "AI_MA_SOLICITUDES",
+                  "MA_A_GEST_EQUIPO"
+                ]
+              }
             },
             {
               "titulo": "Exportar o analizar el inventario en Excel",
@@ -2240,7 +2397,12 @@
                 "Presione «Exportar inventario» para bajar el inventario OI-FoGe-21, o «Exportar temperaturas» para el resumen de verificaciones intermedias de T°.",
                 "Para un reporte filtrado, presione «Exportar», elija «Estado», «Responsable», «Desde (Vigencia)», «Hasta (Vigencia)», «Tipo de Equipo» y «Ubicación», y presione «Descargar Reporte».",
                 "Para comparar un Excel con el sistema, presione «Subir y Analizar Excel», arrastre o elija el archivo (.xlsx, hasta 10 MB) y presione «Analizar». El sistema detecta solo si es el Inventario de Equipos o el Resumen de Temperaturas."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "EQ_EXP"
+                ]
+              }
             },
             {
               "titulo": "Ver el plan y el calendario de revisiones",
@@ -2303,8 +2465,8 @@
           "descripcion": "Formulario por pasos para ingresar un equipo al inventario. El código se genera solo. Si el tipo de equipo no existe, se puede registrar como tipo nuevo.",
           "quien": "Gestión de Calidad (quien tiene permiso para crear equipos).",
           "requiere": {
-            "permisos": [
-              "AI_MA_CREAR_EQUIPO"
+            "pantallas": [
+              "gc-nuevo-equipo"
             ]
           },
           "tareas": [
@@ -2357,10 +2519,8 @@
           "descripcion": "Lista de las fichas de entrega (OI-FoGe-36) de cada traspaso, con el estado de sus firmas. Desde aquí se inicia un traspaso nuevo y se anula uno en proceso.",
           "quien": "Gestión de Calidad y Área Técnica de Medio Ambiente.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
+            "pantallas": [
+              "gc-traspasos"
             ]
           },
           "tareas": [
@@ -2439,10 +2599,8 @@
           "descripcion": "Indicadores de equipos, verificaciones de temperatura, puestas en marcha, caudal, traspasos y documentación.",
           "quien": "Gestión de Calidad y Área Técnica de Medio Ambiente.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
+            "pantallas": [
+              "gc-dashboard-equipos"
             ]
           },
           "tareas": [
@@ -2484,11 +2642,8 @@
           "descripcion": "Calendario mensual con los equipos que vencen cada día, con alertas por proximidad.",
           "quien": "Gestión de Calidad, Área Técnica y el muestreador de sede (solo sus equipos).",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "EQ_CONSULTA_ALCANCE"
+            "pantallas": [
+              "gc-calendario-vencimientos"
             ]
           },
           "tareas": [
@@ -2543,12 +2698,8 @@
           "descripcion": "Registro de la recepción, puesta en marcha y verificación de un equipo. La realiza un área y la aprueba la otra (Área Técnica de Medio Ambiente y Gestión de Calidad). Aprobada, queda en el historial del equipo y en el Archivo de Fichas.",
           "quien": "Área Técnica de Medio Ambiente (realiza y firma) y Gestión de Calidad (aprueba o da el visto bueno). El muestreador la rellena desde ADL SAMPLING cuando recibe un equipo.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "GC_PM_FIRMA_TECNICA",
-              "GC_PM_FIRMA_CALIDAD"
+            "pantallas": [
+              "gc-puesta-marcha"
             ]
           },
           "tareas": [
@@ -2701,7 +2852,13 @@
               "p": "¿El muestreador puede firmar por Medio Ambiente?",
               "r": "Sí. En «Quién firma por Medio Ambiente» elija un muestreador con competencias y firme con él, incluso con su celular."
             }
-          ]
+          ],
+          "rutas": {
+            "medio_ambiente": "Medio Ambiente › Puesta en Marcha"
+          },
+          "capitulos": {
+            "medio_ambiente": "fichas-terreno"
+          }
         },
         {
           "id": "equipos-temperatura",
@@ -2710,8 +2867,8 @@
           "descripcion": "Verificación intermedia de temperatura de los equipos, por periodo (campaña). Se crean las fichas, se llenan las lecturas, firma el muestreador y Gestión de Calidad da el V°B°. Recién con el V°B° se registra en el equipo.",
           "quien": "Área Técnica y muestreadores (llenan y firman), Gestión de Calidad (V°B° y errores de patrón). El muestreador de sede ve solo las fichas de sus sedes.",
           "requiere": {
-            "permisos": [
-              "GC_VERIF_TEMP"
+            "pantallas": [
+              "gc-verificacion-temperatura"
             ]
           },
           "tareas": [
@@ -2758,7 +2915,12 @@
                 "Elija cómo firma: «Firmar con celular» (escanee el código con el celular del muestreador, firme con el dedo y presione «Grabar firma»), «Firmar aquí» o «Firma registrada».",
                 "Presione «Firmar y registrar en el equipo»."
               ],
-              "resultado": "Aparece «Ficha de … firmada». La ficha queda «Pendiente V°B° Calidad»."
+              "resultado": "Aparece «Ficha de … firmada». La ficha queda «Pendiente V°B° Calidad».",
+              "requiere": {
+                "permisos": [
+                  "GC_VERIF_TEMP_FIRMAR"
+                ]
+              }
             },
             {
               "titulo": "Dar el V°B° o rechazar (Gestión de Calidad)",
@@ -2768,7 +2930,12 @@
                 "Para aprobar, presione «Dar V°B.».",
                 "Para rechazar, presione «Rechazar», escriba el «Motivo del rechazo (obligatorio)» y presione «Rechazar ficha»."
               ],
-              "resultado": "Con el V°B° aparece «V°B° registrado: … quedó actualizado» y la ficha queda «Firmada» en el equipo. Al rechazar, la ficha queda «Rechazada» y se crea otra en borrador con los mismos datos para corregirla. Se avisa a quien la creó, al Área Técnica y al muestreador."
+              "resultado": "Con el V°B° aparece «V°B° registrado: … quedó actualizado» y la ficha queda «Firmada» en el equipo. Al rechazar, la ficha queda «Rechazada» y se crea otra en borrador con los mismos datos para corregirla. Se avisa a quien la creó, al Área Técnica y al muestreador.",
+              "requiere": {
+                "permisos": [
+                  "GC_VERIF_TEMP_VOBO"
+                ]
+              }
             },
             {
               "titulo": "Corregir, anular o eliminar una ficha",
@@ -2789,7 +2956,12 @@
                 "Escriba la «Observación del nuevo certificado» y presione «Guardar».",
                 "Para corregir el registro vigente, presione el lápiz, cambie el valor, escriba el «Motivo de la corrección» y guarde."
               ],
-              "resultado": "Aparece «Registro guardado y equipo patrón actualizado». Las correcciones quedan en la auditoría."
+              "resultado": "Aparece «Registro guardado y equipo patrón actualizado». Las correcciones quedan en la auditoría.",
+              "requiere": {
+                "permisos": [
+                  "GC_VERIF_TEMP_PATRON"
+                ]
+              }
             },
             {
               "titulo": "Recargar la lista",
@@ -2851,12 +3023,8 @@
           "descripcion": "Verificación intermedia semestral (±10 %) de las sondas de caudal contra el molinete de referencia. La hace el Área Técnica y Gestión de Calidad da el V°B°; recién ahí se aplica al equipo.",
           "quien": "Área Técnica de Medio Ambiente (registra y envía) y Gestión de Calidad (V°B°).",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "GC_PM_FIRMA_TECNICA",
-              "GC_PM_FIRMA_CALIDAD"
+            "pantallas": [
+              "gc-verificacion-caudal"
             ]
           },
           "tareas": [
@@ -2891,7 +3059,12 @@
                 "Firme en el campo «V°B°» (dibujando o con su firma registrada).",
                 "Presione «Dar V°B°»."
               ],
-              "resultado": "Aparece «V°B° registrado: la verificación quedó en el equipo» y se fija su próxima verificación. Si no cumple, el equipo pasa a Fuera de Servicio hasta corregirse y verificarse de nuevo."
+              "resultado": "Aparece «V°B° registrado: la verificación quedó en el equipo» y se fija su próxima verificación. Si no cumple, el equipo pasa a Fuera de Servicio hasta corregirse y verificarse de nuevo.",
+              "requiere": {
+                "permisos": [
+                  "GC_CAUDAL_VOBO"
+                ]
+              }
             },
             {
               "titulo": "Rechazar una verificación (Gestión de Calidad)",
@@ -2900,7 +3073,12 @@
                 "Presione «Rechazar».",
                 "Escriba el «Motivo del rechazo (obligatorio)» y confirme."
               ],
-              "resultado": "El equipo no cambia. Queda rechazada con el motivo y se crea otra en borrador con los mismos datos para que el Área Técnica la corrija. Se avisa a quien la creó y al Área Técnica."
+              "resultado": "El equipo no cambia. Queda rechazada con el motivo y se crea otra en borrador con los mismos datos para que el Área Técnica la corrija. Se avisa a quien la creó y al Área Técnica.",
+              "requiere": {
+                "permisos": [
+                  "GC_CAUDAL_VOBO"
+                ]
+              }
             },
             {
               "titulo": "Anular una verificación",
@@ -2945,7 +3123,13 @@
           "notas": [
             "El grado de correlación del índice se muestra como Perfecto, Excelente, Buena, Regular o Mala.",
             "«Ver formato de ficha» muestra el OI-FoGe-30 en blanco."
-          ]
+          ],
+          "rutas": {
+            "medio_ambiente": "Medio Ambiente › Verificación Caudal"
+          },
+          "capitulos": {
+            "medio_ambiente": "fichas-terreno"
+          }
         },
         {
           "id": "equipos-terreno",
@@ -2954,11 +3138,8 @@
           "descripcion": "Consulta de las fichas OI-FoGe-26 de verificación intermedia de los equipos usados en el muestreo. Las completa y firma el muestreador; aquí solo se revisan.",
           "quien": "Gestión de Calidad y Área Técnica (solo consulta).",
           "requiere": {
-            "permisos": [
-              "MA_VERIF_TERRENO",
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
+            "pantallas": [
+              "gc-verif-equipos-campo"
             ]
           },
           "tareas": [
@@ -2996,11 +3177,8 @@
           "descripcion": "Consulta de las fichas OI-FoMa-03 de verificación del muestreador automático (MAU) y de la sonda de caudal usados en el muestreo. Las completa y firma el muestreador.",
           "quien": "Gestión de Calidad y Área Técnica (solo consulta).",
           "requiere": {
-            "permisos": [
-              "MA_VERIF_TERRENO",
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
+            "pantallas": [
+              "gc-verif-mau"
             ]
           },
           "tareas": [
@@ -3039,11 +3217,8 @@
           "descripcion": "Consulta de las fichas OI-FoMa-19: chequeo de seguridad, RILES e implementos de muestreo. Las completa y firma el muestreador.",
           "quien": "Gestión de Calidad y Área Técnica (solo consulta).",
           "requiere": {
-            "permisos": [
-              "MA_VERIF_TERRENO",
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
+            "pantallas": [
+              "gc-lista-materiales"
             ]
           },
           "tareas": [
@@ -3078,11 +3253,8 @@
           "descripcion": "Todas las fichas guardadas de los equipos (ficha técnica, historial, entrega, recepción y puesta en marcha, verificación de sonda caudal), consultables por año de vigencia.",
           "quien": "Gestión de Calidad, Área Técnica y quien hace verificaciones de temperatura.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO",
-              "GC_VERIF_TEMP"
+            "pantallas": [
+              "gc-archivo-fichas"
             ]
           },
           "tareas": [
@@ -3109,7 +3281,13 @@
                 "En «Anular ficha guardada», escriba el «Motivo (obligatorio)».",
                 "Confirme."
               ],
-              "resultado": "La ficha queda registrada como «Anulada», con su motivo y fecha."
+              "resultado": "La ficha queda registrada como «Anulada», con su motivo y fecha.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_EDITAR_EQUIPO",
+                  "GC_EQUIPOS"
+                ]
+              }
             },
             {
               "titulo": "Recargar el archivo",
@@ -3146,11 +3324,7 @@
           "descripcion": "Versión, fecha de vigencia y fecha de revisión del encabezado de cada formulario, tal como salen en los PDF. También genera el Programa de Mantención y Calibración Externa (OI-FoGe-23).",
           "quien": "Gestión de Calidad.",
           "requiere": {
-            "permisos": [
-              "GC_ACCESO",
-              "GC_EQUIPOS",
-              "MA_A_GEST_EQUIPO"
-            ]
+            "calidad": true
           },
           "tareas": [
             {
@@ -3212,9 +3386,8 @@
           "descripcion": "Lista de los muestreadores con su contacto, estado, firma digital y competencias. Desde aquí se crean, editan, dan de baja o de alta, y se abre su perfil con rendimiento, agenda y documentos.",
           "quien": "Gestión de Calidad y jefaturas de Medio Ambiente.",
           "requiere": {
-            "permisos": [
-              "MA_MUESTREADORES",
-              "GC_ACCESO"
+            "pantallas": [
+              "admin-muestreadores"
             ]
           },
           "tareas": [
@@ -3235,7 +3408,12 @@
                 "Si quiere, adjunte respaldos en «Documentos / Certificados».",
                 "Presione «Guardar Muestreador»."
               ],
-              "resultado": "Aparece «Muestreador creado correctamente»."
+              "resultado": "Aparece «Muestreador creado correctamente».",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_CREAR_NUEVO_MUESTREADOR"
+                ]
+              }
             },
             {
               "titulo": "Editar un muestreador",
@@ -3244,14 +3422,25 @@
                 "Cambie los datos. Para cambiar la clave, presione «Cambiar clave» y escriba la nueva (5 a 6 caracteres); si no, se conserva la actual.",
                 "Presione «Guardar Muestreador»."
               ],
-              "resultado": "Aparece «Muestreador actualizado correctamente»."
+              "resultado": "Aparece «Muestreador actualizado correctamente».",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_EDITAR_MUESTREADOR"
+                ]
+              }
             },
             {
               "titulo": "Marcar En entrenamiento u Operativo",
               "pasos": [
                 "Presione la etiqueta de estado del muestreador («En entrenamiento» u «Operativo»)."
               ],
-              "resultado": "Aparece «Marcado como Operativo» o «Marcado En entrenamiento»."
+              "resultado": "Aparece «Marcado como Operativo» o «Marcado En entrenamiento».",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_EDITAR_MUESTREADOR",
+                  "MU_ENTRENAMIENTO"
+                ]
+              }
             },
             {
               "titulo": "Dar de baja a un muestreador",
@@ -3261,7 +3450,12 @@
                 "Elija a dónde pasan sus equipos: «Traspaso a Base» (elija la «Base de destino»), «A Compañero» (elija el «Muestreador de destino») o «Manual» (elija el destino de cada equipo).",
                 "Presione «Confirmar Baja»."
               ],
-              "resultado": "El muestreador queda inactivo y sus equipos pasan al destino elegido."
+              "resultado": "El muestreador queda inactivo y sus equipos pasan al destino elegido.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_DESHABILITAR_MUESTREADOR"
+                ]
+              }
             },
             {
               "titulo": "Dar de alta a un muestreador",
@@ -3269,7 +3463,12 @@
                 "En el menú de la fila de un muestreador inactivo, elija «Habilitar muestreador» (o el botón «Alta»).",
                 "Confirme en «Confirmar Habilitación»."
               ],
-              "resultado": "Aparece «Muestreador habilitado correctamente». Podrá ser asignado a nuevas fichas."
+              "resultado": "Aparece «Muestreador habilitado correctamente». Podrá ser asignado a nuevas fichas.",
+              "requiere": {
+                "permisos": [
+                  "AI_MA_DESHABILITAR_MUESTREADOR"
+                ]
+              }
             },
             {
               "titulo": "Ver el perfil y el rendimiento",
@@ -3279,14 +3478,25 @@
                 "Revise «Asignadas», «Ejecutadas», «Pendientes», «No realizadas», «Km recorridos» y «Horas trabajadas».",
                 "Cambie de pestaña: «Rendimiento», «Agenda» o «Documentos».",
                 "En «Rendimiento» o «Agenda», presione «Exportar CSV» para descargar los datos."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "MU_PERFIL"
+                ]
+              }
             },
             {
               "titulo": "Gestionar competencias y solicitudes",
               "pasos": [
                 "En el menú de la fila, elija «Gestionar Competencias» para asignar o quitar competencias.",
                 "Elija «Ver solicitudes» para revisar las solicitudes del muestreador."
-              ]
+              ],
+              "requiere": {
+                "permisos": [
+                  "MU_COMPETENCIAS",
+                  "MU_SOLICITUDES"
+                ]
+              }
             },
             {
               "titulo": "Exportar la lista y recargar",
@@ -3299,7 +3509,13 @@
           "notas": [
             "Cada acción depende de su permiso: crear, editar, deshabilitar, competencias, solicitudes, perfil, entrenamiento y exportar tienen permisos propios.",
             "Presione la firma del muestreador para verla ampliada."
-          ]
+          ],
+          "rutas": {
+            "medio_ambiente": "Medio Ambiente › Muestreadores"
+          },
+          "capitulos": {
+            "medio_ambiente": "fichas-terreno"
+          }
         }
       ]
     },
@@ -3307,9 +3523,6 @@
       "id": "calidad",
       "titulo": "Sistema de gestión de calidad",
       "descripcion": "Exclusivo del área de Gestión de Calidad. Reúne el dashboard de calidad, las quejas y apelaciones (NCh-ISO/IEC 17025 cl. 7.9), el listado OI-FoGe-06, el programa anual y las auditorías internas, las acciones correctivas OI-FoGe-02 y los documentos protegidos de consulta.",
-      "requiere": {
-        "calidad": true
-      },
       "pantallas": [
         {
           "id": "calidad-dashboard",
@@ -3855,13 +4068,6 @@
       "id": "contrataciones",
       "titulo": "Contrataciones",
       "descripcion": "La ruta de ingreso y capacitación de cada persona que entra a ADL, en 11 pasos: de la entrevista a la entrega de competencia y su monitoreo anual. Cada paso tiene sus formularios OI-FoGe-Rhu y su documento firmado.",
-      "requiere": {
-        "permisos": [
-          "GC_ACCESO",
-          "GC_EQUIPOS",
-          "MA_A_GEST_EQUIPO"
-        ]
-      },
       "pantallas": [
         {
           "id": "contrataciones-general",
@@ -4160,7 +4366,10 @@
                 "En la ventana, revise los campos que se corrigen y escriba el «Motivo de la enmienda» (obligatorio, al menos 10 caracteres): qué estaba mal y por qué se corrige.",
                 "Presione «Confirmar enmienda»."
               ],
-              "resultado": "El formulario queda corregido y sigue completo, con su fecha original; el proceso no cambia de paso. Bajo el formulario aparece «Enmiendas» con la fecha, quién la hizo, el motivo y los campos corregidos, y el aviso «Enmendado» junto a «Completado»."
+              "resultado": "El formulario queda corregido y sigue completo, con su fecha original; el proceso no cambia de paso. Bajo el formulario aparece «Enmiendas» con la fecha, quién la hizo, el motivo y los campos corregidos, y el aviso «Enmendado» junto a «Completado».",
+              "requiere": {
+                "areaCalidad": true
+              }
             },
             {
               "titulo": "Ver a los muestreadores operativos",
@@ -4179,7 +4388,10 @@
                 "Escriba el nombre completo (obligatorio), el RUT y el correo. Presione «Agregar».",
                 "Se abre su proceso: use «Cargar documentos» para subir sus fichas firmadas."
               ],
-              "resultado": "La persona queda con la etiqueta «Ya trabajaba», como «Competente · en monitoreo» y sin documentos. Si ya estaba registrada en ese cargo (mismo RUT o, sin RUT, mismo nombre), se avisa y no se duplica."
+              "resultado": "La persona queda con la etiqueta «Ya trabajaba», como «Competente · en monitoreo» y sin documentos. Si ya estaba registrada en ese cargo (mismo RUT o, sin RUT, mismo nombre), se avisa y no se duplica.",
+              "requiere": {
+                "areaCalidad": true
+              }
             },
             {
               "titulo": "Cargar los documentos de un registro previo",
@@ -4190,7 +4402,10 @@
                 "Revise «Formularios guardados»: cada hoja fue al formulario cuyo código trae impreso (OI-FoGe-Rhu-XX), y se indica cuántas firmas o huellas pasaron a la copia digital.",
                 "Si quedan «Hojas sin asignar» (no se vio el código, o es de otro cargo), márquelas, elija el formulario y presione «Guardar»; o presione «Descartar» si no corresponden."
               ],
-              "resultado": "Cada formulario queda con su documento (la foto como evidencia) y una copia digital completa: nombre, RUT y cargo vienen del proceso, y las firmas y huellas se copian de la hoja. Esas firmas solo se ven en ese formulario; no se guardan como firma registrada de nadie."
+              "resultado": "Cada formulario queda con su documento (la foto como evidencia) y una copia digital completa: nombre, RUT y cargo vienen del proceso, y las firmas y huellas se copian de la hoja. Esas firmas solo se ven en ese formulario; no se guardan como firma registrada de nadie.",
+              "requiere": {
+                "areaCalidad": true
+              }
             }
           ],
           "estados": [
@@ -4231,12 +4446,6 @@
       "id": "biologia-molecular",
       "titulo": "Biología Molecular",
       "descripcion": "Consulta de los resultados de Biología Molecular del laboratorio (casos, matrices, agentes, CT y resultados) y su exportación a Excel. Incluye la consulta de los registros históricos 2006-2016.",
-      "requiere": {
-        "permisos": [
-          "BM_ACCESO",
-          "INF_ACCESO"
-        ]
-      },
       "pantallas": [
         {
           "id": "bm-consulta",
@@ -4245,6 +4454,9 @@
           "descripcion": "Muestra los análisis de Biología Molecular de Puerto Montt en un rango de fechas de muestreo. Permite filtrarlos, ver el detalle de cada caso y descargarlos en Excel.",
           "quien": "Personal del laboratorio y quienes necesitan revisar resultados de Biología Molecular.",
           "requiere": {
+            "pantallas": [
+              "bm-consulta"
+            ],
             "permisos": [
               "BM_ACCESO"
             ]
@@ -4398,16 +4610,6 @@
       "id": "facturacion",
       "titulo": "Facturación",
       "descripcion": "Facturación de Medio Ambiente: desde los casos con informe emitido hasta la pre-factura, la orden de compra (OC) y la HES, la emisión en el Sistema de Ventas y el registro del pago. También incluye las cotizaciones y la configuración de la UF y de los clientes.",
-      "requiere": {
-        "permisos": [
-          "FAC_COTIZACIONES_VER",
-          "FAC_DASHBOARD",
-          "FAC_OC_REGISTRAR",
-          "FAC_PREFACTURAS_VER",
-          "FAC_PROCESAR",
-          "FAC_UF_ADMIN"
-        ]
-      },
       "pantallas": [
         {
           "id": "fac-recorrido",
@@ -4471,7 +4673,12 @@
             "El paso a «Emitida» es automático: ADL One revisa periódicamente el Sistema de Ventas. No hay que escribir el folio a mano.",
             "El pago no llega solo: siempre se marca a mano en el estado de cuenta.",
             "Algunas acciones necesitan un permiso adicional (crear, corregir o anular pre-facturas; generar PDF; enviar por email; emitir; marcar pagos). Si no ve un botón o recibe un aviso de permiso, pídalo a Informática según su permiso."
-          ]
+          ],
+          "requiere": {
+            "permisos": [
+              "FAC_ACCESO"
+            ]
+          }
         },
         {
           "id": "fac-dashboard",
@@ -4996,11 +5203,6 @@
       "id": "facturacion-salud",
       "titulo": "Facturación Salud",
       "descripcion": "Facturación de los casos del área de Salud. El recorrido tiene cuatro pasos: valorizar los casos y crear las facturas; completar cada factura (montos, número, datos para el emisor y órdenes de compra); registrar otras ventas y notas de crédito o débito; y generar el archivo para el emisor de documentos electrónicos.",
-      "requiere": {
-        "permisos": [
-          "FAC_SALUD_ACCESO"
-        ]
-      },
       "pantallas": [
         {
           "id": "fs-dashboard",
@@ -5393,16 +5595,6 @@
       "id": "administracion",
       "titulo": "Administración del sistema (Informática)",
       "descripcion": "Herramientas del área de Informática: usuarios, roles y permisos, avisos y correos, tipos de solicitud, menú lateral, tablas maestras y revisión de registros duplicados.",
-      "requiere": {
-        "permisos": [
-          "AI_ACCESO",
-          "INF_ACCESO",
-          "INF_NOTIF",
-          "INF_ROLES",
-          "INF_SOLICITUDES",
-          "INF_USUARIOS"
-        ]
-      },
       "pantallas": [
         {
           "id": "admin-hub",
@@ -5411,6 +5603,9 @@
           "descripcion": "Portada de administración. Muestra solo las áreas que su rol puede administrar, agrupadas en «Laboratorios y áreas técnicas» y «Gestión y soporte».",
           "quien": "Responsables de área y personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "AI_ACCESO",
               "INF_ACCESO"
@@ -5439,6 +5634,9 @@
           "descripcion": "Centro de control, seguridad y configuración técnica del sistema. Reúne las herramientas de administración en tarjetas.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_ACCESO"
             ]
@@ -5464,6 +5662,9 @@
           "descripcion": "Crea y edita las cuentas de acceso del personal, define su contraseña y les asigna roles. También habilita o deshabilita cuentas.",
           "quien": "Personal de Informática que administra las cuentas.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_USUARIOS"
             ]
@@ -5570,6 +5771,9 @@
           "descripcion": "Crea y edita los roles (perfiles de acceso) y define qué permisos tiene cada uno. Lo que ve y puede hacer cada persona depende de esto.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_ROLES"
             ]
@@ -5636,6 +5840,9 @@
           "descripcion": "Define, para cada evento del sistema, por qué canal se avisa (correo o campanita en la aplicación) y a quién.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_NOTIF"
             ]
@@ -5703,6 +5910,9 @@
           "descripcion": "Muestra quién recibe hoy cada aviso y permite afinar: elegir solo algunas personas dentro de un rol, o apagar el correo o el aviso web de alguien.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_NOTIF"
             ]
@@ -5778,6 +5988,9 @@
           "descripcion": "Lista los tipos de trámite (solicitudes) y permite habilitarlos, deshabilitarlos y definir quién puede crearlos, verlos, gestionarlos y derivarlos.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_SOLICITUDES"
             ]
@@ -5846,6 +6059,9 @@
           "descripcion": "Administra las unidades principales y los sub-enlaces del menú lateral: nombre, ícono, orden y permisos necesarios.",
           "quien": "Personal de Informática.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_ACCESO"
             ]
@@ -5903,6 +6119,9 @@
           "descripcion": "Las tablas de referencia que usa todo el sistema: clientes, contactos, cargos, opciones de la ficha, muestreadores, equipos, técnicas, normativas y más.",
           "quien": "Personal de Informática y responsables de mantener los datos de referencia.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_ACCESO"
             ]
@@ -5965,6 +6184,9 @@
           "descripcion": "Lista pares de empresas, servicios, centros y convenios que podrían estar repetidos. Nada se fusiona sin su decisión.",
           "quien": "Personal de Informática encargado de la calidad de los datos.",
           "requiere": {
+            "pantallas": [
+              "admin_informacion"
+            ],
             "permisos": [
               "INF_ACCESO"
             ]

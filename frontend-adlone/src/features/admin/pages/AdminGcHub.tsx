@@ -5,6 +5,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { HubGrid, type HubOption } from '../components/HubGrid';
 import { esAreaSistemaCalidad } from '../utils/areasRoles';
+import { equipoVisible } from '../utils/equiposVisibles';
 
 interface Props {
     onNavigate: (view: string) => void;
@@ -83,11 +84,6 @@ const OPCIONES_CALIDAD: HubOption[] = [
 
 export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => {
     const { hasPermission, user } = useAuth();
-
-    const GC_ACCESS = hasPermission('GC_ACCESO') || hasPermission('GC_EQUIPOS') || hasPermission('MA_A_GEST_EQUIPO');
-    // Rol «Muestreador Sede»: solo consulta sus equipos (el backend limita todo a su alcance). Ve el inventario, el
-    // calendario y la verificación de temperatura; nada más de Gestión de Calidad.
-    const SOLO_ALCANCE = !GC_ACCESS && hasPermission('EQ_CONSULTA_ALCANCE');
 
     const OPTIONS: HubOption[] = [
         {
@@ -181,28 +177,7 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
         },
     ];
 
-    const visibleOptions = OPTIONS.filter(opt => {
-        if (SOLO_ALCANCE) {
-            if (opt.id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
-            return opt.id === 'admin-equipos-gestion' || opt.id === 'gc-calendario-vencimientos';
-        }
-        if (opt.id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
-        // Mismo permiso de lectura que las fichas en el backend (permisoFichas).
-        if (opt.id === 'gc-archivo-fichas') return GC_ACCESS || hasPermission('GC_VERIF_TEMP');
-        if (opt.id === 'gc-nuevo-equipo') return GC_ACCESS && hasPermission('AI_MA_CREAR_EQUIPO');
-        // Puesta en Marcha y caudal: también quien firma por un área (Área Técnica crea y envía; la otra área aprueba).
-        if (opt.id === 'gc-puesta-marcha' || opt.id === 'gc-verificacion-caudal') return GC_ACCESS || hasPermission('GC_PM_FIRMA_CALIDAD'); // Área Técnica las tiene en la unidad Medio Ambiente
-        if (opt.id === 'gc-traspasos') return GC_ACCESS;
-        // Verificaciones de terreno: mientras la migración no cree el permiso, basta el acceso de Gestión de Calidad.
-        if (opt.id === 'gc-verif-equipos-campo' || opt.id === 'gc-verif-mau' || opt.id === 'gc-lista-materiales') {
-            return hasPermission('MA_VERIF_TERRENO') || GC_ACCESS;
-        }
-        if (opt.id === 'admin-equipos-gestion' || opt.id === 'gc-dashboard-equipos' || opt.id === 'gc-calendario-vencimientos') {
-            // RB-08: removido AI_MA_ADMIN_ACCESO
-            return GC_ACCESS;
-        }
-        return false;
-    });
+    const visibleOptions = OPTIONS.filter((opt) => equipoVisible(opt.id, hasPermission));
 
     if (seccion === 'cal') {
         return (
