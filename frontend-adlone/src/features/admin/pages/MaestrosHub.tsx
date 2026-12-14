@@ -78,6 +78,8 @@ interface MaestroConfig {
     labels?: { [fieldName: string]: string };
     /** Largo máximo que admite la base en cada campo de texto. */
     maxLengths?: { [fieldName: string]: number };
+    /** Columnas que no se editan aquí (se administran en otra pantalla). */
+    noEditables?: string[];
     /** Filas de sistema que no se muestran (p. ej. la fila vacía con id 0). */
     hiddenIds?: number[];
 }
@@ -434,6 +436,8 @@ export const MaestrosHub: React.FC<Props> = ({ onBack }) => {
             displayColumn: 'nombre',
             statusColumn: 'habilitado',
             summaryColumns: ['codigo', 'nombre', 'tipoequipo', 'sede', 'id_muestreador'],
+            // «Fijo / Portátil» lo define el tipo (Catálogo de equipos) y lo guarda el servidor: no se edita por equipo
+            noEditables: ['es_fijo'],
             lookups: {
                 id_muestreador: { tableName: 'mae_muestreador', idColumn: 'id_muestreador', displayColumn: 'nombre_muestreador' },
                 id_equipocatalogo: { tableName: 'mae_equipo_catalogo', idColumn: 'id_equipocatalogo', displayColumn: 'nombre', autofill: true },
@@ -491,7 +495,9 @@ export const MaestrosHub: React.FC<Props> = ({ onBack }) => {
             idName: 'id_equipocatalogo',
             area: 'tecnica',
             displayColumn: 'nombre',
-            summaryColumns: ['nombre', 'tipo_equipo', 'que_mide', 'unidad_medida_textual', 'unidad_medida_sigla']
+            summaryColumns: ['nombre', 'tipo_equipo', 'que_mide', 'unidad_medida_textual', 'unidad_medida_sigla'],
+            // Se cambia en el Catálogo de equipos, que además lo aplica a todos los equipos del tipo
+            noEditables: ['es_fijo'],
         },
         {
             id: 'tecnicas',

@@ -65,6 +65,8 @@ interface MaestroConfig {
     labels?: { [fieldName: string]: string };
     maxLengths?: { [fieldName: string]: number };
     hiddenIds?: number[];
+    /** Columnas que no se muestran ni se editan en el formulario (se administran en otra pantalla). */
+    noEditables?: string[];
 }
 
 interface Props {
@@ -439,7 +441,7 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
     const allDetailColumns = useMemo(() => {
         if (data.length === 0) return [];
         // Only exclude the PK id - everything else is editable
-        return Object.keys(data[0]).filter(key => key !== config.idName && key !== 'id');
+        return Object.keys(data[0]).filter(key => key !== config.idName && key !== 'id' && !config.noEditables?.includes(key));
     }, [data, config]);
 
     const needsDependency = useMemo(() =>
@@ -536,13 +538,7 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
                                     }
                                 }
 
-                                // Check if we need to auto-set es_fijo based on the new name
-                                const currentName = updatedForm.nombre || '';
-                                const fijos = ['MUESTREADOR AUTOMÁTICO', 'SONDA CAUDAL', 'SONDA PH/TEMPERATURA', 'BATERIA', 'POWER PACK', 'FILTRO', 'Pedestal'];
-                                const isFijoName = fijos.some(f => currentName.trim().toUpperCase() === f.toUpperCase());
-                                if ('es_fijo' in updatedForm) {
-                                    updatedForm.es_fijo = isFijoName;
-                                }
+                                // «Fijo / Portátil» viene del tipo en el catálogo (se copia arriba con el autollenado); aquí no se recalcula por nombre.
 
                                 setFormData(updatedForm);
                             }}
@@ -708,12 +704,7 @@ export const MaestroDataManager: React.FC<Props> = ({ config, onBack, extraTab }
                         value={formData[col] === null || formData[col] === undefined ? '' : String(formData[col])}
                         onChange={(e) => {
                             const newVal = e.currentTarget.value;
-                            const updatedForm = { ...formData, [col]: newVal };
-                            if (col === 'nombre' && 'es_fijo' in updatedForm) {
-                                const fijos = ['MUESTREADOR AUTOMÁTICO', 'SONDA CAUDAL', 'SONDA PH/TEMPERATURA', 'BATERIA', 'POWER PACK', 'FILTRO', 'Pedestal'];
-                                updatedForm.es_fijo = fijos.some(f => newVal.trim().toUpperCase() === f.toUpperCase());
-                            }
-                            setFormData(updatedForm);
+                            setFormData({ ...formData, [col]: newVal });
                         }}
                         className={icon ? 'pl-8' : undefined}
                     />

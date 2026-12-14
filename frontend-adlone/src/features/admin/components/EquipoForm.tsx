@@ -2152,6 +2152,21 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                                     : 'La define el tipo de equipo y se asigna automáticamente al guardar (también al subir el Excel). Se cambia para todo el tipo en el catálogo de equipos.'}
                                             />
                                         </label>
+                                        {/* «En compuestas» (fijo / portátil) la define el tipo en el catálogo de equipos: aquí solo se muestra. */}
+                                        <div className="flex items-center gap-2 text-sm">
+                                            <FieldLabel
+                                                label="En compuestas"
+                                                help="Fijo: queda instalado en el punto y ocupado hasta el retiro. Portátil: el muestreador lo puede usar en varios puntos de la misma visita. Lo define el tipo de equipo y se cambia en el catálogo de equipos."
+                                            />
+                                            <span className="font-medium">
+                                                {(() => {
+                                                    const f = nombreEnCatalogo && nombreEnCatalogo.es_fijo !== undefined && nombreEnCatalogo.es_fijo !== null
+                                                        ? !!nombreEnCatalogo.es_fijo
+                                                        : (formData.es_fijo === undefined || formData.es_fijo === null ? null : !!formData.es_fijo);
+                                                    return f === null ? 'Lo define el tipo en el catálogo' : (f ? 'Fijo' : 'Portátil');
+                                                })()}
+                                            </span>
+                                        </div>
                                         <label className="flex items-center gap-2">
                                             <Checkbox
                                                 checked={formData.informe === 'SI'}

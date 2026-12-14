@@ -142,6 +142,7 @@ export const EquipoDetalleLectura: React.FC<Props> = ({ equipo: e, onBack, aviso
                     ['¿Qué mide?', e.que_mide],
                     ['Unidad de medida', [e.unidad_medida_textual, e.unidad_medida_sigla ? `(${e.unidad_medida_sigla})` : ''].filter(Boolean).join(' ')],
                     ['Visible para muestreadores', siNo(e.visible_muestreador)],
+                    ['En compuestas', e.es_fijo === undefined || e.es_fijo === null ? '' : (e.es_fijo ? 'Fijo (queda instalado hasta el retiro)' : 'Portátil (se usa en varios puntos)')],
                     ['Incluir en informe', siNo(e.informe)],
                 ]} />
                 <Seccion titulo="Inventario" campos={[

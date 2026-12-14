@@ -28,6 +28,7 @@ import fs from 'fs';
 import path from 'path';
 import { visibilidadParaGuardar } from '../utils/visibilidadMuestreador.js';
 import { SQL_PUESTA_ABIERTA } from '../utils/puestaMarchaAbierta.js';
+import { fijoSegunTipo, esTipoFijo, hayFijoEnCatalogo } from '../utils/equipoFijo.js';
 
 // Un equipo asignado a un muestreador después de que éste ya tenía muestreos agendados debe aparecerle también en esos muestreos (y en la app ADL SAMPLING).
 // Se hace sin esperar y sin que un error afecte al guardado del equipo; además un proceso periódico (utils/scheduler.js) cubre cualquier otra vía.
@@ -419,6 +420,26 @@ const propagarVisibilidadDeTipo = async (pool, id) => {
     return r.recordset[0]?.n || 0;
 };
 
+/** Cambió «Fijo / Portátil» de un tipo en el catálogo: se aplica a todos sus equipos. Devuelve cuántos cambiaron. */
+const propagarFijoDeTipo = async (pool, id) => {
+    const r = await pool.request().input('id', sql.Int, Number(id)).query(`
+        UPDATE e SET e.es_fijo = c.es_fijo
+        FROM mae_equipo e
+        JOIN mae_equipo_catalogo c ON c.id_equipocatalogo = @id
+        WHERE c.es_fijo IS NOT NULL
+          AND e.es_fijo <> c.es_fijo
+          AND (
+                (LTRIM(RTRIM(ISNULL(c.sigla, ''))) <> ''
+                 AND (UPPER(LTRIM(RTRIM(e.sigla))) = UPPER(LTRIM(RTRIM(c.sigla)))
+                      OR UPPER(LEFT(e.codigo, CHARINDEX('.', e.codigo + '.') - 1)) = UPPER(LTRIM(RTRIM(c.sigla)))))
+             OR (LTRIM(RTRIM(ISNULL(c.sigla, ''))) = ''
+                 AND UPPER(LTRIM(RTRIM(e.tipoequipo))) = UPPER(LTRIM(RTRIM(c.tipo_equipo))))
+          );
+        SELECT @@ROWCOUNT AS n`);
+    return r.recordset[0]?.n || 0;
+};
+const flagFijo = (v) => (v === true || v === 1 || v === '1' || v === 'S' ? true : v === false || v === 0 || v === '0' || v === 'N' ? false : null);
+
 const hayVisibleEnCatalogo = async (pool) =>
     !!(await pool.request().query("SELECT COL_LENGTH('mae_equipo_catalogo', 'visible_muestreador') AS c")).recordset[0].c;
 const flagSNCatalogo = (v) => (v === 'S' || v === 'SI' || v === true ? 'S' : v === 'N' || v === 'NO' || v === false ? 'N' : null);
@@ -432,6 +453,7 @@ const registrarTipoEnCatalogo = async (pool, data) => {
         const conSigla = await hayColumnasCatalogo(pool);
         const conInfluencia = await hayInfluenciaEnCatalogo(pool);
         const conVisible = !!(await pool.request().query("SELECT COL_LENGTH('mae_equipo_catalogo', 'visible_muestreador') AS c")).recordset[0].c;
+        const conFijo = await hayFijoEnCatalogo(() => pool.request());
         await pool.request()
             .input('nombre', sql.NVarChar(200), nombre)
             .input('que_mide', sql.NVarChar(500), data.que_mide || null)
@@ -443,8 +465,9 @@ const registrarTipoEnCatalogo = async (pool, data) => {
             .input('infl', sql.NVarChar(20), String(data.influencia_significativa || '').trim() || null)
             .input('just', sql.NVarChar(1000), String(data.justificacion_influencia || '').trim().slice(0, 1000) || null)
             .input('vis', sql.Char(1), data.visible_muestreador === 'S' ? 'S' : 'N')
-            .query(`INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conSigla ? ', sigla, modalidad_control' : ''}${conInfluencia ? ', influencia_significativa, justificacion_influencia' : ''}${conVisible ? ', visible_muestreador' : ''})
-                    VALUES (@nombre, @que_mide, @umt, @ums, @tipo${conSigla ? ', @sigla, @mod' : ''}${conInfluencia ? ', @infl, @just' : ''}${conVisible ? ', @vis' : ''})`);
+            .input('fijo', sql.Bit, esTipoFijo(data.tipo) || esTipoFijo(nombre) ? 1 : 0)
+            .query(`INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conSigla ? ', sigla, modalidad_control' : ''}${conInfluencia ? ', influencia_significativa, justificacion_influencia' : ''}${conVisible ? ', visible_muestreador' : ''}${conFijo ? ', es_fijo' : ''})
+                    VALUES (@nombre, @que_mide, @umt, @ums, @tipo${conSigla ? ', @sigla, @mod' : ''}${conInfluencia ? ', @infl, @just' : ''}${conVisible ? ', @vis' : ''}${conFijo ? ', @fijo' : ''})`);
         logger.info(`Tipo de equipo nuevo agregado al catálogo: ${nombre}`);
     } catch (e) {
         logger.error('No se pudo registrar el tipo nuevo en el catálogo:', e);
@@ -524,6 +547,8 @@ export const equipoService = {
             const pool = await getConnection();
             const { nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo } = data;
             const conVisible = await hayVisibleEnCatalogo(pool);
+            const conFijo = await hayFijoEnCatalogo(() => pool.request());
+            const fijo = flagFijo(data.es_fijo);
 
             await pool.request()
                 .input('nombre', sql.NVARCHAR, nombre)
@@ -532,9 +557,10 @@ export const equipoService = {
                 .input('unidad_medida_sigla', sql.NVARCHAR, unidad_medida_sigla)
                 .input('tipo_equipo', sql.NVARCHAR, tipo_equipo)
                 .input('vis', sql.Char(1), flagSNCatalogo(data.visible_muestreador) || 'N')
+                .input('fijo', sql.Bit, (fijo ?? esTipoFijo(tipo_equipo)) ? 1 : 0)
                 .query(`
-                    INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conVisible ? ', visible_muestreador' : ''})
-                    VALUES (@nombre, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @tipo_equipo${conVisible ? ', @vis' : ''})
+                    INSERT INTO mae_equipo_catalogo (nombre, que_mide, unidad_medida_textual, unidad_medida_sigla, tipo_equipo${conVisible ? ', visible_muestreador' : ''}${conFijo ? ', es_fijo' : ''})
+                    VALUES (@nombre, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @tipo_equipo${conVisible ? ', @vis' : ''}${conFijo ? ', @fijo' : ''})
                 `);
             return { success: true };
         } catch (error) {
@@ -576,7 +602,16 @@ export const equipoService = {
                 equiposActualizados = await propagarVisibilidadDeTipo(pool, id);
                 if (equiposActualizados) logger.info(`Visible para muestreadores = ${vis} aplicado a ${equiposActualizados} equipos del tipo ${tipo_equipo || nombre}.`);
             }
-            return { success: true, equiposActualizados };
+            // «Fijo / Portátil» también es del tipo: si cambia, cambia en todos sus equipos (ADL SAMPLING lo usa para ocuparlos hasta el retiro).
+            const fijo = flagFijo(data.es_fijo);
+            let equiposFijoActualizados = 0;
+            if (fijo !== null && await hayFijoEnCatalogo(() => pool.request())) {
+                await pool.request().input('id', sql.INT, id).input('fijo', sql.Bit, fijo ? 1 : 0)
+                    .query('UPDATE mae_equipo_catalogo SET es_fijo = @fijo WHERE id_equipocatalogo = @id');
+                equiposFijoActualizados = await propagarFijoDeTipo(pool, id);
+                if (equiposFijoActualizados) logger.info(`${fijo ? 'Fijo' : 'Portátil'} aplicado a ${equiposFijoActualizados} equipos del tipo ${tipo_equipo || nombre}.`);
+            }
+            return { success: true, equiposActualizados, equiposFijoActualizados };
         } catch (error) {
             logger.error('Error in updateEquipoCatalogo service:', error);
             throw error;
@@ -734,6 +769,7 @@ export const equipoService = {
                     e.codigo,
                     e.nombre,
                     e.tipoequipo as tipo,
+                    CAST(ISNULL(e.es_fijo, 1) AS BIT) AS es_fijo,
                     e.sede as ubicacion,
                     FORMAT(e.Siguiente_verificacion, 'dd/MM/yyyy') as vigencia,
                     e.id_muestreador,
@@ -1135,6 +1171,7 @@ export const equipoService = {
                     e.codigo,
                     e.nombre,
                     e.tipoequipo as tipo,
+                    CAST(ISNULL(e.es_fijo, 1) AS BIT) AS es_fijo,
                     e.sede as ubicacion,
                     FORMAT(e.Siguiente_verificacion, 'dd/MM/yyyy') as vigencia,
                     e.id_muestreador,
@@ -1281,6 +1318,7 @@ export const equipoService = {
             request.input('codigo', sql.VarChar(8000), data.codigo);
             request.input('nombre', sql.VarChar(8000), data.nombre);
             request.input('tipoequipo', sql.VarChar(8000), data.tipo);
+            request.input('es_fijo', sql.Bit, (await fijoSegunTipo(await getConnection(), { codigo: data.codigo, sigla: data.sigla, tipo: data.tipo, nombre: data.nombre })) ? 1 : 0);
             request.input('sede', sql.VarChar(8000), data.ubicacion);
             request.input('fecha_vigencia', sql.Date, parseSqlDate(data.vigencia));
             request.input('id_muestreador', sql.Numeric(10, 0), data.id_muestreador || 0);
@@ -1346,13 +1384,13 @@ export const equipoService = {
                     sigla, correlativo, tienefc, error0, error15, error30, equipo_asociado,
                     observacion, visible_muestreador, que_mide, unidad_medida_textual, unidad_medida_sigla, informe, version,
                     Ultima_verificacion, Siguiente_verificacion, Plazo_Vigencia, Estado,
-                    fc0, fc15, fc30, proveedor, fecha_compra, documento_compra, n_documento_compra, valor_unitario, fecha_baja${invCols()}
+                    fc0, fc15, fc30, proveedor, fecha_compra, documento_compra, n_documento_compra, valor_unitario, fecha_baja, es_fijo${invCols()}
                 ) VALUES (
                     @id_equipo, @codigo, @nombre, @tipoequipo, @sede, @fecha_vigencia, @id_muestreador, @habilitado,
                     @sigla, @correlativo, @tienefc, @error0, @error15, @error30, @equipo_asociado,
                     @observacion, @visible_muestreador, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @informe, 'v1',
                     @ultima_verificacion, @siguiente_verificacion, @plazo_vigencia, @estado_equipo,
-                    @fc0, @fc15, @fc30, @proveedor, @fecha_compra, @documento_compra, @n_documento_compra, @valor_unitario, @fecha_baja${invVals()}
+                    @fc0, @fc15, @fc30, @proveedor, @fecha_compra, @documento_compra, @n_documento_compra, @valor_unitario, @fecha_baja, @es_fijo${invVals()}
                 );
             `;
 
@@ -1420,6 +1458,7 @@ export const equipoService = {
                 request.input('codigo', sql.VarChar(8000), data.codigo);
                 request.input('nombre', sql.VarChar(8000), data.nombre);
                 request.input('tipoequipo', sql.VarChar(8000), data.tipo);
+                request.input('es_fijo', sql.Bit, (await fijoSegunTipo(await getConnection(), { codigo: data.codigo, sigla: data.sigla, tipo: data.tipo, nombre: data.nombre })) ? 1 : 0);
                 request.input('sede', sql.VarChar(8000), data.ubicacion);
                 request.input('fecha_vigencia', sql.Date, parseSqlDate(data.vigencia));
                 request.input('id_muestreador', sql.Numeric(10, 0), data.id_muestreador || 0);
@@ -1459,13 +1498,13 @@ export const equipoService = {
                         sigla, correlativo, tienefc, error0, error15, error30, equipo_asociado,
                         observacion, visible_muestreador, que_mide, unidad_medida_textual, unidad_medida_sigla, informe, version,
                         Ultima_verificacion, Siguiente_verificacion, Plazo_Vigencia, Estado,
-                        fc0, fc15, fc30, proveedor, fecha_compra, documento_compra, n_documento_compra, valor_unitario, fecha_baja${invCols()}
+                        fc0, fc15, fc30, proveedor, fecha_compra, documento_compra, n_documento_compra, valor_unitario, fecha_baja, es_fijo${invCols()}
                     ) VALUES (
                         @id_equipo, @codigo, @nombre, @tipoequipo, @sede, @fecha_vigencia, @id_muestreador, @habilitado,
                         @sigla, @correlativo, @tienefc, @error0, @error15, @error30, @equipo_asociado,
                         @observacion, @visible_muestreador, @que_mide, @unidad_medida_textual, @unidad_medida_sigla, @informe, 'v1',
                         @ultima_verificacion, @siguiente_verificacion, @plazo_vigencia, @estado_equipo,
-                        @fc0, @fc15, @fc30, @proveedor, @fecha_compra, @documento_compra, @n_documento_compra, @valor_unitario, @fecha_baja${invVals()}
+                        @fc0, @fc15, @fc30, @proveedor, @fecha_compra, @documento_compra, @n_documento_compra, @valor_unitario, @fecha_baja, @es_fijo${invVals()}
                     );
                 `;
 
@@ -1614,6 +1653,12 @@ export const equipoService = {
             requestMain.input('codigo', sql.VarChar(8000), nuevoCodigo);
             requestMain.input('nombre', sql.VarChar(8000), data.hasOwnProperty('nombre') ? data.nombre : current.nombre);
             requestMain.input('tipoequipo', sql.VarChar(8000), data.hasOwnProperty('tipo') ? data.tipo : current.tipoequipo);
+            requestMain.input('es_fijo', sql.Bit, (await fijoSegunTipo(await getConnection(), {
+                codigo: nuevoCodigo,
+                sigla: data.hasOwnProperty('sigla') ? data.sigla : current.sigla,
+                tipo: data.hasOwnProperty('tipo') ? data.tipo : current.tipoequipo,
+                nombre: data.hasOwnProperty('nombre') ? data.nombre : current.nombre,
+            })) ? 1 : 0);
             requestMain.input('sede', sql.VarChar(8000), data.hasOwnProperty('ubicacion') ? data.ubicacion : current.sede);
 
             // Fix for EPARAM error: Ensure date is properly parsed before binding
@@ -1749,6 +1794,7 @@ export const equipoService = {
                 SET codigo = @codigo,
                     nombre = @nombre,
                     tipoequipo = @tipoequipo,
+                    es_fijo = @es_fijo,
                     sede = @sede,
                     fecha_vigencia = @fecha_vigencia,
                     id_muestreador = @id_muestreador,

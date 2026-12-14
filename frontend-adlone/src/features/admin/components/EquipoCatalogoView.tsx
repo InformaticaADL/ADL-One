@@ -22,6 +22,8 @@ interface CatalogItem {
     tipo_equipo: string;
     /** S/N: si el muestreador puede elegir los equipos de este tipo en ADL SAMPLING. Se copia a cada equipo. */
     visible_muestreador?: 'S' | 'N' | null;
+    /** Fijo: queda instalado en el punto (ocupado hasta el retiro). Portátil: se puede usar en varios puntos de una visita. Se copia a cada equipo. */
+    es_fijo?: boolean | null;
 }
 
 interface Props {
@@ -90,7 +92,7 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
         setShowForm(true);
     };
 
-    const VACIO: CatalogItem = { nombre: '', que_mide: '', unidad_medida_textual: '', unidad_medida_sigla: '', tipo_equipo: '', visible_muestreador: 'N' };
+    const VACIO: CatalogItem = { nombre: '', que_mide: '', unidad_medida_textual: '', unidad_medida_sigla: '', tipo_equipo: '', visible_muestreador: 'N', es_fijo: false };
     const handleNuevo = () => {
         setEditingItem(null);
         setFormData(VACIO);
@@ -127,10 +129,15 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
 
             if (res.success) {
                 const n = Number(res.equiposActualizados) || 0;
+                const nf = Number(res.equiposFijoActualizados) || 0;
+                const detalles = [
+                    n ? `visibilidad para muestreadores aplicada a ${n} equipo${n === 1 ? '' : 's'}` : '',
+                    nf ? `${formData.es_fijo ? 'fijo' : 'portátil'} aplicado a ${nf} equipo${nf === 1 ? '' : 's'}` : '',
+                ].filter(Boolean).join('; ');
                 showToast({
                     type: 'success',
                     message: editingItem
-                        ? `Elemento actualizado${n ? `: visibilidad para muestreadores aplicada a ${n} equipo${n === 1 ? '' : 's'}` : ''}`
+                        ? `Elemento actualizado${detalles ? `: ${detalles}` : ''}`
                         : 'Elemento creado'
                 });
                 setShowForm(false);
@@ -189,6 +196,18 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
             cell: ({ row }) => (
                 <span className={`ps-2 text-xs font-medium ${row.original.visible_muestreador === 'S' ? 'text-success' : 'text-muted-foreground'}`}>
                     {row.original.visible_muestreador === 'S' ? 'Visible' : 'No visible'}
+                </span>
+            ),
+        },
+        {
+            id: 'instalacion',
+            meta: { titulo: 'En compuestas', className: 'hidden md:table-cell' },
+            header: ({ column }) => <DataTableColumnHeader column={column} title="En compuestas" />,
+            accessorFn: (i) => (i.es_fijo ? 'Fijo' : 'Portátil'),
+            filterFn: (row, id, valor: string[]) => valor.includes(row.getValue(id)),
+            cell: ({ row }) => (
+                <span className={`ps-2 text-xs font-medium ${row.original.es_fijo ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    {row.original.es_fijo ? 'Fijo' : 'Portátil'}
                 </span>
             ),
         },
@@ -284,6 +303,24 @@ export const EquipoCatalogoView: React.FC<Props> = ({ onBack }) => {
                                         size="sm"
                                         variant={(formData.visible_muestreador || 'N') === v ? 'default' : 'outline'}
                                         onClick={() => setFormData({ ...formData, visible_muestreador: v })}
+                                    >
+                                        {txt}
+                                    </Button>
+                                ))}
+                            </div>
+                        </Field>
+                        <Field
+                            label="En compuestas"
+                            hint="Fijo: queda instalado en el punto y ocupado hasta el retiro. Portátil: el muestreador lo puede usar en varios puntos de la misma visita. Se aplica a todos los equipos del tipo."
+                        >
+                            <div className="flex gap-2">
+                                {([[true, 'Fijo'], [false, 'Portátil']] as const).map(([v, txt]) => (
+                                    <Button
+                                        key={txt}
+                                        type="button"
+                                        size="sm"
+                                        variant={!!formData.es_fijo === v ? 'default' : 'outline'}
+                                        onClick={() => setFormData({ ...formData, es_fijo: v })}
                                     >
                                         {txt}
                                     </Button>

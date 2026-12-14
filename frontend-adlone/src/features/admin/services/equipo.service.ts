@@ -34,6 +34,8 @@ export interface Equipo {
     equipo_asociado?: string | number;
     observacion?: string;
     visible_muestreador?: string;
+    /** Lo define el tipo (catálogo): fijo = queda instalado en el punto hasta el retiro; portátil = se usa en varios puntos. */
+    es_fijo?: boolean;
     que_mide?: string;
     /** Habilitado para la verificación de temperatura aunque esté Fuera de Servicio o Dado de Baja. */
     habilitado_verif_temp?: boolean;

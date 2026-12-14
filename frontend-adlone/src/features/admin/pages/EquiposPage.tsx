@@ -2002,7 +2002,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                                                 </div>
                                             </div>
                                             <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                                <span>Tipo: {equipo.tipo}</span>
+                                                <span>Tipo: {equipo.tipo}{equipo.es_fijo !== undefined ? (equipo.es_fijo ? ' (fijo)' : ' (portátil)') : ''}</span>
                                                 <span>Sede: {equipo.ubicacion}</span>
                                                 <span className={cn('inline-flex items-center gap-1', expired && 'font-bold text-foreground', esOperativo(equipo) && isDateExpiringSoon(equipo.vigencia) && 'text-warning', esOperativo(equipo) && isDateExpired(equipo.vigencia) && 'text-destructive')}>
                                                     {esOperativo(equipo) && expired && <IconClockExclamation size={13} />}
@@ -2142,7 +2142,10 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                                                     {equipo.nombre}
                                                     {sortBy === 'ultimas_modificaciones' && <UltimaModificacion equipo={equipo} />}
                                                 </TableCell>
-                                                <TableCell className="truncate text-sm text-muted-foreground" title={equipo.tipo}>{equipo.tipo}</TableCell>
+                                                <TableCell className="text-sm text-muted-foreground" title={equipo.tipo}>
+                                                    <span className="block truncate">{equipo.tipo}</span>
+                                                    {equipo.es_fijo !== undefined && <span className="block text-xs">{equipo.es_fijo ? 'Fijo' : 'Portátil'}</span>}
+                                                </TableCell>
                                                 <TableCell className="truncate text-sm text-muted-foreground" title={equipo.ubicacion}>{equipo.ubicacion}</TableCell>
                                                 <TableCell className="pr-4 text-center"><Badge variant={varianteEstado(estadoDe(equipo))} className="whitespace-nowrap">{estadoDe(equipo)}</Badge>
                                                     {equipo.habilitado_verif_temp && !esOperativo(equipo) && (
