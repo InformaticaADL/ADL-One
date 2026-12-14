@@ -912,6 +912,78 @@ class FichaIngresoController {
         }
     }
 
+    // Enmiendas (ver ficha.service.js): ¿se puede corregir este muestreo y qué ya se corrigió?
+    async getEstadoEnmienda(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [idFicha] });
+            const result = await fichaService.getEstadoEnmienda({ idFicha, correlativo });
+            return successResponse(res, result, 'Estado de las enmiendas');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in getEstadoEnmienda controller:', err);
+            return errorResponse(res, err.message || 'No se pudo revisar si se puede enmendar', [400, 404, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async enmendarMuestreo(req, res) {
+        try {
+            const { idFicha, correlativo, motivo, cambios, tecnicas } = req.body || {};
+            if (!Number.isInteger(Number(idFicha)) || Number(idFicha) <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [Number(idFicha)] });
+            const result = await fichaService.enmendarMuestreo({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, user: req.user });
+            return successResponse(res, result, 'Enmienda guardada');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in enmendarMuestreo controller:', err);
+            return errorResponse(res, err.message || 'No se pudo guardar la enmienda', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async borradorEnmienda(req, res) {
+        try {
+            const { idFicha, correlativo, motivo, cambios, tecnicas } = req.body || {};
+            if (!Number.isInteger(Number(idFicha)) || Number(idFicha) <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [Number(idFicha)] });
+            const result = await fichaService.borradorEnmienda({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, user: req.user });
+            return successResponse(res, result, 'PDF provisional');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in borradorEnmienda controller:', err);
+            return errorResponse(res, err.message || 'No se pudo generar el PDF provisional', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async getCadenasOpciones(req, res) {
+        try {
+            const idAgenda = Number(req.query.id_agendamam);
+            if (!Number.isInteger(idAgenda) || idAgenda <= 0) return errorResponse(res, 'id_agendamam requerido', 400);
+            await acotarCuerpoGem(req, { agendas: [idAgenda] });
+            return successResponse(res, await fichaService.getCadenasOpciones(idAgenda), 'Opciones de cadena de custodia');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in getCadenasOpciones controller:', err);
+            return errorResponse(res, err.message || 'No se pudieron leer las opciones de cadena', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async generarCadena(req, res) {
+        try {
+            const idAgenda = Number(req.body.id_agendamam);
+            const { id_laboratorio: idLaboratorio, formato } = req.body;
+            if (!Number.isInteger(idAgenda) || idAgenda <= 0 || !idLaboratorio || !formato) return errorResponse(res, 'Faltan datos requeridos (id_agendamam, id_laboratorio, formato)', 400);
+            await acotarCuerpoGem(req, { agendas: [idAgenda] });
+            const result = await fichaService.generarCadena({ idAgendamam: idAgenda, idLaboratorio, formato });
+            return successResponse(res, result, result.message);
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in generarCadena controller:', err);
+            return errorResponse(res, err.message || 'No se pudo generar la cadena de custodia', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
     async regenerarDocumentos(req, res) {
         try {
             const { id_agendamam, foma, cadena, formato_foma: formatoFoma } = req.body;

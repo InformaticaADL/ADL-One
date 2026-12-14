@@ -13,6 +13,19 @@ interface ObsPayload {
     [key: string]: unknown;
 }
 
+export interface OpcionCadena {
+    id_laboratorio: string;
+    laboratorio: string;
+    formato: 'hidrolab' | 'adl';
+    generado: boolean;
+    actualizado: string | null;
+}
+export interface CadenasDeMuestreo {
+    listo: boolean;
+    motivo: string | null;
+    opciones: OpcionCadena[];
+}
+
 export const fichaService = {
     getAll: async () => {
         const response = await apiClient.get('/api/fichas/');
@@ -57,6 +70,15 @@ export const fichaService = {
     generarFomaVisita: async (idAgendamam: number, formato: 'oi' | 'visita') => {
         const response = await apiClient.post('/api/fichas/regenerar-documentos', { id_agendamam: idAgendamam, formato_foma: formato });
         return response.data as { success: boolean; data: { archivos: string[] } };
+    },
+    /** Cadenas de custodia que admite un muestreo (laboratorio y formato) y cuáles ya existen. */
+    getCadenasOpciones: async (idAgendamam: number) => {
+        const response = await apiClient.get('/api/fichas/cadena-opciones', { params: { id_agendamam: idAgendamam } });
+        return response.data.data as CadenasDeMuestreo;
+    },
+    generarCadena: async (idAgendamam: number, idLaboratorio: string, formato: OpcionCadena['formato']) => {
+        const response = await apiClient.post('/api/fichas/cadena-generar', { id_agendamam: idAgendamam, id_laboratorio: idLaboratorio, formato });
+        return response.data.data as { message: string; regenerada: boolean };
     },
     regenerarDocumentos: async (idAgendamam: number, opts: { foma: boolean; cadena: boolean }) => {
         const response = await apiClient.post('/api/fichas/regenerar-documentos', {

@@ -43,6 +43,7 @@ import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import DocumentosPrevios from '../components/DocumentosPrevios';
+import CadenasGenerar from '../components/CadenasGenerar';
 
 // El backend (mssql) devuelve los datetime guardados con GETDATE() (hora local del servidor)
 // como si fueran UTC. Usamos los componentes UTC para evitar que el navegador
@@ -156,6 +157,12 @@ export const FichaDetailView = () => {
         } finally {
             setGenerandoFoma(null);
         }
+    };
+
+    // Tras generar una cadena se relee el detalle para que aparezca (o se actualice) en la lista
+    const recargarDocumentos = async () => {
+        const response = await apiClient.get(`/api/fichas/${selectedFichaId}/execution-detail`, { params: { correlativo: selectedCorrelativo } });
+        setData(response.data.data || response.data);
     };
 
     useEffect(() => {
@@ -528,6 +535,8 @@ export const FichaDetailView = () => {
     }
 
     const { ficha, equipos, analisis, media, procesos } = data;
+    const docsEstado = (data as any)?.documentos as { fomaEnviado: boolean; puedeCambiar: boolean; enmiendas: Array<{ numero: number; motivo: string; resumen: string; usuario: string; origen: string; fecha: string; cumplimiento: Array<{ parametro: string; punto: string; antes: string | null; despues: string | null }> }> } | null | undefined;
+    const enmiendasHechas = docsEstado?.enmiendas || [];
 
     // ✅ PUNTUAL = un solo proceso, una sola fecha (no se divide en instalación/retiro).
     // El backend duplica los mismos valores en las columnas *i (instalación) y *t (retiro),
@@ -580,6 +589,29 @@ export const FichaDetailView = () => {
         <div className="shadcn-scope w-full max-w-full overflow-x-hidden p-4">
 
             {renderBarraVisita()}
+
+            {/* Aviso para quien copia los datos a ADL Soft: mientras el FoMa no se envía al cliente, el muestreador puede enmendar lo que ingresó */}
+            {docsEstado?.puedeCambiar && (
+                <div className="mb-3">
+                    <WorkflowAlert
+                        type="warning"
+                        title="Aún no copies estos datos a ADL Soft"
+                        message="El FoMa todavía no se envía al cliente, así que el muestreador puede corregir lo que ingresó (horas, temperaturas, pH, observaciones). Espera a que el FoMa se envíe y copia entonces. Si ya copiaste algo, revisa las enmiendas de abajo."
+                    />
+                </div>
+            )}
+            {enmiendasHechas.length > 0 && (
+                <div className="mb-3 flex flex-col gap-2">
+                    {enmiendasHechas.map((e) => (
+                        <WorkflowAlert
+                            key={e.numero}
+                            type="info"
+                            title={`Enmienda - ${e.numero}, por ${e.usuario || 'ADL'}${e.origen === 'ADLONE' ? ' (ADL)' : ''}, ${e.fecha ? new Date(e.fecha).toLocaleString('es-CL') : ''}`}
+                            message={`${e.motivo}${e.resumen ? ' ' + e.resumen : ''}${e.cumplimiento?.length ? ' Cambió el cumplimiento: ' + e.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ') + '.' : ''}`}
+                        />
+                    ))}
+                </div>
+            )}
 
             {/* Cabecera: identidad del muestreo y acciones. El detalle de datos va en el panel "Resumen" */}
             <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
@@ -708,6 +740,11 @@ export const FichaDetailView = () => {
                                     Esto significa que la información ya fue ingresada <strong>correctamente</strong> en el sistema{' '}
                                     <strong>ADL Soft</strong>.
                                 </p>
+                                {docsEstado?.puedeCambiar && (
+                                    <p className="m-0 mt-2 font-semibold">
+                                        Ojo: el FoMa aún no se envía al cliente y el muestreador todavía puede enmendar sus datos. Si copiaste algo ahora, puede quedar distinto al FoMa final.
+                                    </p>
+                                )}
                                 <p className="m-0 mt-2">
                                     Si es así, ingresa el <strong>ID de caso</strong> generado por ADL Soft:
                                 </p>
@@ -1195,6 +1232,10 @@ export const FichaDetailView = () => {
                                 </div>
                             )}
 
+                            {Number(data?.ficha?.id_agendamam) > 0 && (
+                                <CadenasGenerar idAgendamam={Number(data?.ficha?.id_agendamam)} onGenerada={recargarDocumentos} />
+                            )}
+
                             <DocumentosPrevios documentos={media?.previos} />
 
                             {media?.documentos && media.documentos.length > 0 ? (
@@ -1210,7 +1251,14 @@ export const FichaDetailView = () => {
                                                             <div className="flex flex-nowrap items-center gap-2">
                                                                 <IconWrap color="var(--sc-destructive)" bg="color-mix(in srgb, var(--sc-destructive) 10%, transparent)"><IconFileText size={18} /></IconWrap>
                                                                 <div>
-                                                                    <span className="block text-[13px] font-semibold">{doc.label}</span>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="text-[13px] font-semibold">{doc.label}</span>
+                                                                        {doc.enmienda && (
+                                                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', doc.desactualizado ? 'bg-destructive/10 text-destructive' : 'bg-success/15 text-success')}>
+                                                                        {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
+                                                                        </span>
+                                                                        )}
+                                                                    </div>
                                                                     <span className="text-xs text-muted-foreground">{doc.nombre}</span>
                                                                 </div>
                                                             </div>
@@ -1269,6 +1317,12 @@ export const FichaDetailView = () => {
                                                                         <div>
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[13px] font-semibold">{doc.label}</span>
+                                                                                {doc.enmienda && (
+                                                                                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', doc.desactualizado ? 'bg-destructive/10 text-destructive' : 'bg-success/15 text-success')}>
+                                                                                {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
+                                                                                </span>
+                                                                                )}
+                                                                                {doc.formato && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{doc.formato}</span>}
                                                                                 {isExpanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
                                                                             </div>
                                                                             <span className="text-xs text-muted-foreground">{doc.nombre}</span>
@@ -1335,6 +1389,27 @@ export const FichaDetailView = () => {
                                     <IconFileText size={40} className="text-muted-foreground" />
                                     <span className="text-muted-foreground">No se encontraron documentos (FoMa/Cadenas) en la carpeta del correlativo.</span>
                                 </div>
+                            )}
+
+                            {media?.documentos_anteriores?.length > 0 && (
+                                <details className="rounded-lg border border-border bg-muted/40 p-3">
+                                    <summary className="cursor-pointer text-[13px] font-semibold text-muted-foreground">
+                                        Versiones anteriores a una enmienda ({media.documentos_anteriores.length}): no imprimir ni enviar
+                                    </summary>
+                                    <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+                                        {media.documentos_anteriores.map((doc: any) => (
+                                            <li key={doc.ruta} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
+                                                <span className="min-w-0 text-[13px]">
+                                                    <span className="font-semibold">{doc.label}</span>
+                                                    <span className="block break-all text-xs text-muted-foreground">Antes de la enmienda {doc.enmienda}. {doc.nombre}</span>
+                                                </span>
+                                                <Button size="sm" variant="ghost" onClick={() => window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank')}>
+                                                    <IconExternalLink size={12} /> Abrir
+                                                </Button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
                             )}
                         </div>
                     </Card>

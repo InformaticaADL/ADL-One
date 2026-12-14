@@ -54,7 +54,12 @@ router.post('/:id/cancel-ficha', authenticate, verifyPermission(['FI_EDITAR', 'M
 router.post('/unassign-agenda', authenticate, verifyPermission(['FI_GEST_ASIG', 'MA_CALENDARIO_CANCELAR']), fichaController.unassignAgenda);
 router.post('/enviar-documento-manual', authenticate, fichaController.enviarDocumentoManual);
 router.get('/foma-destinatarios', authenticate, fichaController.getFomaDestinatarios);
+router.get('/enmienda-estado', authenticate, fichaController.getEstadoEnmienda);
+router.post('/enmendar', authenticate, fichaController.enmendarMuestreo);
+router.post('/enmienda-borrador', authenticate, fichaController.borradorEnmienda);
 router.post('/regenerar-documentos', authenticate, fichaController.regenerarDocumentos);
+router.get('/cadena-opciones', authenticate, fichaController.getCadenasOpciones);
+router.post('/cadena-generar', authenticate, fichaController.generarCadena);
 router.post('/interno/muestreo-completado', protectInternalService, fichaController.notificarMuestreoCompletado);
 router.get('/:id/assignment-detail', authenticate, validateRequest(fichaValidationSchemas.getAssignmentDetail), fichaController.getAssignmentDetail);
 router.get('/:id/execution-detail', authenticate, fichaController.getExecutionDetail);

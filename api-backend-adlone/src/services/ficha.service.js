@@ -6463,7 +6463,8 @@ class FichaIngresoService {
                                     nombre: file,
                                     tipo: 'Cadena de Custodia',
                                     ruta: publicUrl,
-                                    label: labName
+                                    label: labName.replace(/ planilla$/i, ''),
+                                    formato: / planilla$/i.test(labName) ? 'Formato Hidrolab' : 'Formato ADL'
                                 });
                             }
                         }
@@ -6506,7 +6507,8 @@ class FichaIngresoService {
                                         docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: esFomaGrupo ? 'FoMa de los puntos que comparten OI' : 'FoMa de la visita (todos los puntos)', visita: true });
                                     } else {
                                         const m = /^cadenacustodiavisita_[^_]+_(.+)\.pdf$/i.exec(archivo);
-                                        docsVisita.push({ nombre: archivo, tipo: 'Cadena de Custodia', ruta, label: m ? m[1].replace(/_/g, ' ') : 'General', visita: true });
+                                        const lab = m ? m[1].replace(/_/g, ' ') : 'General';
+                                        docsVisita.push({ nombre: archivo, tipo: 'Cadena de Custodia', ruta, label: lab.replace(/ planilla$/i, ''), formato: / planilla$/i.test(lab) ? 'Formato Hidrolab' : 'Formato ADL', visita: true });
                                     }
                                 }
                             }
@@ -6516,6 +6518,15 @@ class FichaIngresoService {
                 }
             } catch (visitaErr) {
                 logger.warn('No se pudieron buscar los documentos de la visita: ' + visitaErr.message);
+            }
+
+            // Versiones respaldadas antes de una enmienda: van en su propia lista, para que no se confundan con las vigentes
+            try {
+                const { anotarVersiones } = await import('./documentosAnteriores.js');
+                const base = frecuenciaReal.trim();
+                media.documentos_anteriores = anotarVersiones(rootFotosPath, media.documentos, [base]);
+            } catch (anterioresErr) {
+                logger.warn('No se pudieron leer las versiones anteriores de los documentos: ' + anterioresErr.message);
             }
 
             // ✅ FIX FIRMAS-VACÍAS: firmas antiguas se guardaron sin sufijo "_instalacion"/"_retiro"
@@ -6536,12 +6547,38 @@ class FichaIngresoService {
                 return [...propias, ...legado];
             };
 
+            // Estado de los documentos para quien copia los datos a ADLSOFT: mientras el FoMa no se envía al cliente, el muestreador puede enmendar
+            let documentos = null;
+            try {
+                const [ag, enm] = await Promise.all([
+                    pool.request().input('a', sql.Int, f.id_agendamam).query('SELECT foma_enviado FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @a'),
+                    pool.request().input('a', sql.Int, f.id_agendamam).query(`
+                        SELECT e.numero, e.motivo, e.resumen, e.usuario, e.origen, e.fecha, e.cambios
+                        FROM dbo.App_Ma_Enmienda e JOIN dbo.App_Ma_Enmienda_Agenda x ON x.id_enmienda = e.id_enmienda
+                        WHERE x.id_agendamam = @a ORDER BY e.numero`).catch(() => ({ recordset: [] })),
+                ]);
+                const enviado = String(ag.recordset[0]?.foma_enviado || '').trim().toUpperCase() === 'S';
+                documentos = {
+                    fomaEnviado: enviado,
+                    // Hay dato registrado y el FoMa aún no sale: todavía puede cambiar
+                    puedeCambiar: !enviado && f.retiro_completado === 'S',
+                    enmiendas: enm.recordset.map((e) => {
+                        let cambios = [];
+                        try { cambios = e.cambios ? JSON.parse(e.cambios) : []; } catch { /* sin detalle */ }
+                        return { numero: e.numero, motivo: e.motivo, resumen: e.resumen, usuario: e.usuario, origen: e.origen, fecha: e.fecha, cumplimiento: cambios.filter((c) => c.tipo === 'cumplimiento') };
+                    }),
+                };
+            } catch (docErr) {
+                logger.warn('No se pudo leer el estado de los documentos / enmiendas: ' + docErr.message);
+            }
+
             return {
                 ficha: f,
                 equipos: equiposResult.recordset,
                 analisis: analisisResult.recordset,
                 laboratorios: laboratorios,
                 media,
+                documentos,
                 procesos: {
                     instalacion: f.instalacion_completado === 'S' || f.ma_muestreo_fechai ? {
                         nombreMuestreador: f.muestreador_inicio || 'S/D',
@@ -6600,7 +6637,7 @@ class FichaIngresoService {
         const body = await r.json().catch(() => ({}));
         if (!r.ok) {
             const e = new Error(body.message || `ADL SAMPLING respondió HTTP ${r.status}`);
-            e.statusCode = r.status === 404 || r.status === 400 ? r.status : 502;
+            e.statusCode = [400, 404, 409].includes(r.status) ? r.status : 502; // 409: la enmienda ya no corresponde (el FoMa ya se envió)
             throw e;
         }
         return body;
@@ -6615,6 +6652,28 @@ class FichaIngresoService {
             .query('SELECT TOP 1 id_agendamam FROM App_Ma_Agenda_MUESTREOS WHERE id_fichaingresoservicio = @id AND frecuencia_correlativo = @correlativo');
         if (!r.recordset.length) { const e = new Error('Muestreo no encontrado.'); e.statusCode = 404; throw e; }
         return Number(r.recordset[0].id_agendamam);
+    }
+
+    // Enmiendas: corregir lo que el muestreador ingresó, después de subirlo y antes de enviar el FoMa al cliente. La lógica (reglas, cálculo de la
+    // temperatura corregida, numeración «Enmienda - N», FoMa y cadenas) vive en ADL SAMPLING (api-app-mam); ADL ONE solo la llama con la clave de servicio.
+    async getEstadoEnmienda({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/enmienda-estado', { consulta: { id_agendamam: idAgenda } });
+    }
+
+    async enmendarMuestreo({ idFicha, correlativo, motivo, cambios, tecnicas, user }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL';
+        const r = await this._llamarAppMam('/ficha/interno/enmendar', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, usuario } });
+        logger.info(`Enmienda ${r.enmienda && r.enmienda.numero} de la agenda ${idAgenda} hecha desde ADL ONE por ${usuario}`);
+        return r;
+    }
+
+    /** El FoMa real (PDF en base64) como quedaría con la enmienda, sin guardar nada. */
+    async borradorEnmienda({ idFicha, correlativo, motivo, cambios, tecnicas, user }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL';
+        return this._llamarAppMam('/ficha/interno/enmienda-borrador', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, usuario } });
     }
 
     /** A quién irá el FoMa de un muestreo: contacto de empresa, contactos confirmados del centro y copia interna. */
@@ -6639,6 +6698,15 @@ class FichaIngresoService {
         const r = await this._llamarAppMam('/ficha/interno/enviar-foma', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda } });
         logger.info(`FoMa de la agenda ${idAgenda} enviado desde ADL ONE por ${user && (user.username || user.email || user.id)} a ${r.enviado_a}`);
         return { success: true, message: 'FoMa enviado al cliente.', enviado_a: r.enviado_a };
+    }
+
+    // Cadenas de custodia a pedido (laboratorio y formato): la regla y los PDF son los de ADL SAMPLING.
+    async getCadenasOpciones(idAgendamam) {
+        return this._llamarAppMam('/ficha/interno/cadena-opciones', { consulta: { id_agendamam: idAgendamam } });
+    }
+
+    async generarCadena({ idAgendamam, idLaboratorio, formato }) {
+        return this._llamarAppMam('/ficha/interno/cadena-generar', { metodo: 'POST', cuerpo: { id_agendamam: idAgendamam, id_laboratorio: idLaboratorio, formato } });
     }
 
     /**
