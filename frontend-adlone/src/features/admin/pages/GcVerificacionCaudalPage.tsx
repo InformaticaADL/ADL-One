@@ -28,6 +28,7 @@ import {
     type ReferenciaCaudal,
     type CuerpoVerifCaudal,
 } from '../services/verificacionCaudal.service';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 interface Props { onBack: () => void }
 
@@ -106,7 +107,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Formulario OI-FoGe-30 · Verificación intermedia semestral (±10 %) contra el equipo de referencia."
                 onBack={onBack}
                 breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Verificación Sonda Caudal' }]}
-                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><BotonRecargar onRecargar={cargar} cargando={cargando} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
             />
 
             <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center">

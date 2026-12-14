@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     IconAlertTriangle, IconClipboardList, IconClockHour4, IconDownload, IconFileSpreadsheet, IconFileText, IconFileTypePdf, IconFlag,
-    IconHistory, IconLock, IconPlus, IconRefresh, IconScale, IconSearch, IconTool, IconWorld, IconFileDescription,
+    IconHistory, IconLock, IconPlus, IconScale, IconSearch, IconTool, IconWorld, IconFileDescription,
 } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import { quejasApelacionesService as api, mensajeError, type Caso, type CasoRow, type TipoCaso } from '../services/quejasApelaciones.service';
@@ -28,6 +27,7 @@ import { FormularioOIFoGe05 } from '../components/quejas-apelaciones/FormularioO
 import { valoresDeCaso } from '../components/quejas-apelaciones/formularioValores';
 import { exportarCasosExcel } from '../components/quejas-apelaciones/exportarExcel';
 import { exportarFichaPdf } from '../components/quejas-apelaciones/fichaPdf';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 // =============================================================================
 // Gestión de Calidad → Calidad → Quejas  /  Apelaciones (NCh-ISO/IEC 17025 cl. 7.9).
@@ -255,9 +255,7 @@ export const GcQuejasApelacionesPage: React.FC<Props> = ({ tipo, onBack }) => {
             breadcrumbItems={migas}
             rightSection={(
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="icon" onClick={load} disabled={loading} aria-label="Actualizar" title="Actualizar">
-                        <IconRefresh size={16} className={cn(loading && 'animate-spin')} />
-                    </Button>
+                    <BotonRecargar soloIcono onRecargar={load} cargando={loading} />
                     <Button variant="outline" onClick={() => exportarCasosExcel(filtered, t.seccion).catch(() => showToast({ type: 'error', message: 'No se pudo generar el Excel' }))} disabled={!filtered.length}>
                         <IconFileSpreadsheet size={16} />Excel
                     </Button>

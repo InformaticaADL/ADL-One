@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconSearch, IconFileSpreadsheet, IconX, IconRefresh, IconInfoCircle, IconFilter } from '@tabler/icons-react';
+import { IconSearch, IconFileSpreadsheet, IconX, IconInfoCircle, IconFilter } from '@tabler/icons-react';
 import {
     ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
     LineChart, Line, Legend, LabelList,
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
 import { verificacionTemperaturaService as api, type ResumenVerificaciones, type ResumenEquipo } from '../../services/verificacionTemperatura.service';
 import { fmtFecha, fmtNum, hoyYmd, nombrePeriodo, TOLERANCIA } from '../../utils/verificacionTemperatura';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 // Hoja "Resumen" de la planilla de verificaciones, con estadística y gráficos.
 // Cada equipo muestra su última ficha hasta el periodo elegido; si aún no
@@ -378,9 +379,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                         <IconX size={15} /> Limpiar
                     </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={cargar} disabled={cargando} className="ml-auto">
-                    <IconRefresh size={15} className={cn(cargando && 'animate-spin')} /> Actualizar
-                </Button>
+                <BotonRecargar variant="ghost" size="sm" onRecargar={cargar} cargando={cargando} className="ml-auto" />
             </div>
 
             {masFiltros && (

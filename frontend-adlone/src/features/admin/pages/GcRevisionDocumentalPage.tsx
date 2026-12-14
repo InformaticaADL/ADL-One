@@ -12,6 +12,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import { ProgramaMantencionDialog } from '../components/ProgramaMantencionDialog';
 import { revisionDocumentalService as api, type RevisionDocumental, type RevisionesDocumentales, type DocumentoControlado } from '../services/revisionDocumental.service';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 interface Props {
     onBack: () => void;
@@ -100,6 +101,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Versión, fecha de vigencia y fecha de revisión del encabezado de cada documento."
                 onBack={onBack}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Revisión documental' }]}
+                rightSection={<BotonRecargar onRecargar={cargar} cargando={cargando} />}
             />
 
             {/* Documentos: el encabezado que sale hoy en cada PDF */}

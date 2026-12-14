@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IconMail, IconRefresh, IconRotateClockwise } from '@tabler/icons-react';
+import { IconMail, IconRotateClockwise } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -8,6 +8,7 @@ import { useToast } from '../../../../contexts/ToastContext';
 import { quejasApelacionesService as api, mensajeError, type CorreoCola } from '../../services/quejasApelaciones.service';
 import { Seccion } from './comun';
 import { fmtDateTime } from './reglas';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 const VARIANTE: Record<CorreoCola['estado'], 'secondary' | 'info' | 'success' | 'destructive' | 'warning'> = {
     pendiente: 'info', enviando: 'info', enviado: 'success', error: 'destructive', revisar: 'warning', descartado: 'secondary',
@@ -61,7 +62,7 @@ export function CorreosCaso({ casoId, version, onCambio }: { casoId: number; ver
 
     return (
         <Seccion titulo="Correos al cliente" icono={<IconMail size={18} className="text-primary" />}
-            accion={<Button size="sm" variant="ghost" onClick={() => setRecarga((r) => r + 1)} aria-label="Actualizar correos"><IconRefresh size={14} />Actualizar</Button>}>
+            accion={<BotonRecargar size="sm" variant="ghost" onRecargar={() => setRecarga((r) => r + 1)} />}>
             {dialogo}
             <p className="-mt-2 mb-3 text-xs text-muted-foreground">
                 Los envía ADLWeb desde su cola (con su servidor de correo). Al salir, quedan registrados solos en las notificaciones del caso.

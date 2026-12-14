@@ -19,6 +19,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import RequestDetailPanel from './RequestDetailPanel';
 import RequestActivityAndChat from './RequestActivityAndChat';
 import FirmasPendientesView from './FirmasPendientesView';
+import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { fichaFirmaService } from '../../admin/services/fichaFirma.service';
 
 interface Request {
@@ -119,6 +120,18 @@ const UniversalInbox: React.FC = () => {
             setSelectedRequest(null);
             if (r?.status === 403) setSelectedRequestId(null);
         } finally { if (!silent) setLoadingDetail(false); }
+    };
+
+    // Botón «Actualizar» de Recibidas y Enviadas: vuelve a pedir la bandeja (y la solicitud abierta) sin vaciar la lista.
+    const recargarBandeja = async () => {
+        try {
+            const reqs = await ursService.getRequests();
+            setRequests(reqs);
+            setUrsUnreadCount(reqs.filter((r: { unread_count?: number }) => (r.unread_count || 0) > 0).length);
+            if (selectedRequestId) await loadRequestDetail(selectedRequestId, true);
+        } catch {
+            showToast({ type: 'error', message: 'No se pudo actualizar la bandeja de solicitudes' });
+        }
     };
 
     useEffect(() => { loadInitialData(); }, []);
@@ -304,9 +317,13 @@ const UniversalInbox: React.FC = () => {
                     <div className={cn('flex min-w-0 shrink-0 flex-col border-r border-border', isMobile ? 'w-full border-r-0' : 'w-[300px]')}>
                         <div className="flex flex-col gap-2.5 border-b border-border p-3">
                             {isMobile && <div className="flex flex-col gap-3">{sidebarContent}</div>}
-                            <div className="relative">
-                                <IconSearch size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                <Input placeholder="Buscar solicitudes…" className="pl-8" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                            <div className="flex items-center gap-2">
+                                <div className="relative min-w-0 flex-1">
+                                    <IconSearch size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                    <Input placeholder="Buscar solicitudes…" className="pl-8" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                                </div>
+                                {/* Recarga solo la bandeja y la solicitud abierta: se mantienen la búsqueda, los filtros y la selección. */}
+                                <BotonRecargar soloIcono cargando={loading} onRecargar={recargarBandeja} />
                             </div>
                         </div>
 

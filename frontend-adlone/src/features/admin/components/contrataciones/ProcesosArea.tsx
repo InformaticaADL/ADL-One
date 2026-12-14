@@ -11,6 +11,7 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { contratacionesService as api, ESTADO_CONTRATACION, type Contratacion } from '../../services/contrataciones.service';
 import { PASOS_RUTA, TOTAL_PASOS, formulariosDelPaso, pasoSaltado, type AreaRuta } from '../../utils/rutaIngreso';
 import { esAreaInformatica, esAreaCalidad } from '../../utils/areasRoles';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 
@@ -81,6 +82,11 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
             .catch((e) => { if (vigente) { setLista([]); setError(mensajeError(e) || 'No se pudieron leer los procesos.'); } });
         return () => { vigente = false; };
     }, [area.id]);
+    // Botón «Actualizar»: vuelve a pedir la lista sin perder la búsqueda ni el filtro.
+    const recargar = async () => {
+        try { setLista(await api.listar(area.id)); setError(null); }
+        catch (e) { setError(mensajeError(e) || 'No se pudieron leer los procesos.'); }
+    };
 
     // Eliminar del proceso: borra todo lo del candidato sin dejar registro. Pide confirmación porque no se puede deshacer.
     const { confirmar, dialogo } = useConfirmacion();
@@ -167,10 +173,13 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                         <p className="text-xs text-muted-foreground">Los muestreadores en estado Operativo aparecen aquí solos; al dejar de serlo, salen si no tienen documentos.</p>
                     )}
                 </div>
+                <div className="flex flex-wrap gap-2">
+                <BotonRecargar onRecargar={recargar} cargando={lista === null} />
                 <Button onClick={() => setAgregar(true)}>
                     <IconUserPlus size={16} /> Agregar persona
                     {hayBorrador && <span className="h-2 w-2 rounded-full bg-warning" aria-label="Hay un candidato a medio llenar" />}
                 </Button>
+                </div>
             </div>
 
             {/* Buscar y filtrar */}

@@ -12,6 +12,7 @@ import { equipoService, type Equipo } from '../services/equipo.service';
 import { useNavStore } from '../../../store/navStore';
 import dayjs from 'dayjs';
 import 'dayjs/locale/es';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 dayjs.locale('es');
 
@@ -241,9 +242,8 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
     const [seleccionado, setSeleccionado] = useState<Equipo | null>(null);
     const [diaPopup, setDiaPopup] = useState<{ label: string; equipos: Equipo[] } | null>(null);
 
-    useEffect(() => {
-        // Los dados de baja / fuera de servicio no vencen: no se muestran en el calendario.
-        equipoService.getResumenCalidad()
+    // También lo usa el botón «Actualizar» de la pantalla propia (la pestaña del inventario usa `recargar`).
+    const cargar = () => equipoService.getResumenCalidad()
             .then(r => {
                 // Los complementos (baterías, botellas…) no vencen: tampoco entran al calendario.
                 // Tampoco los que esperan su primera Puesta en Marcha: aún no tienen vigencia.
@@ -254,6 +254,10 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
             })
             .catch(() => setError('No se pudieron cargar los equipos.'))
             .finally(() => setLoading(false));
+    useEffect(() => {
+        // Los dados de baja / fuera de servicio no vencen: no se muestran en el calendario.
+        cargar();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [recargar]);
 
     const equiposMes = useMemo(() => equipos.filter(e => {
@@ -342,6 +346,7 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
                     <div className="flex items-center gap-2">
                         <IconCalendar size={18} className="text-primary" />
                         <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground">Calendario de Vencimientos</h2>
+                        <BotonRecargar className="ml-auto" onRecargar={cargar} />
                     </div>
                 </div>
             )}

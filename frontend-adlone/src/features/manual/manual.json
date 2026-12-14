@@ -152,7 +152,8 @@
             }
           ],
           "notas": [
-            "La búsqueda (Ctrl + K) solo muestra las pantallas a las que usted tiene acceso, igual que el menú."
+            "La búsqueda (Ctrl + K) solo muestra las pantallas a las que usted tiene acceso, igual que el menú.",
+            "Los botones «Actualizar» recargan solo esa sección, sin recargar la página ni perder filtros o búsquedas. Mientras recargan, el ícono gira y dice «Actualizando…»; al terminar muestra un visto verde con «Actualizado»."
           ],
           "preguntas": [
             {
@@ -526,6 +527,13 @@
                 "Presione «Nueva Solicitud», arriba de las carpetas.",
                 "Siga los pasos de la pantalla Nueva solicitud."
               ]
+            },
+            {
+              "titulo": "Actualizar la bandeja",
+              "pasos": [
+                "En «Recibidas» o «Enviadas», presione el botón de flechas circulares, a la derecha de «Buscar solicitudes…»."
+              ],
+              "resultado": "Se recargan la lista y la solicitud abierta, sin recargar la página: se mantienen la búsqueda, los filtros y la solicitud elegida. La lista también se actualiza sola cada 30 segundos."
             }
           ],
           "estados": [
@@ -829,6 +837,13 @@
                 "Haga clic en la ficha para ver su detalle y cada firmante."
               ],
               "resultado": "Si nada coincide, aparece «Ninguna solicitud coincide con el filtro.»"
+            },
+            {
+              "titulo": "Actualizar el seguimiento",
+              "pasos": [
+                "Presione el botón de flechas («Actualizar esta sección»), junto a las pestañas."
+              ],
+              "resultado": "Se recarga el seguimiento sin recargar la página ni cerrar la ficha abierta. Además se actualiza solo cada pocos segundos."
             }
           ],
           "notas": [
@@ -4262,6 +4277,16 @@
               "resultado": "Aparece «OI-FoGe-Rhu-… completo», se cierra la ventana y «Qué sigue» muestra lo siguiente. Un formulario completo queda en solo lectura; se revisa desde la «Ruta completa»."
             },
             {
+              "titulo": "Completar un formulario subiendo su documento firmado (sin llenarlo)",
+              "pasos": [
+                "En «Qué sigue», presione «Subir documento» en el formulario (junto a «Llenar»).",
+                "Si es la entrevista (Rhu-43), la evaluación de capacitación (Rhu-06) o el monitoreo anual (Rhu-35), marque lo que dice el papel: la definición, si aprueba o si cumple. De eso depende el paso siguiente.",
+                "Presione «Elegir el documento» y elija el formulario ya llenado y firmado: PDF o foto (JPG o PNG).",
+                "Presione «Subir y completar». Mientras se revisa aparece «Revisando el documento…»."
+              ],
+              "resultado": "Si el documento trae impreso el código del formulario (por ejemplo OI-FoGe/Rhu-17), queda guardado en la carpeta del proceso, el formulario queda «Completo» y, si era el último del paso, el proceso avanza. Si es otro formulario o no se ve el código, aparece el motivo y no se guarda nada: suba el documento correcto, con el encabezado visible."
+            },
+            {
               "titulo": "Registrar la entrevista (paso 1, Rhu-43)",
               "pasos": [
                 "Complete «1.- Datos generales»: «Nombre Candidato», «Fecha», «Cargo al que opta» y al menos un entrevistador (con «Agregar entrevistador» suma hasta 4).",
@@ -4287,6 +4312,16 @@
                 "Indique la «Fecha en que se realizó» (obligatoria) y, si quiere, una «Observación».",
                 "Presione «Completar y seguir»."
               ]
+            },
+            {
+              "titulo": "Elegir la evaluación del paso 7: teórica, práctica o ambas",
+              "pasos": [
+                "Cuando el proceso llega al paso 7 (Evaluación teórica y/o práctica), «Qué sigue» pregunta «¿Qué evaluación se va a hacer?».",
+                "Presione «Teórica», «Práctica» o «Ambas». Bajo cada opción se ven los formularios que incluye; por ejemplo, para un muestreador, Teórica es la Evaluación Teórica de Seguridad (Rhu-31) y Práctica, la Pauta de muestreo de Aguas y RILes (Rhu-20) y la Verificación Intermedia de Temperatura (Rhu-42).",
+                "Llene o suba solo los formularios que aparecen.",
+                "Si se equivocó o cambia de idea, presione otra opción mientras el proceso siga en el paso 7."
+              ],
+              "resultado": "En «Qué sigue» y en la ruta completa aparecen solo los formularios de la evaluación elegida, y el paso 7 se cierra al completarlos. Si al cambiar la elección ya están completos los que corresponden, el proceso sigue solo al paso 8. Jefe de Terreno solo tiene evaluación teórica, así que no se le pregunta."
             },
             {
               "titulo": "Registrar la evaluación de capacitación (paso 9, Rhu-06)",

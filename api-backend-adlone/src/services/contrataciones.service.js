@@ -6,7 +6,8 @@ import { getConnection } from '../config/database.js';
 import logger from '../utils/logger.js';
 import {
     AREAS_RUTA, areaPorId, formulariosDelPaso, instanciaDe, avance, rutaDocumento, carpetaProceso, CARPETA_PASO,
-    PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS,
+    PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS, PASO_TP, TIPOS_EVALUACION_TP, eligeEvaluacionTp, formulariosRequeridos,
+    pasoListo, pasoSiguiente,
 } from '../utils/rutaIngreso.js';
 import { LLENADO } from './contrataciones.pdf.js';
 import { ESQUEMAS, camposDe, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
@@ -82,21 +83,55 @@ const documentosDe = async (pool, id) => (await pool.request().input('id', sql.I
 // por completo (la tabla App_Audit_Log es inmutable, no se podría borrar lo que se escribiera). Por eso no se audita nada.
 const auditar = () => {};
 
+/**
+ * Lo que decide el camino del proceso: la definición de la entrevista (Rhu-43), si aprueba la evaluación (Rhu-06) y si
+ * cumple el monitoreo (Rhu-35). Se exige siempre, también cuando el formulario se completa solo con su documento firmado.
+ */
+const validarDecision = (codigo, d, paso) => {
+    if (codigo === 'Rhu-43' && !['INICIO', 'PAUSA', 'NO_CONTINUA'].includes(d.definicion)) throw error('Elija la definición del proceso (punto 5).');
+    if (codigo === 'Rhu-06' && paso === PASO_EVALUACION && !['SI', 'NO'].includes(d.aprueba)) throw error('Indique si aprueba la evaluación para capacitación.');
+    if (codigo === 'Rhu-35' && paso === PASO_MONITOREO && !['SI', 'NO'].includes(d.cumple)) throw error('Indique la conclusión del monitoreo: si cumple o no.');
+};
+
+/** Solo los campos de decisión de un formulario (los demás datos del documento quedan en el papel). */
+const decisionDe = (codigo, paso, d = {}) => {
+    if (codigo === 'Rhu-43') return { definicion: d.definicion };
+    if (codigo === 'Rhu-06' && paso === PASO_EVALUACION) return { aprueba: d.aprueba };
+    if (codigo === 'Rhu-35' && paso === PASO_MONITOREO) return { cumple: d.cumple };
+    return {};
+};
+
 /** Lo que cada formulario necesita para darse por completo. */
 const validar = (codigo, d, paso) => {
     if (codigo === 'Rhu-43') {
         if (!texto(d.nombre)) throw error('Indique el nombre del candidato.');
         if (!esFecha(d.fecha)) throw error('Indique la fecha de la entrevista.');
         if (!texto(d.cargo)) throw error('Indique el cargo al que opta.');
-        if (!['INICIO', 'PAUSA', 'NO_CONTINUA'].includes(d.definicion)) throw error('Elija la definición del proceso (punto 5).');
+        validarDecision(codigo, d, paso);
         if (!texto(d.responsable_nombre)) throw error('Indique el responsable del proceso.');
         return;
     }
-    if (codigo === 'Rhu-06' && paso === PASO_EVALUACION && !['SI', 'NO'].includes(d.aprueba)) throw error('Indique si aprueba la evaluación para capacitación.');
-    if (codigo === 'Rhu-35' && paso === PASO_MONITOREO && !['SI', 'NO'].includes(d.cumple)) throw error('Indique la conclusión del monitoreo: si cumple o no.');
+    validarDecision(codigo, d, paso);
     if (!LLENADO[codigo] && !esFecha(d.fecha)) throw error('Indique la fecha en que se realizó.');
     const faltan = ESQUEMAS[codigo] ? faltantesObligatorios(ESQUEMAS[codigo], d) : [];
     if (faltan.length) throw error(`Faltan campos obligatorios: ${faltan.join(', ')}.`);
+};
+
+/**
+ * Que `codigo` sea de los que hay que llenar en el paso en que va el proceso. En el paso 7 (evaluación teórica y/o
+ * práctica) solo los de la evaluación elegida, y antes de elegirla, ninguno.
+ */
+const exigirRequerido = (c, codigo) => {
+    const area = areaPorId(c.id_area);
+    if (c.paso_actual === PASO_TP && eligeEvaluacionTp(area) && c.evaluacion_tp === null) {
+        throw error('Primero elija qué evaluación se hace en este paso: teórica, práctica o ambas.', 409);
+    }
+    if (!formulariosRequeridos(c.paso_actual, area, c.evaluacion_tp).includes(codigo)) {
+        const otraEvaluacion = c.paso_actual === PASO_TP && formulariosDelPaso(PASO_TP, area).includes(codigo);
+        throw error(otraEvaluacion
+            ? 'Ese formulario no es de la evaluación elegida para este paso. Cambie la elección si también se hará.'
+            : 'Ese formulario no corresponde al paso en que va el proceso.', 409);
+    }
 };
 
 const cargar = async (pool, id) => {
@@ -184,6 +219,8 @@ const publica = (c) => ({
     estado: c.estado,
     fecha_creacion: c.fecha_creacion,
     origen: c.origen || 'NUEVO',
+    // Paso 7: TEORICA, PRACTICA, AMBAS o null (sin elegir). No viene si la base aún no tiene la columna.
+    ...(c.evaluacion_tp !== undefined ? { evaluacion_tp: c.evaluacion_tp } : {}),
     id_muestreador: c.id_muestreador ?? null,
     ...(c.documentos !== undefined ? { documentos: c.documentos } : {}),
 });
@@ -303,7 +340,8 @@ const contratacionesService = {
             ...publica(c),
             formularios: await formulariosDe(pool, id),
             // Formularios del paso en que va (los que se llenan ahora).
-            pendientes: formulariosDelPaso(c.paso_actual, area),
+            // En el paso 7, solo los de la evaluación elegida (teórica, práctica o ambas).
+            pendientes: formulariosRequeridos(c.paso_actual, area, c.evaluacion_tp),
             enmiendas: await enmiendasDe(pool, id),
         };
     },
@@ -377,34 +415,98 @@ const contratacionesService = {
         return this.obtener(id);
     },
 
+    /**
+     * Paso 7: qué evaluación se hace (TEORICA, PRACTICA o AMBAS); desde ahí solo se piden esos formularios. Se puede
+     * cambiar mientras el proceso esté en el paso 7. Si con la elección ya están completos los que corresponden, el paso
+     * se cierra y el proceso sigue al 8.
+     */
+    async elegirEvaluacionTp(id, tipo) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (c.evaluacion_tp === undefined) throw error('Falta ejecutar la migración add_rhu_contratacion_evaluacion_tp.sql.', 503);
+        if (!TIPOS_EVALUACION_TP.includes(tipo)) throw error('Elija teórica, práctica o ambas.');
+        if (!ESTADOS_ABIERTOS.includes(c.estado)) throw error('El proceso ya terminó: no se puede modificar.', 409);
+        const area = areaPorId(c.id_area);
+        if (c.paso_actual !== PASO_TP) throw error('La evaluación se elige cuando el proceso está en el paso 7.', 409);
+        if (!eligeEvaluacionTp(area)) throw error('Este cargo no tiene evaluaciones teóricas y prácticas para elegir.', 409);
+        const listo = pasoListo(PASO_TP, area, instanciaDe(c, PASO_TP), await formulariosDe(pool, id), tipo);
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('t', sql.VarChar(10), tipo)
+            .input('p', sql.Int, listo ? pasoSiguiente(PASO_TP, area) : PASO_TP)
+            .query(`UPDATE ${T} SET evaluacion_tp = @t, paso_actual = @p, fecha_modificacion = GETDATE() WHERE id_contratacion = @id`);
+        return this.obtener(id);
+    },
+
     /** Guarda lo llenado de un formulario del paso actual sin darlo por completo. */
     async guardar(id, codigo, datos = {}, usuario) {
         const pool = await getConnection();
         await exigirTablas(pool);
         const c = await cargar(pool, id);
         if (!ESTADOS_ABIERTOS.includes(c.estado)) throw error('El proceso ya terminó: no se puede modificar.', 409);
-        const area = areaPorId(c.id_area);
-        if (!formulariosDelPaso(c.paso_actual, area).includes(codigo)) throw error('Ese formulario no corresponde al paso en que va el proceso.', 409);
+        exigirRequerido(c, codigo);
         await this._escribir(pool, c, codigo, datos, 'BORRADOR', usuario);
         return this.obtener(id);
     },
 
-    /** Completa un formulario del paso actual y, si con él se cierra el paso, avanza el proceso. */
-    async completar(id, codigo, datos = {}, usuario) {
-        const pool = await getConnection();
-        await exigirTablas(pool);
-        const c = await cargar(pool, id);
+    /** Que `codigo` se pueda completar ahora: proceso abierto, formulario del paso en que va y en su orden. */
+    async _exigirCompletable(pool, c, codigo) {
         if (!ESTADOS_ABIERTOS.includes(c.estado)) throw error('El proceso ya terminó: no se puede modificar.', 409);
-        const area = areaPorId(c.id_area);
-        const delPaso = formulariosDelPaso(c.paso_actual, area);
-        if (!delPaso.includes(codigo)) throw error('Ese formulario no corresponde al paso en que va el proceso.', 409);
+        exigirRequerido(c, codigo);
         if (c.estado === 'PAUSADO' && codigo !== 'Rhu-43') throw error('El proceso está pausado en la entrevista.', 409);
         // En orden: el Rhu-07 (antecedentes) va después de la evaluación de capacitación de esta ronda.
         if (codigo === 'Rhu-07') {
-            const r06 = (await formulariosDe(pool, id)).find((f) => f.paso === PASO_EVALUACION && f.codigo === 'Rhu-06' && f.instancia === c.ronda);
+            const r06 = (await formulariosDe(pool, c.id_contratacion)).find((f) => f.paso === PASO_EVALUACION && f.codigo === 'Rhu-06' && f.instancia === c.ronda);
             if (r06?.estado !== 'COMPLETO') throw error('Primero complete la evaluación de capacitación (Rhu-06).', 409);
         }
-        validar(codigo, datos, c.paso_actual);
+    },
+
+    /**
+     * Antes de recibir el documento firmado que completa un formulario: que se pueda completar y que venga su decisión.
+     * Devuelve el paso en que va (donde se guarda el documento).
+     */
+    async revisarCompletablePorDocumento(id, codigo, decision = {}) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        await this._exigirCompletable(pool, c, codigo);
+        validarDecision(codigo, decisionDe(codigo, c.paso_actual, decision), c.paso_actual);
+        return { paso: c.paso_actual };
+    },
+
+    /**
+     * Completa un formulario del paso actual con su documento firmado ya subido, sin llenarlo en ADL One: queda con lo
+     * que ADL One ya sabe (nombre, RUT, cargo), lo que hubiera en borrador, la decisión y la marca `por_documento`.
+     */
+    async completarPorDocumento(id, codigo, decision = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        const area = areaPorId(c.id_area);
+        const borrador = (await formulariosDe(pool, id))
+            .find((f) => f.paso === c.paso_actual && f.codigo === codigo && f.instancia === instanciaDe(c, c.paso_actual))?.datos ?? {};
+        const fuentes = { nombre: c.nombre, rut: c.rut || '', cargo: area?.cargo || '' };
+        const prellenado = {};
+        for (const campo of camposDe(ESQUEMAS[codigo])) {
+            if (fuentes[campo.prellenar]) prellenado[campo.clave] = fuentes[campo.prellenar];
+        }
+        if (codigo === 'Rhu-43') Object.assign(prellenado, { nombre: c.nombre, cargo: fuentes.cargo }); // sin esquema: formulario propio
+        const datos = { ...prellenado, ...borrador, ...decisionDe(codigo, c.paso_actual, decision), por_documento: true };
+        return this.completar(id, codigo, datos, usuario, { porDocumento: true });
+    },
+
+    /**
+     * Completa un formulario del paso actual y, si con él se cierra el paso, avanza el proceso. `porDocumento`: se
+     * completó con su documento firmado, así que solo se exige la decisión (el resto de los datos está en el papel).
+     */
+    async completar(id, codigo, datos = {}, usuario, { porDocumento = false } = {}) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        await this._exigirCompletable(pool, c, codigo);
+        const area = areaPorId(c.id_area);
+        if (porDocumento) validarDecision(codigo, datos, c.paso_actual);
+        else validar(codigo, datos, c.paso_actual);
         await this._escribir(pool, c, codigo, datos, 'COMPLETO', usuario);
 
         // Qué pasa con el proceso (regla en utils/rutaIngreso.js).

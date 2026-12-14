@@ -16,6 +16,7 @@ import {
     AREAS_MA, PASOS_RUTA, NOMBRE_RHU, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA, codigoFicha,
     formulariosDelPaso, pasoSaltado, type AreaRuta, type CodigoRhu,
 } from '../utils/rutaIngreso';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 // Gestión de Calidad › Contrataciones: la ruta de ingreso y capacitación del personal (11 pasos, ver utils/rutaIngreso).
 // «General» muestra el flujo común y qué cambia en cada cargo; cada cargo muestra sus procesos (y su diagrama, a pedido).
@@ -78,7 +79,9 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
                     : 'Cómo es la ruta de ingreso y capacitación del personal, qué cambia en cada cargo y sus fichas.'}
                 onBack={onBack}
                 breadcrumbItems={migasBase}
-                rightSection={area ? <Button variant="outline" onClick={() => setVerDiagrama(true)}><IconHierarchy size={16} /> Ver diagrama de flujo</Button> : undefined}
+                rightSection={area
+                    ? <Button variant="outline" onClick={() => setVerDiagrama(true)}><IconHierarchy size={16} /> Ver diagrama de flujo</Button>
+                    : <BotonRecargar onRecargar={() => api.listar().then(setFichas)} cargando={fichas === null} />}
             />
 
             {area && <ProcesosArea area={area} onAbrir={setProceso} />}

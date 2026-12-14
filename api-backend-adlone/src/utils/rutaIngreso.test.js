@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaPorId, formulariosDelPaso, pasoSiguiente, instanciaDe, avance, rutaDocumento, AREAS_RUTA } from './rutaIngreso.js';
+import { areaPorId, formulariosDelPaso, pasoSiguiente, instanciaDe, avance, rutaDocumento, AREAS_RUTA, formulariosRequeridos, eligeEvaluacionTp } from './rutaIngreso.js';
 
 test('ruta de un documento: carpeta del proceso / paso / ronda o año / código con versión', () => {
     assert.equal(rutaDocumento({ id: 123, paso: 1, instancia: 1, codigo: 'Rhu-43', version: 1, ext: 'pdf' }), 'contrataciones/000123/01-entrevista/Rhu-43.pdf');
@@ -76,4 +76,30 @@ test('monitoreo: cumple → año siguiente; no cumple → vuelve a detección (p
     assert.equal(avance(c, muestreador, 'Rhu-34', {}, [hecho(11, 'Rhu-34')]).ciclo, 1);
     // El Rhu-35 de supervisión (paso 8) no cuenta como monitoreo.
     assert.equal(avance(c, muestreador, 'Rhu-39', {}, [hecho(8, 'Rhu-35'), hecho(11, 'Rhu-34'), hecho(11, 'Rhu-39')]).ciclo, 1);
+});
+
+test('paso 7: teórica, práctica o ambas según lo elegido', () => {
+    const m = areaPorId('gc-contrat-muestreador');
+    assert.equal(eligeEvaluacionTp(m), true);
+    assert.deepEqual(formulariosRequeridos(7, m, 'TEORICA'), ['Rhu-31']);
+    assert.deepEqual(formulariosRequeridos(7, m, 'PRACTICA'), ['Rhu-20', 'Rhu-42']);
+    assert.deepEqual(formulariosRequeridos(7, m, 'AMBAS'), ['Rhu-31', 'Rhu-20', 'Rhu-42']);
+    assert.deepEqual(formulariosRequeridos(7, m, null), []); // sin elegir
+    assert.deepEqual(formulariosRequeridos(7, m, undefined), ['Rhu-31', 'Rhu-20', 'Rhu-42']); // base sin la columna: como antes
+    assert.deepEqual(formulariosRequeridos(8, m, 'TEORICA'), formulariosDelPaso(8, m)); // los otros pasos no cambian
+    // Jefe de Terreno solo tiene teórica: no se elige.
+    const jt = areaPorId('gc-contrat-jefe-terreno');
+    assert.equal(eligeEvaluacionTp(jt), false);
+    assert.deepEqual(formulariosRequeridos(7, jt, null), ['Rhu-31']);
+});
+
+test('paso 7: se cierra con los formularios de la evaluación elegida', () => {
+    const m = areaPorId('gc-contrat-muestreador');
+    const c = { paso_actual: 7, estado: 'EN_CURSO', ronda: 1, ciclo: 1 };
+    const r31 = [{ paso: 7, codigo: 'Rhu-31', instancia: 1, estado: 'COMPLETO' }];
+    assert.equal(avance({ ...c, evaluacion_tp: 'TEORICA' }, m, 'Rhu-31', {}, r31).paso, 8);
+    assert.equal(avance({ ...c, evaluacion_tp: 'AMBAS' }, m, 'Rhu-31', {}, r31).paso, 7);
+    assert.equal(avance({ ...c, evaluacion_tp: null }, m, 'Rhu-31', {}, r31).paso, 7);
+    const practicas = [{ paso: 7, codigo: 'Rhu-20', instancia: 1, estado: 'COMPLETO' }, { paso: 7, codigo: 'Rhu-42', instancia: 1, estado: 'COMPLETO' }];
+    assert.equal(avance({ ...c, evaluacion_tp: 'PRACTICA' }, m, 'Rhu-42', {}, practicas).paso, 8);
 });

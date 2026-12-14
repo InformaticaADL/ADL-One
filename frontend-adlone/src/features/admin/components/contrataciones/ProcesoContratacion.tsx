@@ -5,6 +5,7 @@ import {
     IconFileUpload, IconChevronDown, IconPaperclip,
 } from '@tabler/icons-react';
 import { CargaPorCodigoDialog } from './CargaPorCodigoDialog';
+import { SubirCompletoDialog } from './SubirCompletoDialog';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,10 +24,11 @@ import {
     type EsquemaFormulario, type CampoEsquema,
 } from '../../services/contrataciones.service';
 import {
-    PASOS_RUTA, NOMBRE_RHU, TOTAL_PASOS, PASO_EVALUACION, PASO_MONITOREO, codigoFicha, formulariosDelPaso, pasoSaltado, instanciaDelPaso,
-    type AreaRuta, type CodigoRhu,
+    PASOS_RUTA, NOMBRE_RHU, TOTAL_PASOS, PASO_EVALUACION, PASO_MONITOREO, PASO_TP, codigoFicha, formulariosDelPaso, pasoSaltado, instanciaDelPaso,
+    eligeEvaluacionTp, formulariosRequeridos, type AreaRuta, type CodigoRhu, type PasoRuta, type TipoEvaluacionTp,
 } from '../../utils/rutaIngreso';
 import { esAreaCalidad } from '../../utils/areasRoles';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 // Un proceso de contratación: arriba el resumen (fase y avance); luego «Qué sigue» con los formularios del paso en que va
 // (o, si ya trabajaba en ADL, sus documentos por cargar) y la ruta completa plegada por paso. Cada formulario se llena en
@@ -41,6 +43,20 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const ABIERTOS = ['EN_CURSO', 'PAUSADO', 'EN_MONITOREO'];
 const FASES = ['Selección', 'Ingreso', 'Capacitación', 'Competencia'] as const;
 const fechaCorta = (s: string | null | undefined) => (s ? `${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)}` : '');
+/** Qué le pasó al proceso al completar `cod` (para el aviso): de `antes` a `d`. */
+const mensajeAvance = (antes: ContratacionDetalle, d: ContratacionDetalle, cod: string) => {
+    if (d.estado === antes.estado && d.paso_actual === antes.paso_actual && d.ronda === antes.ronda && d.ciclo === antes.ciclo) return `${codigoFicha(cod as CodigoRhu)} completo`;
+    if (d.ronda > antes.ronda && d.paso_actual === 6) return 'No aprueba: vuelve a la capacitación (paso 6) en una ronda nueva';
+    if (d.ronda > antes.ronda && d.paso_actual === 4) return 'Monitoreo no cumple: vuelve a detección de necesidades (paso 4)';
+    if (d.estado === 'EN_MONITOREO' && antes.estado !== 'EN_MONITOREO') return 'Competencia entregada: el proceso pasa a monitoreo anual';
+    if (d.ciclo > antes.ciclo) return `Monitoreo del año ${antes.ciclo} cerrado: sigue el año ${d.ciclo}`;
+    if (ABIERTOS.includes(d.estado) && d.estado !== 'PAUSADO') return `Paso ${antes.paso_actual} completo: sigue el paso ${d.paso_actual}`;
+    return `Proceso ${ESTADO_CONTRATACION[d.estado].texto.toLowerCase()}`;
+};
+// Paso 7: qué evaluación se hace.
+const OPCIONES_TP: { tipo: TipoEvaluacionTp; texto: string }[] = [
+    { tipo: 'TEORICA', texto: 'Teórica' }, { tipo: 'PRACTICA', texto: 'Práctica' }, { tipo: 'AMBAS', texto: 'Ambas' },
+];
 const tamanoLegible = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 /** «ronda 2» o «año 1» según el paso (los pasos 1 a 3 no se repiten). */
 const etiquetaInstancia = (paso: number, instancia: number) => (paso === PASO_MONITOREO ? `año ${instancia}` : paso >= 4 ? `ronda ${instancia}` : '');
@@ -861,6 +877,10 @@ export const ProcesoContratacion: React.FC<{
     const [escaneando, setEscaneando] = useState(false);
     // Cargar documentos por código (registros previos): varias hojas que se reparten solas en sus formularios.
     const [cargando, setCargando] = useState(false);
+    // «Subir documento» de un formulario del paso actual: lo completa con su documento firmado, sin llenarlo.
+    const [subirCompleto, setSubirCompleto] = useState<Seleccion | null>(null);
+    // Paso 7: guardando la evaluación elegida (teórica, práctica o ambas).
+    const [eligiendoTp, setEligiendoTp] = useState(false);
     // El formulario abierto en su ventana, la vista del PDF (a pedido) y los pasos desplegados en la ruta.
     const [editor, setEditor] = useState(false);
     const [verPdf, setVerPdf] = useState(false);
@@ -949,6 +969,8 @@ export const ProcesoContratacion: React.FC<{
         api.obtener(id).then((d) => { setP(d); if (sel) abrir(d, sel.paso, sel.codigo); }).catch(() => undefined);
         api.documentos(id).then(setDocs).catch(() => undefined);
     }, [id, sel, abrir]);
+    // Botón «Actualizar»: el proceso y sus documentos, sin tocar el formulario abierto (puede tener cambios sin guardar).
+    const actualizar = () => Promise.all([api.obtener(id).then(setP), api.documentos(id).then((d) => { setDocs(d); setErrorDocs(null); })]);
     const codigo = sel?.codigo ?? null;
     const guardado = p && sel ? guardadoDe(p, sel.paso, sel.codigo) : undefined;
     const soloLectura = !p || !sel || sel.paso !== p.paso_actual || !ABIERTOS.includes(p.estado) || guardado?.estado === 'COMPLETO';
@@ -995,16 +1017,7 @@ export const ProcesoContratacion: React.FC<{
             const d = accion === 'guardar' ? await api.guardar(p.id_contratacion, sel.codigo, datos) : await api.completar(p.id_contratacion, sel.codigo, datos);
             setP(d);
             if (accion === 'completar') {
-                let mensaje = `${codigoFicha(sel.codigo as CodigoRhu)} completo`;
-                if (d.estado !== p.estado || d.paso_actual !== p.paso_actual || d.ronda !== p.ronda || d.ciclo !== p.ciclo) {
-                    if (d.ronda > p.ronda && d.paso_actual === 6) mensaje = 'No aprueba: vuelve a la capacitación (paso 6) en una ronda nueva';
-                    else if (d.ronda > p.ronda && d.paso_actual === 4) mensaje = 'Monitoreo no cumple: vuelve a detección de necesidades (paso 4)';
-                    else if (d.estado === 'EN_MONITOREO' && p.estado !== 'EN_MONITOREO') mensaje = 'Competencia entregada: el proceso pasa a monitoreo anual';
-                    else if (d.ciclo > p.ciclo) mensaje = `Monitoreo del año ${p.ciclo} cerrado: sigue el año ${d.ciclo}`;
-                    else if (ABIERTOS.includes(d.estado) && d.estado !== 'PAUSADO') mensaje = `Paso ${p.paso_actual} completo: sigue el paso ${d.paso_actual}`;
-                    else mensaje = `Proceso ${ESTADO_CONTRATACION[d.estado].texto.toLowerCase()}`;
-                }
-                showToast({ type: 'success', message: mensaje });
+                showToast({ type: 'success', message: mensajeAvance(p, d, sel.codigo) });
                 abrirPendiente(d);
                 setEditor(false);
             } else {
@@ -1066,18 +1079,47 @@ export const ProcesoContratacion: React.FC<{
     const previo = p.origen === 'REGISTRO_PREVIO';
     const puedeCargar = previo && p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
     const pasoSel = sel ? PASOS_RUTA.find((x) => x.n === sel.paso) : undefined;
-    const formsSel = pasoSel ? formulariosDelPaso(pasoSel, area) : [];
     const pasoActual = PASOS_RUTA.find((x) => x.n === p.paso_actual);
     const pasosRuta = PASOS_RUTA.filter((x) => !pasoSaltado(x, area));
     const pasoHecho = (n: number) => n < p.paso_actual || (enMonitoreo && n < PASO_MONITOREO);
     const hechos = pasosRuta.filter((x) => pasoHecho(x.n)).length;
     const avance = enMonitoreo ? 100 : Math.round((hechos / pasosRuta.length) * 100);
     const docsDe = (paso: number, cod: string) => (docs ?? []).filter((d) => d.paso === paso && d.codigo === cod);
+    // Formularios que se muestran de un paso. En el paso 7, ya elegida la evaluación, solo los de esa evaluación (más los
+    // que ya tengan algo guardado o un documento); un registro previo los ve todos, para cargar sus documentos.
+    const formsDelPaso = (x: PasoRuta) => {
+        const todos = formulariosDelPaso(x, area);
+        if (x.n !== PASO_TP || previo || !eligeEvaluacionTp(area) || !p.evaluacion_tp) return todos;
+        const elegidos = formulariosRequeridos(PASO_TP, area, p.evaluacion_tp);
+        return todos.filter((c) => elegidos.includes(c) || !!guardadoDe(p, x.n, c) || docsDe(x.n, c).length > 0);
+    };
+    const formsSel = pasoSel ? formsDelPaso(pasoSel) : [];
     // Formularios de toda la ruta del cargo y cuántos ya tienen su documento (lo principal para un registro previo).
     const formulariosRuta = pasosRuta.flatMap((x) => formulariosDelPaso(x, area).map((c) => ({ paso: x.n, codigo: c })));
     const conDocumento = formulariosRuta.filter((f) => docsDe(f.paso, f.codigo).length > 0).length;
     const abrirFormulario = (paso: number, cod: string) => { abrir(p, paso, cod); setEditor(true); };
     const alternarPaso = (n: number) => setPasosAbiertos((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]));
+
+    // Paso 7: el cargo tiene evaluaciones teóricas y prácticas y la base guarda la elección.
+    const eligeTp = p.paso_actual === PASO_TP && !terminado && eligeEvaluacionTp(area) && p.evaluacion_tp !== undefined;
+    const elegirTp = async (tipo: TipoEvaluacionTp) => {
+        if (tipo === p.evaluacion_tp) return;
+        setEligiendoTp(true);
+        try {
+            const d = await api.elegirEvaluacionTp(p.id_contratacion, tipo);
+            const texto = OPCIONES_TP.find((o) => o.tipo === tipo)?.texto.toLowerCase();
+            showToast({
+                type: 'success',
+                message: d.paso_actual !== p.paso_actual ? `Evaluación ${texto}: ya está completa, sigue el paso ${d.paso_actual}` : `Evaluación ${texto}: llene sus formularios`,
+            });
+            setP(d);
+            abrirPendiente(d);
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar la evaluación elegida' });
+        } finally {
+            setEligiendoTp(false);
+        }
+    };
 
     // Texto del botón principal según lo que va a pasar.
     const textoCompletar = () => {
@@ -1102,7 +1144,8 @@ export const ProcesoContratacion: React.FC<{
         const est = estadoFormulario(paso, cod);
         const g = guardadoDe(p, paso, cod);
         const nDocs = docsDe(paso, cod).length;
-        const editable = paso === p.paso_actual && ABIERTOS.includes(p.estado) && g?.estado !== 'COMPLETO';
+        // Solo los que se piden ahora (en el paso 7, los de la evaluación elegida).
+        const editable = paso === p.paso_actual && ABIERTOS.includes(p.estado) && g?.estado !== 'COMPLETO' && p.pendientes.includes(cod);
         return (
             <li key={`${paso}-${cod}`}
                 className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-3 py-2.5',
@@ -1116,6 +1159,13 @@ export const ProcesoContratacion: React.FC<{
                     </span>
                 </span>
                 <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', est.clase)}>{est.texto}</span>
+                {/* En pausa solo se puede completar la entrevista (igual que al llenar). */}
+                {editable && (p.estado !== 'PAUSADO' || cod === 'Rhu-43') ? (
+                    <Button size="sm" variant="outline" onClick={() => setSubirCompleto({ paso, codigo: cod })} className="shrink-0"
+                        title="Subir el documento ya llenado y firmado: si trae su código, el formulario queda completo sin llenarlo">
+                        <IconUpload size={14} /> Subir documento
+                    </Button>
+                ) : null}
                 <Button size="sm" variant={editable ? 'default' : 'outline'} onClick={() => abrirFormulario(paso, cod)} className="shrink-0">
                     {editable ? <><IconEdit size={14} /> {g ? 'Continuar' : 'Llenar'}</> : previo && !g ? <><IconUpload size={14} /> Documento</> : <><IconEye size={14} /> Abrir</>}
                 </Button>
@@ -1130,7 +1180,7 @@ export const ProcesoContratacion: React.FC<{
                 subtitle={[p.cargo, p.rut].filter(Boolean).join(' · ')}
                 onBack={onBack}
                 breadcrumbItems={[...migas, { label: p.nombre }]}
-                rightSection={<Badge variant={estado.variante}>{estado.texto}</Badge>}
+                rightSection={<div className="flex items-center gap-2"><BotonRecargar onRecargar={actualizar} /><Badge variant={estado.variante}>{estado.texto}</Badge></div>}
             />
 
             {/* Resumen: en qué fase va y cuánto le falta */}
@@ -1218,9 +1268,34 @@ export const ProcesoContratacion: React.FC<{
                     <p className="mb-3 text-sm text-muted-foreground">
                         {pasoActual.bastaUno ? 'Basta uno: capacitación interna (Rhu-05) o externa (Rhu-18).' : pasoActual.detalle}
                     </p>
-                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                        {(p.pendientes.length ? p.pendientes : formulariosDelPaso(pasoActual, area)).map((c) => filaFormulario(pasoActual.n, c, true))}
-                    </ul>
+                    {eligeTp && (
+                        <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3">
+                            <p className="text-sm font-medium">¿Qué evaluación se va a hacer?</p>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-3" role="group" aria-label="Evaluación del paso 7">
+                                {OPCIONES_TP.map((o) => {
+                                    const elegida = p.evaluacion_tp === o.tipo;
+                                    return (
+                                        <button key={o.tipo} type="button" onClick={() => elegirTp(o.tipo)} disabled={eligiendoTp} aria-pressed={elegida}
+                                            className={cn('rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-60',
+                                                elegida ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-card hover:bg-muted')}>
+                                            <span className="flex items-center gap-1.5 text-sm font-semibold">{elegida && <IconCheck size={14} className="text-primary" />}{o.texto}</span>
+                                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                {formulariosRequeridos(PASO_TP, area, o.tipo).map((c) => NOMBRE_RHU[c] ?? c).join(' · ')}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                {p.evaluacion_tp ? 'Se puede cambiar mientras el proceso esté en este paso.' : 'Al elegir, aquí aparecen solo los formularios de esa evaluación.'}
+                            </p>
+                        </div>
+                    )}
+                    {!(eligeTp && !p.evaluacion_tp) && (
+                        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                            {(p.pendientes.length ? p.pendientes : formulariosDelPaso(pasoActual, area)).map((c) => filaFormulario(pasoActual.n, c, true))}
+                        </ul>
+                    )}
                 </section>
             )}
 
@@ -1230,7 +1305,7 @@ export const ProcesoContratacion: React.FC<{
                 <ol className="m-0 list-none divide-y divide-border p-0">
                     {PASOS_RUTA.map((x) => {
                         const saltado = pasoSaltado(x, area);
-                        const forms = formulariosDelPaso(x, area);
+                        const forms = formsDelPaso(x);
                         const actual = !terminado && x.n === p.paso_actual;
                         const hecho = !saltado && !actual && pasoHecho(x.n);
                         const abierto = pasosAbiertos.includes(x.n);
@@ -1267,7 +1342,7 @@ export const ProcesoContratacion: React.FC<{
 
             {/* El formulario, en una ventana amplia (pantalla completa en el celular). El PDF se ve solo si se pide. */}
             <Dialog open={editor && !!sel} onOpenChange={(o) => { if (!o && !ocupado) { setEditor(false); if (enmendando) cancelarEnmienda(); } }}>
-                <DialogContent className="shadcn-scope flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-3xl sm:rounded-xl"
+                <DialogContent className="shadcn-scope flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[96vh] sm:max-h-[96vh] sm:w-[96vw] sm:max-w-6xl sm:rounded-xl"
                     onInteractOutside={(e) => e.preventDefault()}>
                     {sel && (
                         <>
@@ -1297,7 +1372,8 @@ export const ProcesoContratacion: React.FC<{
                                 {soloLectura && guardado?.estado === 'COMPLETO' && !enmendando && (
                                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-success/10 px-3 py-2 text-xs">
                                         <span>
-                                            Completado{guardado.fecha_completado ? ` el ${fechaCorta(guardado.fecha_completado)}` : ''}. Solo lectura.
+                                            Completado{guardado.fecha_completado ? ` el ${fechaCorta(guardado.fecha_completado)}` : ''}
+                                            {guardado.datos?.por_documento ? ' con su documento firmado: los datos están en el documento de abajo' : ''}. Solo lectura.
                                             {enmiendasDelFormulario.length > 0 && <Badge variant="warning" className="ml-2">Enmendado {enmiendasDelFormulario.length === 1 ? '1 vez' : `${enmiendasDelFormulario.length} veces`}</Badge>}
                                         </span>
                                         {puedeEnmendar && (
@@ -1437,6 +1513,19 @@ export const ProcesoContratacion: React.FC<{
                     )}
                 </DialogContent>
             </Dialog>
+
+            {subirCompleto && (
+                <SubirCompletoDialog idContratacion={p.id_contratacion} paso={subirCompleto.paso} codigo={subirCompleto.codigo}
+                    onCerrar={() => setSubirCompleto(null)}
+                    onListo={(d, lista) => {
+                        showToast({ type: 'success', message: `Documento revisado y guardado. ${mensajeAvance(p, d, subirCompleto.codigo)}` });
+                        setSubirCompleto(null);
+                        setP(d);
+                        setDocs(lista);
+                        setErrorDocs(null);
+                        abrirPendiente(d);
+                    }} />
+            )}
 
             {cargando && (
                 <CargaPorCodigoDialog idContratacion={p.id_contratacion} nombre={p.nombre}

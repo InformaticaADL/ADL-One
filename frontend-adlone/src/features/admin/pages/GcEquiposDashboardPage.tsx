@@ -18,6 +18,7 @@ import { verificacionCaudalService, type VerificacionCaudal } from '../services/
 import { hoyYmd, nombrePeriodo } from '../utils/verificacionTemperatura';
 import { useNavStore } from '../../../store/navStore';
 import { useAuth } from '../../../contexts/AuthContext';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 interface Props {
     onBack: () => void;
@@ -85,18 +86,22 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
+    // Todos los indicadores; lo usa también el botón «Actualizar».
+    const cargarTodo = () => Promise.all([
         equipoService.getResumenCalidad()
-            .then(setResumen)
+            .then((r) => { setResumen(r); setError(null); })
             .catch(() => setError('Error al cargar los equipos.'))
-            .finally(() => setLoading(false));
+            .finally(() => setLoading(false)),
         // Datos del resumen general: si alguno falla (o no hay permiso), esa sección simplemente no se muestra.
-        puestaMarchaService.listar().then(setPuestas).catch(() => setPuestas(null));
-        verificacionCaudalService.listar().then(setCaudal).catch(() => setCaudal(null));
-        if (puedeTemp) {
-            tempApi.listar({ periodo: periodoActual }).then(setFichasTemp).catch(() => setFichasTemp(null));
-            tempApi.periodos().then(setPeriodos).catch(() => setPeriodos([]));
-        }
+        puestaMarchaService.listar().then(setPuestas).catch(() => setPuestas(null)),
+        verificacionCaudalService.listar().then(setCaudal).catch(() => setCaudal(null)),
+        ...(puedeTemp ? [
+            tempApi.listar({ periodo: periodoActual }).then(setFichasTemp).catch(() => setFichasTemp(null)),
+            tempApi.periodos().then(setPeriodos).catch(() => setPeriodos([])),
+        ] : []),
+    ]);
+    useEffect(() => {
+        cargarTodo();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -157,6 +162,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                     subtitle="Indicadores de equipos, verificaciones, puestas en marcha, traspasos y documentación de Gestión de Calidad Medio Ambiente."
                     onBack={onBack}
                     breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
+                    rightSection={<BotonRecargar onRecargar={cargarTodo} cargando={loading} />}
                 />
                 <div className="mb-2 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                     {pestanas.map(({ k, label, icon: Icono }) => (

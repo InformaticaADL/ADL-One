@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatearFechaHoraCorta } from '@/lib/fechas';
-import { IconSearch, IconFileTypePdf, IconDownload, IconBan, IconRefresh, IconArchive, IconSignature, IconX } from '@tabler/icons-react';
+import { IconSearch, IconFileTypePdf, IconDownload, IconBan, IconArchive, IconSignature, IconX } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,7 @@ import {
     type TipoFichaGuardada,
     type EstadoFichaArchivo,
 } from '../services/fichasEquipo.service';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 interface Props {
     onBack: () => void;
@@ -167,9 +168,7 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
                         <BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42', 'OI-FoGe-39', 'OI-FoGe-30']} />
-                        <Button variant="outline" onClick={() => { cargar(); cargarAnios(); }} disabled={cargando}>
-                            <IconRefresh size={16} className={cn(cargando && 'animate-spin')} /> Actualizar
-                        </Button>
+                        <BotonRecargar onRecargar={() => Promise.all([cargar(), cargarAnios()])} cargando={cargando} />
                     </div>
                 )}
             />

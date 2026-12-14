@@ -63,6 +63,8 @@ export interface AreaRuta {
     plan: CodigoRhu[];
     /** Paso 7: evaluación teórica y/o práctica (vacía: queda en el Rhu-06 y el paso se salta). */
     tp: CodigoRhu[];
+    /** De las del paso 7, las teóricas (las que lo dicen en su título); el resto son prácticas. */
+    teoricas?: CodigoRhu[];
     /** Paso 8: evaluación por supervisión. */
     sup: CodigoRhu[];
     /** Asignaciones propuestas que Calidad debe confirmar. */
@@ -72,10 +74,10 @@ export interface AreaRuta {
 }
 
 export const AREAS_RUTA: AreaRuta[] = [
-    { id: 'gc-contrat-muestreador', etiqueta: 'Muestreadores', cargo: 'Muestreador Medio Ambiente', plan: ['Rhu-11'], tp: ['Rhu-31', 'Rhu-20', 'Rhu-42'], sup: ['Rhu-21', 'Rhu-28', 'Rhu-29'], unidad: 'ma' },
-    { id: 'gc-contrat-jefe-terreno', etiqueta: 'Jefe de Terreno', cargo: 'Jefe de Terreno', plan: ['Rhu-44'], tp: ['Rhu-31'], sup: ['Rhu-39', 'Rhu-28'], unidad: 'ma' },
-    { id: 'gc-contrat-asistente-operativo', etiqueta: 'Asistente Operativo MA', cargo: 'Asistente Operativo Medio Ambiente', plan: ['Rhu-41'], tp: ['Rhu-25', 'Rhu-27'], sup: ['Rhu-35'], propuestas: ['Rhu-35'], unidad: 'ma' },
-    { id: 'gc-contrat-gem', etiqueta: 'Gestión de Muestras', cargo: 'Gestión de Muestras (GEM)', plan: ['Rhu-33'], tp: ['Rhu-26', 'Rhu-24'], sup: ['Rhu-35'], unidad: 'ma' },
+    { id: 'gc-contrat-muestreador', etiqueta: 'Muestreadores', cargo: 'Muestreador Medio Ambiente', plan: ['Rhu-11'], tp: ['Rhu-31', 'Rhu-20', 'Rhu-42'], teoricas: ['Rhu-31'], sup: ['Rhu-21', 'Rhu-28', 'Rhu-29'], unidad: 'ma' },
+    { id: 'gc-contrat-jefe-terreno', etiqueta: 'Jefe de Terreno', cargo: 'Jefe de Terreno', plan: ['Rhu-44'], tp: ['Rhu-31'], teoricas: ['Rhu-31'], sup: ['Rhu-39', 'Rhu-28'], unidad: 'ma' },
+    { id: 'gc-contrat-asistente-operativo', etiqueta: 'Asistente Operativo MA', cargo: 'Asistente Operativo Medio Ambiente', plan: ['Rhu-41'], tp: ['Rhu-25', 'Rhu-27'], teoricas: ['Rhu-25'], sup: ['Rhu-35'], propuestas: ['Rhu-35'], unidad: 'ma' },
+    { id: 'gc-contrat-gem', etiqueta: 'Gestión de Muestras', cargo: 'Gestión de Muestras (GEM)', plan: ['Rhu-33'], tp: ['Rhu-26', 'Rhu-24'], teoricas: ['Rhu-26'], sup: ['Rhu-35'], unidad: 'ma' },
     { id: 'gc-contrat-asistente-calidad', etiqueta: 'Asistente Gestión de Calidad', cargo: 'Asistente Gestión de Calidad', plan: ['Rhu-38'], tp: [], sup: ['Rhu-35'], propuestas: ['Rhu-35'] },
     { id: 'gc-contrat-asistente-comercial', etiqueta: 'Asistente Comercial', cargo: 'Asistente Comercial', plan: ['Rhu-36'], tp: [], sup: ['Rhu-35'], propuestas: ['Rhu-35'] },
     { id: 'gc-contrat-abastecimiento', etiqueta: 'Abastecimiento', cargo: 'Abastecimiento', plan: ['Rhu-37'], tp: [], sup: ['Rhu-35'], propuestas: ['Rhu-35'] },
@@ -108,6 +110,26 @@ export interface PasoRuta {
 }
 
 export const TOTAL_PASOS = 11;
+export const PASO_TP = 7;
+
+// Paso 7: qué evaluación se hace (igual que el backend, utils/rutaIngreso.js).
+export type TipoEvaluacionTp = 'TEORICA' | 'PRACTICA' | 'AMBAS';
+export const teoricasDe = (area?: AreaRuta) => (area?.tp ?? []).filter((c) => (area?.teoricas ?? []).includes(c));
+export const practicasDe = (area?: AreaRuta) => (area?.tp ?? []).filter((c) => !(area?.teoricas ?? []).includes(c));
+/** El cargo tiene evaluaciones teóricas y prácticas: en el paso 7 se elige cuál se hace (o ambas). */
+export const eligeEvaluacionTp = (area?: AreaRuta) => teoricasDe(area).length > 0 && practicasDe(area).length > 0;
+/**
+ * Formularios por llenar en el paso para el proceso: en el paso 7, los de la evaluación elegida (null: ninguno hasta
+ * elegir; undefined: la base aún no guarda la elección y se piden todos, como antes). En los demás pasos, todos.
+ */
+export const formulariosRequeridos = (paso: number, area: AreaRuta | undefined, tipo: TipoEvaluacionTp | null | undefined): CodigoRhu[] => {
+    const todos = area && paso === PASO_TP ? area.tp : formulariosDelPaso(PASOS_RUTA.find((x) => x.n === paso)!, area);
+    if (paso !== PASO_TP || !eligeEvaluacionTp(area)) return todos;
+    if (tipo === 'TEORICA') return teoricasDe(area);
+    if (tipo === 'PRACTICA') return practicasDe(area);
+    if (tipo === 'AMBAS' || tipo === undefined) return todos;
+    return [];
+};
 export const PASO_EVALUACION = 9;
 export const PASO_MONITOREO = 11;
 

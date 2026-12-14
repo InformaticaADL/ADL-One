@@ -75,7 +75,7 @@ export const agrupar = (lecturas, rutaCodigos) => {
 };
 
 /** Páginas de un PDF como imágenes PNG (~2 px por punto). */
-const paginasPdf = async (buffer) => {
+export const paginasPdf = async (buffer) => {
     const require = createRequire(import.meta.url);
     const raiz = path.dirname(require.resolve('pdfjs-dist/package.json'));
     const dir = (d) => `${path.join(raiz, d).split(path.sep).join('/')}/`;

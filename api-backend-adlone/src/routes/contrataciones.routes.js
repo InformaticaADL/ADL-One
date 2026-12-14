@@ -8,6 +8,7 @@ import { pdfFormulario } from '../services/contrataciones.pdf.js';
 import { ESQUEMAS } from '../services/formatosRhu/index.js';
 import escaneoRemotoService, { urlEscaneo } from '../services/escaneoRemoto.service.js';
 import cargaCodigoService from '../services/cargaCodigo.service.js';
+import { completarConDocumento } from '../services/documentoCompleto.service.js';
 import { verificacionActiva } from '../services/codigoFormulario.js';
 import { crearZip } from '../utils/zip.js';
 import { successResponse, errorResponse } from '../utils/response.js';
@@ -144,6 +145,20 @@ router.post('/:id/formularios/:codigo/completar', permiso, manejar(async (req, r
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     return successResponse(res, await contratacionesService.completar(req.params.id, req.params.codigo, req.body || {}, req.user), 'Formulario completo');
 }, 'No se pudo completar el formulario'));
+// Paso 7: qué evaluación se hace (teórica, práctica o ambas).
+router.put('/:id/evaluacion-tp', permiso, manejar(async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);
+    return successResponse(res, await contratacionesService.elegirEvaluacionTp(req.params.id, req.body?.tipo), 'Evaluación elegida');
+}, 'No se pudo guardar la evaluación elegida'));
+// Completar un formulario del paso actual subiendo su documento firmado, sin llenarlo: se revisa que traiga su código impreso.
+router.post('/:id/formularios/:codigo/documento', permiso, subirDocumento, manejar(async (req, res) => {
+    if (!codigoValido(req.params.codigo) || !/^\d+$/.test(String(req.params.id))) {
+        if (req.file?.path) fs.rm(req.file.path, { force: true }, () => {});
+        return errorResponse(res, 'Formulario no válido', 400);
+    }
+    const { definicion, aprueba, cumple } = req.body || {};
+    return successResponse(res, await completarConDocumento(req.params.id, req.params.codigo, req.file, { definicion, aprueba, cumple }, req.user), 'Formulario completo con su documento');
+}, 'No se pudo completar el formulario con su documento'));
 // Enmendar un formulario ya completado (error en un dato): solo Gestión de Calidad, con motivo obligatorio (lo valida el servicio).
 router.post('/:id/formularios/:idFormulario/enmendar', permiso, manejar(async (req, res) => {
     if (!/^\d+$/.test(String(req.params.id)) || !/^\d+$/.test(String(req.params.idFormulario))) return errorResponse(res, 'Formulario no válido', 400);

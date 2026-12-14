@@ -67,6 +67,7 @@ import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import { ObservacionesEliminadasDialog } from '../components/ObservacionesEliminadasDialog';
 import { esAreaCalidad } from '../utils/areasRoles';
+import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
 
@@ -1544,7 +1545,13 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     title="Inventario de Equipos"
                     subtitle="Administra y supervisa los equipos de medición del sistema."
                     onBack={onBack}
-                    rightSection={<BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />}
+                    rightSection={(
+                        <div className="flex flex-wrap items-center gap-2">
+                            <BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />
+                            {/* Recarga el inventario, las solicitudes y el calendario sin perder filtros ni la pestaña abierta. */}
+                            <BotonRecargar onRecargar={async () => { await Promise.all([fetchData(true), loadSolicitudes()]); setRecargaCalendario((n) => n + 1); }} />
+                        </div>
+                    )}
                     breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
                 />
 

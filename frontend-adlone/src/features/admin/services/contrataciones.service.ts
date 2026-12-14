@@ -31,6 +31,8 @@ export interface Contratacion {
     fecha_creacion: string;
     /** NUEVO: proceso que se llena en ADL One. REGISTRO_PREVIO: muestreador que ya trabajaba, traído del registro. */
     origen?: 'NUEVO' | 'REGISTRO_PREVIO';
+    /** Paso 7: qué evaluación se hace (null: sin elegir). No viene si la base aún no guarda la elección. */
+    evaluacion_tp?: 'TEORICA' | 'PRACTICA' | 'AMBAS' | null;
     id_muestreador?: number | null;
     /** Formularios distintos con al menos un documento cargado (solo en la lista). */
     documentos?: number;
@@ -159,6 +161,21 @@ export const contratacionesService = {
         (await apiClient.put(`${BASE}/${id}/formularios/${codigo}`, datos)).data.data as ContratacionDetalle,
     completar: async (id: number, codigo: string, datos: Record<string, unknown>) =>
         (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/completar`, datos)).data.data as ContratacionDetalle,
+    /** Paso 7: elige la evaluación que se hace (teórica, práctica o ambas). */
+    elegirEvaluacionTp: async (id: number, tipo: 'TEORICA' | 'PRACTICA' | 'AMBAS') =>
+        (await apiClient.put(`${BASE}/${id}/evaluacion-tp`, { tipo })).data.data as ContratacionDetalle,
+    /**
+     * Completa un formulario del paso actual subiendo su documento ya firmado, sin llenarlo: el servidor revisa que traiga
+     * impreso su código. `decision`: la definición, si aprueba o si cumple, cuando el formulario decide el camino.
+     */
+    completarConDocumento: async (id: number, codigo: string, archivo: File, decision: { definicion?: string; aprueba?: string; cumple?: string } = {}) => {
+        const fd = new FormData();
+        Object.entries(decision).forEach(([k, v]) => { if (v) fd.append(k, v); });
+        fd.append('archivo', archivo);
+        return (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/documento`, fd, { timeout: 0 })).data.data as {
+            proceso: ContratacionDetalle; documentos: DocumentoContratacion[];
+        };
+    },
     /** Enmienda un formulario completado (solo Gestión de Calidad): los datos corregidos y el motivo, obligatorio. */
     enmendar: async (id: number, idFormulario: number, datos: Record<string, unknown>, motivo: string) =>
         (await apiClient.post(`${BASE}/${id}/formularios/${idFormulario}/enmendar`, { datos, motivo })).data.data as ContratacionDetalle,

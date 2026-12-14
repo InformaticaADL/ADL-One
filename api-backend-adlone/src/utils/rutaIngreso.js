@@ -10,11 +10,12 @@
 // Un cargo sin evaluación teórica/práctica propia pasa del paso 6 al 8: esa evaluación queda en las secciones teórica y
 // práctica del Rhu-06 (paso 9).
 
+// tp: evaluaciones del paso 7; `teoricas` son las que lo dicen en su título (Rhu-31, 25, 26) y el resto son prácticas.
 export const AREAS_RUTA = [
-    { id: 'gc-contrat-muestreador', cargo: 'Muestreador Medio Ambiente', plan: ['Rhu-11'], tp: ['Rhu-31', 'Rhu-20', 'Rhu-42'], sup: ['Rhu-21', 'Rhu-28', 'Rhu-29'] },
-    { id: 'gc-contrat-jefe-terreno', cargo: 'Jefe de Terreno', plan: ['Rhu-44'], tp: ['Rhu-31'], sup: ['Rhu-39', 'Rhu-28'] },
-    { id: 'gc-contrat-asistente-operativo', cargo: 'Asistente Operativo Medio Ambiente', plan: ['Rhu-41'], tp: ['Rhu-25', 'Rhu-27'], sup: ['Rhu-35'] },
-    { id: 'gc-contrat-gem', cargo: 'Gestión de Muestras (GEM)', plan: ['Rhu-33'], tp: ['Rhu-26', 'Rhu-24'], sup: ['Rhu-35'] },
+    { id: 'gc-contrat-muestreador', cargo: 'Muestreador Medio Ambiente', plan: ['Rhu-11'], tp: ['Rhu-31', 'Rhu-20', 'Rhu-42'], teoricas: ['Rhu-31'], sup: ['Rhu-21', 'Rhu-28', 'Rhu-29'] },
+    { id: 'gc-contrat-jefe-terreno', cargo: 'Jefe de Terreno', plan: ['Rhu-44'], tp: ['Rhu-31'], teoricas: ['Rhu-31'], sup: ['Rhu-39', 'Rhu-28'] },
+    { id: 'gc-contrat-asistente-operativo', cargo: 'Asistente Operativo Medio Ambiente', plan: ['Rhu-41'], tp: ['Rhu-25', 'Rhu-27'], teoricas: ['Rhu-25'], sup: ['Rhu-35'] },
+    { id: 'gc-contrat-gem', cargo: 'Gestión de Muestras (GEM)', plan: ['Rhu-33'], tp: ['Rhu-26', 'Rhu-24'], teoricas: ['Rhu-26'], sup: ['Rhu-35'] },
     { id: 'gc-contrat-asistente-calidad', cargo: 'Asistente Gestión de Calidad', plan: ['Rhu-38'], tp: [], sup: ['Rhu-35'] },
     { id: 'gc-contrat-asistente-comercial', cargo: 'Asistente Comercial', plan: ['Rhu-36'], tp: [], sup: ['Rhu-35'] },
     { id: 'gc-contrat-abastecimiento', cargo: 'Abastecimiento', plan: ['Rhu-37'], tp: [], sup: ['Rhu-35'] },
@@ -45,6 +46,26 @@ export const formulariosDelPaso = (paso, area) => {
         case 11: return ['Rhu-34', 'Rhu-35', 'Rhu-39'];
         default: return [];
     }
+};
+
+export const PASO_TP = 7;
+export const TIPOS_EVALUACION_TP = ['TEORICA', 'PRACTICA', 'AMBAS'];
+const teoricasDe = (area) => (area?.tp ?? []).filter((c) => (area?.teoricas ?? []).includes(c));
+const practicasDe = (area) => (area?.tp ?? []).filter((c) => !(area?.teoricas ?? []).includes(c));
+/** El cargo tiene evaluaciones teóricas y prácticas: en el paso 7 se elige cuál se hace (o ambas). */
+export const eligeEvaluacionTp = (area) => teoricasDe(area).length > 0 && practicasDe(area).length > 0;
+
+/**
+ * Formularios que hay que completar en el paso para este proceso: en el paso 7, solo los de la evaluación elegida
+ * (`tipo`: TEORICA, PRACTICA o AMBAS; null = sin elegir, ninguno todavía; undefined = la base aún no tiene la columna
+ * evaluacion_tp, y se exigen todos como antes). En los demás pasos, todos los del paso.
+ */
+export const formulariosRequeridos = (paso, area, tipo) => {
+    if (Number(paso) !== PASO_TP || !eligeEvaluacionTp(area)) return formulariosDelPaso(paso, area);
+    if (tipo === 'TEORICA') return teoricasDe(area);
+    if (tipo === 'PRACTICA') return practicasDe(area);
+    if (tipo === 'AMBAS' || tipo === undefined) return formulariosDelPaso(paso, area);
+    return [];
 };
 
 /** Pasos que se cierran con uno solo de sus formularios: la capacitación es interna (Rhu-05) o externa (Rhu-18). */
@@ -92,9 +113,11 @@ export const pasoSiguiente = (paso, area) => {
 };
 
 /** ¿Están listos los formularios del paso en la instancia dada? `formularios`: los guardados del proceso. */
-export const pasoListo = (paso, area, instancia, formularios) => {
+export const pasoListo = (paso, area, instancia, formularios, tipoTp) => {
     const completo = (cod) => formularios.some((f) => Number(f.paso) === Number(paso) && f.codigo === cod && f.instancia === instancia && f.estado === 'COMPLETO');
-    const delPaso = formulariosDelPaso(paso, area);
+    // Paso 7 sin elegir qué evaluación se hace: no está listo.
+    if (Number(paso) === PASO_TP && eligeEvaluacionTp(area) && tipoTp !== undefined && !TIPOS_EVALUACION_TP.includes(tipoTp)) return false;
+    const delPaso = formulariosRequeridos(paso, area, tipoTp);
     if (!delPaso.length) return true;
     return bastaUno(paso) ? delPaso.some(completo) : delPaso.every(completo);
 };
@@ -116,7 +139,7 @@ export const avance = (c, area, codigo, datos, formularios) => {
     if (paso === PASO_EVALUACION && codigo === 'Rhu-06' && datos.aprueba === 'NO') {
         return { paso: PASO_REFUERZO, estado: 'EN_CURSO', ronda: ronda + 1, ciclo };
     }
-    if (!pasoListo(paso, area, instanciaDe({ ronda, ciclo }, paso), formularios)) return { paso, estado, ronda, ciclo };
+    if (!pasoListo(paso, area, instanciaDe({ ronda, ciclo }, paso), formularios, c.evaluacion_tp)) return { paso, estado, ronda, ciclo };
 
     if (paso === PASO_COMPETENCIA) return { paso: PASO_MONITOREO, estado: 'EN_MONITOREO', ronda, ciclo };
     if (paso === PASO_MONITOREO) {
