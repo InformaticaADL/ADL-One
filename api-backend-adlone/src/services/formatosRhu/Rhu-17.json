@@ -1,6 +1,28 @@
 {
   "codigo": "Rhu-17",
   "titulo": "Capacitación en Seguridad",
+  "marcas": [
+    {
+      "clave": "firma_individual",
+      "tipo": "firma",
+      "etiqueta": "Firma (capacitación individual)",
+      "pagina": 1,
+      "x": 362,
+      "y": 235,
+      "ancho": 93,
+      "alto": 28
+    },
+    {
+      "clave": "huella_individual",
+      "tipo": "huella",
+      "etiqueta": "Huella (capacitación individual)",
+      "pagina": 1,
+      "x": 457,
+      "y": 235,
+      "ancho": 83,
+      "alto": 28
+    }
+  ],
   "secciones": [
     {
       "titulo": "Antecedentes",

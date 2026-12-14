@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     IconCheck, IconDeviceFloppy, IconArrowRight, IconPlayerPause, IconX, IconFileText, IconRotate, IconCalendarRepeat,
     IconUpload, IconFolder, IconDownload, IconEye, IconLock, IconPlus, IconTrash, IconDeviceMobile, IconScan, IconEdit, IconHistory,
+    IconFileUpload, IconChevronDown, IconPaperclip,
 } from '@tabler/icons-react';
+import { CargaPorCodigoDialog } from './CargaPorCodigoDialog';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,8 +28,9 @@ import {
 } from '../../utils/rutaIngreso';
 import { esAreaCalidad } from '../../utils/areasRoles';
 
-// Un proceso de contratación, paso a paso: arriba los 11 pasos; a la izquierda el formulario del paso en que va; a la
-// derecha el documento (el formulario original con lo que se va llenando). Al completar un paso, sigue el próximo.
+// Un proceso de contratación: arriba el resumen (fase y avance); luego «Qué sigue» con los formularios del paso en que va
+// (o, si ya trabajaba en ADL, sus documentos por cargar) y la ruta completa plegada por paso. Cada formulario se llena en
+// una ventana amplia y su PDF se ve solo con «Ver documento». Al completar un paso, sigue el próximo.
 // Un mismo formulario puede ir en dos pasos (ej. Rhu-35 en supervisión y en monitoreo), por eso se elige por paso y código.
 
 type Datos = Record<string, unknown>;
@@ -36,6 +39,7 @@ const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: str
 const hoyYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const ABIERTOS = ['EN_CURSO', 'PAUSADO', 'EN_MONITOREO'];
+const FASES = ['Selección', 'Ingreso', 'Capacitación', 'Competencia'] as const;
 const fechaCorta = (s: string | null | undefined) => (s ? `${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)}` : '');
 const tamanoLegible = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 /** «ronda 2» o «año 1» según el paso (los pasos 1 a 3 no se repiten). */
@@ -855,6 +859,12 @@ export const ProcesoContratacion: React.FC<{
     const [descargando, setDescargando] = useState(false);
     // Escanear el documento firmado con el celular (QR).
     const [escaneando, setEscaneando] = useState(false);
+    // Cargar documentos por código (registros previos): varias hojas que se reparten solas en sus formularios.
+    const [cargando, setCargando] = useState(false);
+    // El formulario abierto en su ventana, la vista del PDF (a pedido) y los pasos desplegados en la ruta.
+    const [editor, setEditor] = useState(false);
+    const [verPdf, setVerPdf] = useState(false);
+    const [pasosAbiertos, setPasosAbiertos] = useState<number[]>([]);
     // Enmienda de un formulario completado (solo Gestión de Calidad): el formulario se vuelve editable y al guardar se
     // pide el motivo, obligatorio.
     const [enmendando, setEnmendando] = useState(false);
@@ -934,6 +944,11 @@ export const ProcesoContratacion: React.FC<{
     }, [id]);
 
     const set = (k: string, v: unknown) => setDatos((prev) => ({ ...prev, [k]: v }));
+    // Tras una carga por código: vuelve a leer el proceso (formularios digitales nuevos) y sus documentos, sin cambiar de formulario.
+    const recargarProceso = useCallback(() => {
+        api.obtener(id).then((d) => { setP(d); if (sel) abrir(d, sel.paso, sel.codigo); }).catch(() => undefined);
+        api.documentos(id).then(setDocs).catch(() => undefined);
+    }, [id, sel, abrir]);
     const codigo = sel?.codigo ?? null;
     const guardado = p && sel ? guardadoDe(p, sel.paso, sel.codigo) : undefined;
     const soloLectura = !p || !sel || sel.paso !== p.paso_actual || !ABIERTOS.includes(p.estado) || guardado?.estado === 'COMPLETO';
@@ -991,6 +1006,7 @@ export const ProcesoContratacion: React.FC<{
                 }
                 showToast({ type: 'success', message: mensaje });
                 abrirPendiente(d);
+                setEditor(false);
             } else {
                 showToast({ type: 'success', message: 'Borrador guardado' });
             }
@@ -1022,7 +1038,6 @@ export const ProcesoContratacion: React.FC<{
             setDocs(lista);
             // Muestra a la derecha el que se acaba de subir (el de versión más alta de este formulario).
             const nuevo = lista.filter((d) => d.paso === sel.paso && d.codigo === sel.codigo).sort((a, b) => b.id_documento - a.id_documento)[0];
-            if (nuevo) setVerDoc(nuevo);
             showToast({ type: 'success', message: `Documento guardado en la carpeta del proceso${nuevo ? `: ${nuevo.archivo}` : ''}` });
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo subir el documento' });
@@ -1047,8 +1062,22 @@ export const ProcesoContratacion: React.FC<{
     const estado = ESTADO_CONTRATACION[p.estado];
     const terminado = !ABIERTOS.includes(p.estado);
     const enMonitoreo = p.estado === 'EN_MONITOREO';
+    // Persona que ya trabajaba (registro previo): sin formularios llenados; sus documentos se cargan desde el papel.
+    const previo = p.origen === 'REGISTRO_PREVIO';
+    const puedeCargar = previo && p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
     const pasoSel = sel ? PASOS_RUTA.find((x) => x.n === sel.paso) : undefined;
     const formsSel = pasoSel ? formulariosDelPaso(pasoSel, area) : [];
+    const pasoActual = PASOS_RUTA.find((x) => x.n === p.paso_actual);
+    const pasosRuta = PASOS_RUTA.filter((x) => !pasoSaltado(x, area));
+    const pasoHecho = (n: number) => n < p.paso_actual || (enMonitoreo && n < PASO_MONITOREO);
+    const hechos = pasosRuta.filter((x) => pasoHecho(x.n)).length;
+    const avance = enMonitoreo ? 100 : Math.round((hechos / pasosRuta.length) * 100);
+    const docsDe = (paso: number, cod: string) => (docs ?? []).filter((d) => d.paso === paso && d.codigo === cod);
+    // Formularios de toda la ruta del cargo y cuántos ya tienen su documento (lo principal para un registro previo).
+    const formulariosRuta = pasosRuta.flatMap((x) => formulariosDelPaso(x, area).map((c) => ({ paso: x.n, codigo: c })));
+    const conDocumento = formulariosRuta.filter((f) => docsDe(f.paso, f.codigo).length > 0).length;
+    const abrirFormulario = (paso: number, cod: string) => { abrir(p, paso, cod); setEditor(true); };
+    const alternarPaso = (n: number) => setPasosAbiertos((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]));
 
     // Texto del botón principal según lo que va a pasar.
     const textoCompletar = () => {
@@ -1059,226 +1088,360 @@ export const ProcesoContratacion: React.FC<{
         return <><IconArrowRight size={15} /> Completar y seguir</>;
     };
 
+    /** Estado de un formulario, para la etiqueta de su fila. */
+    const estadoFormulario = (paso: number, cod: string) => {
+        const g = guardadoDe(p, paso, cod);
+        if (g?.estado === 'COMPLETO') return { texto: 'Completo', clase: 'bg-success/15 text-success' };
+        if (g) return { texto: 'Borrador', clase: 'bg-warning/15 text-warning' };
+        if (previo && paso < PASO_MONITOREO) return { texto: docsDe(paso, cod).length ? 'Con documento' : 'Falta documento', clase: docsDe(paso, cod).length ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground' };
+        return { texto: 'Por llenar', clase: 'bg-muted text-muted-foreground' };
+    };
+
+    /** Una fila de formulario: código, nombre, estado, documentos y el botón para abrirlo. */
+    const filaFormulario = (paso: number, cod: string, destacada = false) => {
+        const est = estadoFormulario(paso, cod);
+        const g = guardadoDe(p, paso, cod);
+        const nDocs = docsDe(paso, cod).length;
+        const editable = paso === p.paso_actual && ABIERTOS.includes(p.estado) && g?.estado !== 'COMPLETO';
+        return (
+            <li key={`${paso}-${cod}`}
+                className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-3 py-2.5',
+                    destacada ? 'border-primary/30' : 'border-border')}>
+                <IconFileText size={18} className="shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium leading-snug">{NOMBRE_RHU[cod] ?? cod}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                        {codigoFicha(cod as CodigoRhu)}
+                        {nDocs > 0 && <span className="flex items-center gap-0.5"><IconPaperclip size={12} aria-hidden /> {nDocs} {nDocs === 1 ? 'documento' : 'documentos'}</span>}
+                    </span>
+                </span>
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', est.clase)}>{est.texto}</span>
+                <Button size="sm" variant={editable ? 'default' : 'outline'} onClick={() => abrirFormulario(paso, cod)} className="shrink-0">
+                    {editable ? <><IconEdit size={14} /> {g ? 'Continuar' : 'Llenar'}</> : previo && !g ? <><IconUpload size={14} /> Documento</> : <><IconEye size={14} /> Abrir</>}
+                </Button>
+            </li>
+        );
+    };
+
     return (
-        <div className="shadcn-scope flex w-full flex-col gap-4 p-4 md:p-6 lg:h-[calc(100vh-64px)]">
+        <div className="shadcn-scope mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
             <PageHeader
                 title={p.nombre}
-                subtitle={[
-                    p.cargo,
-                    enMonitoreo ? `monitoreo anual · año ${p.ciclo}` : `paso ${p.paso_actual} de ${TOTAL_PASOS}`,
-                    p.ronda > 1 ? `ronda ${p.ronda}` : '',
-                ].filter(Boolean).join(' · ')}
+                subtitle={[p.cargo, p.rut].filter(Boolean).join(' · ')}
                 onBack={onBack}
                 breadcrumbItems={[...migas, { label: p.nombre }]}
-                rightSection={(
-                    <div className="flex items-center gap-2">
+                rightSection={<Badge variant={estado.variante}>{estado.texto}</Badge>}
+            />
+
+            {/* Resumen: en qué fase va y cuánto le falta */}
+            <section className="rounded-xl border border-border bg-card p-4">
+                <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Fases de la ruta">
+                    {FASES.map((f) => {
+                        const pasos = pasosRuta.filter((x) => x.fase === f);
+                        const lista = pasos.every((x) => pasoHecho(x.n));
+                        const actual = !terminado && pasos.some((x) => x.n === p.paso_actual);
+                        return (
+                            <li key={f} className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-xs',
+                                actual ? 'border-primary bg-primary/10 font-semibold text-primary'
+                                    : lista ? 'border-success/40 bg-success/10' : 'border-border text-muted-foreground')}>
+                                <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
+                                    lista ? 'bg-success text-white' : actual ? 'bg-primary text-white' : 'bg-muted')}>
+                                    {lista ? <IconCheck size={12} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                                </span>
+                                {f}
+                            </li>
+                        );
+                    })}
+                </ol>
+                <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={avance} aria-valuemin={0} aria-valuemax={100}>
+                    <div className={cn('h-full rounded-full transition-all', terminado ? 'bg-muted-foreground/50' : 'bg-primary')} style={{ width: `${avance}%` }} />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm">
+                        {enMonitoreo ? <><b>Competente.</b> Monitoreo anual, año {p.ciclo}</>
+                            : terminado ? <>Proceso {estado.texto.toLowerCase()}</>
+                                : <>Paso <b>{p.paso_actual}</b> de {TOTAL_PASOS} · {pasoActual?.titulo}</>}
+                        {p.ronda > 1 && !enMonitoreo ? ` · ronda ${p.ronda}` : ''}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {puedeCargar && (
+                            <Button size="sm" onClick={() => setCargando(true)}><IconFileUpload size={15} /> Cargar documentos</Button>
+                        )}
                         <Button variant="outline" size="sm" onClick={() => setVerExpediente(true)}>
                             <IconFolder size={15} /> Expediente{docs?.length ? ` (${docs.length})` : ''}
                         </Button>
-                        <Badge variant={estado.variante}>{estado.texto}</Badge>
-                    </div>
-                )}
-            />
-
-            {/* Los 11 pasos */}
-            <ol className="flex shrink-0 flex-wrap gap-1.5">
-                {PASOS_RUTA.map((x) => {
-                    const actual = !terminado && x.n === p.paso_actual;
-                    const saltado = pasoSaltado(x, area);
-                    const hecho = !saltado && !actual && (x.n < p.paso_actual || (enMonitoreo && x.n < PASO_MONITOREO));
-                    const forms = formulariosDelPaso(x, area);
-                    const elegido = sel?.paso === x.n;
-                    return (
-                        <li key={x.n}>
-                            <button type="button" disabled={saltado || (!hecho && !actual)} onClick={() => forms[0] && abrir(p, x.n, forms[0])}
-                                title={saltado ? 'Este cargo no tiene evaluación teórica/práctica propia: queda en el Rhu-06' : x.detalle}
-                                className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:cursor-default',
-                                    actual ? 'border-primary bg-primary/10 font-semibold text-primary'
-                                        : hecho ? 'border-success/40 bg-success/10 text-foreground hover:bg-success/20'
-                                            : 'border-border text-muted-foreground',
-                                    elegido && !actual && 'ring-2 ring-primary/40', saltado && 'line-through opacity-50')}>
-                                <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold',
-                                    hecho ? 'bg-success text-white' : actual ? 'bg-primary text-white' : 'bg-muted text-muted-foreground')}>
-                                    {hecho ? <IconCheck size={12} /> : x.n}
-                                </span>
-                                {x.titulo}
-                            </button>
-                        </li>
-                    );
-                })}
-            </ol>
-
-            {terminado && (
-                <p className="shrink-0 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
-                    {p.estado === 'NO_CONTINUA' ? 'Proceso terminado en la entrevista: no continúa.' : `Proceso ${estado.texto.toLowerCase()}.`} Puede revisar cada formulario en los pasos de arriba.
-                </p>
-            )}
-            {p.estado === 'PAUSADO' && <p className="shrink-0 rounded-lg bg-warning/10 px-3 py-2 text-sm">Proceso pausado en la entrevista. Cuando se defina, cambie la definición del proceso en el Rhu-43 y complételo otra vez.</p>}
-            {enMonitoreo && (
-                <p className="shrink-0 rounded-lg bg-success/10 px-3 py-2 text-sm">
-                    Competencia entregada. Monitoreo anual, año {p.ciclo}: registre el programa (Rhu-34), el monitoreo (Rhu-35, con su conclusión) y la supervisión integral con la imparcialidad (Rhu-39).
-                </p>
-            )}
-            {!terminado && !enMonitoreo && p.ronda > 1 && (p.paso_actual >= 4 && p.paso_actual <= 10) && (
-                <p className="shrink-0 rounded-lg bg-warning/10 px-3 py-2 text-sm">
-                    Ronda {p.ronda}: {p.paso_actual >= 6 && !p.formularios.some((f) => f.paso === 4 && f.instancia === p.ronda)
-                        ? 'no aprobó la evaluación de capacitación; se vuelve a capacitar y evaluar.'
-                        : 'el monitoreo no cumplió; se revisa la competencia y se reentrena desde la detección de necesidades.'}
-                </p>
-            )}
-
-            {sel && (
-                <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
-                    {/* Izquierda: el formulario */}
-                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-                        {/* Formularios del paso */}
-                        <div className="flex flex-col gap-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-semibold text-muted-foreground">Paso {sel.paso} · {pasoSel?.titulo}</span>
-                                {formsSel.length > 1 && formsSel.map((c) => {
-                                    const st = guardadoDe(p, sel.paso, c)?.estado;
-                                    return (
-                                        <button key={c} type="button" onClick={() => abrir(p, sel.paso, c)}
-                                            className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs', c === codigo ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:bg-muted')}>
-                                            {st === 'COMPLETO' ? <IconCheck size={12} className="text-success" /> : <IconFileText size={12} />} {c}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                            {pasoSel?.bastaUno && <p className="text-[11px] text-muted-foreground">Basta uno: capacitación interna (Rhu-05) o externa (Rhu-18).</p>}
-                            {area.propuestas?.includes(codigo as CodigoRhu) && sel.paso === 8 && (
-                                <p className="text-[11px] text-muted-foreground">Asignación propuesta para este cargo, por confirmar con Calidad.</p>
-                            )}
-                        </div>
-                        {soloLectura && guardado?.estado === 'COMPLETO' && !enmendando && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-success/10 px-3 py-2 text-xs">
-                                <span>
-                                    Completado{guardado.fecha_completado ? ` el ${fechaCorta(guardado.fecha_completado)}` : ''}. Solo lectura.
-                                    {enmiendasDelFormulario.length > 0 && <Badge variant="warning" className="ml-2">Enmendado {enmiendasDelFormulario.length === 1 ? '1 vez' : `${enmiendasDelFormulario.length} veces`}</Badge>}
-                                </span>
-                                {puedeEnmendar && (
-                                    <Button size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => setEnmendando(true)} title="Corregir un error de este formulario (solo Gestión de Calidad)">
-                                        <IconEdit size={14} /> Enmendar
-                                    </Button>
-                                )}
-                            </div>
-                        )}
-                        {enmendando && (
-                            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed">
-                                <b>Enmendando un formulario completado.</b> Corrija el dato con error y presione «Guardar enmienda»: se le pedirá el motivo, que queda registrado junto con quién y cuándo lo hizo.
-                            </p>
-                        )}
-                        {soloLectura && !guardado && sel.paso !== p.paso_actual && (
-                            <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">No se registró en este paso.</p>
-                        )}
-                        <fieldset disabled={bloqueado || ocupado} className="flex flex-col gap-3">
-                            {sel.codigo === 'Rhu-43' ? <FormRhu43 d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
-                                : sel.codigo === 'Rhu-02' ? <FormRhu02 d={datos} set={set} />
-                                    : sel.codigo === 'Rhu-14' ? <FormRhu14 d={datos} set={set} />
-                                        : sel.codigo === 'Rhu-01' ? <FormRhu01 d={datos} set={set} />
-                                            : formatos[sel.codigo] ? <FormEsquema esquema={formatos[sel.codigo]} paso={sel.paso} d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
-                                                : <FormRealizado codigo={sel.codigo} paso={sel.paso} d={datos} set={set} />}
-                        </fieldset>
-                        {/* Fuera del fieldset: el documento firmado se puede subir también con el formulario ya completo. */}
-                        <DocumentosFormulario
-                            docs={docs} error={errorDocs} paso={sel.paso} codigo={sel.codigo}
-                            puedeSubir={p.estado !== 'ANULADO' && (sel.paso <= p.paso_actual || !!guardado)}
-                            subiendo={subiendo} verId={verDoc?.id_documento ?? null}
-                            onSubir={subirDocumento} onVer={setVerDoc} onEscanear={() => setEscaneando(true)}
-                            onEliminar={eliminarDocumento}
-                        />
-                        {escaneando && <EscanearCelularDialog
-                            abierto idContratacion={p.id_contratacion} paso={sel.paso} codigo={sel.codigo}
-                            titulo={`${codigoFicha(sel.codigo as CodigoRhu)} · ${NOMBRE_RHU[sel.codigo] ?? sel.codigo}`}
-                            onCerrar={() => setEscaneando(false)}
-                            onListo={(lista, paginas) => {
-                                setEscaneando(false);
-                                setDocs(lista);
-                                const nuevo = lista.filter((d) => d.paso === sel.paso && d.codigo === sel.codigo).sort((a, b) => b.id_documento - a.id_documento)[0];
-                                if (nuevo) setVerDoc(nuevo);
-                                showToast({ type: 'success', message: `Documento escaneado guardado (${paginas} ${paginas === 1 ? 'hoja' : 'hojas'})${nuevo ? `: ${nuevo.archivo}` : ''}` });
-                            }}
-                        />}
-                        {enmiendasDelFormulario.length > 0 && (
-                            <Seccion titulo={`Enmiendas (${enmiendasDelFormulario.length})`}>
-                                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                                    {enmiendasDelFormulario.map((e) => (
-                                        <li key={e.id_enmienda} className="rounded-md border border-border px-3 py-2 text-xs">
-                                            <span className="flex items-center gap-1.5 text-muted-foreground">
-                                                <IconHistory size={13} /> {fechaCorta(e.fecha_enmienda)} {e.fecha_enmienda.slice(11, 16)}{e.enmendado_por ? ` · ${e.enmendado_por}` : ''}
-                                            </span>
-                                            <span className="mt-1 block leading-relaxed"><b>Motivo:</b> {e.motivo}</span>
-                                            <span className="mt-1 block text-muted-foreground">Campos corregidos: {e.campos.map((c) => etiquetaCampo(e.codigo, c)).join(', ')}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </Seccion>
-                        )}
-                        {!soloLectura && (
-                            <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-background/95 py-3">
-                                <Button variant="outline" disabled={ocupado} onClick={() => ejecutar('guardar')}><IconDeviceFloppy size={15} /> Guardar borrador</Button>
-                                <Button disabled={ocupado} onClick={() => ejecutar('completar')}>{textoCompletar()}</Button>
-                            </div>
-                        )}
-                        {enmendando && (
-                            <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3">
-                                <span className="mr-auto text-xs text-muted-foreground">
-                                    {cambiosEnmienda.length ? `${cambiosEnmienda.length} campo(s) modificado(s)` : 'Todavía no hay cambios'}
-                                </span>
-                                <Button variant="outline" disabled={ocupado} onClick={cancelarEnmienda}><IconX size={15} /> Cancelar</Button>
-                                <Button disabled={ocupado || !cambiosEnmienda.length} onClick={() => setConfirmarEnmienda(true)}><IconEdit size={15} /> Guardar enmienda</Button>
-                            </div>
-                        )}
-                        <Dialog open={confirmarEnmienda} onOpenChange={(o) => { if (!o && !ocupado) setConfirmarEnmienda(false); }}>
-                            <DialogContent className="shadcn-scope sm:max-w-lg">
-                                <DialogHeader>
-                                    <DialogTitle>Enmendar {codigoFicha(sel.codigo as CodigoRhu)}</DialogTitle>
-                                    <DialogDescription>El formulario sigue completo. Esta corrección y su motivo quedan registrados en el historial del proceso.</DialogDescription>
-                                </DialogHeader>
-                                <div className="flex flex-col gap-3">
-                                    <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
-                                        <b>Campos que se corrigen:</b> {cambiosEnmienda.map((c) => etiquetaCampo(sel.codigo, c)).join(', ')}
-                                    </div>
-                                    <label className="flex flex-col gap-1 text-sm font-medium">
-                                        Motivo de la enmienda <span className="text-xs font-normal text-muted-foreground">Obligatorio. Explique qué estaba mal y por qué se corrige.</span>
-                                        <Textarea value={motivoEnmienda} onChange={(e) => setMotivoEnmienda(e.target.value.slice(0, 1000))} rows={4} placeholder="Ej.: El RUT del trabajador se registró con un dígito equivocado; se corrige según su cédula de identidad." />
-                                    </label>
-                                    <span className="text-right text-[11px] text-muted-foreground">{motivoEnmienda.trim().length < 10 ? `Escriba al menos 10 caracteres (${motivoEnmienda.trim().length}/10)` : `${motivoEnmienda.length}/1000`}</span>
-                                </div>
-                                <div className="flex justify-end gap-2">
-                                    <Button variant="outline" disabled={ocupado} onClick={() => setConfirmarEnmienda(false)}>Volver</Button>
-                                    <Button disabled={ocupado || motivoEnmienda.trim().length < 10} onClick={guardarEnmienda}>
-                                        <IconEdit size={15} /> {ocupado ? 'Guardando…' : 'Confirmar enmienda'}
-                                    </Button>
-                                </div>
-                            </DialogContent>
-                        </Dialog>
-                    </div>
-
-                    {/* Derecha: el documento (el firmado que se eligió, o el formulario con lo llenado) */}
-                    <div className="flex min-h-[60vh] flex-col gap-2 lg:min-h-0">
-                        {verDoc && (
-                            <div className="flex shrink-0 items-center justify-between gap-2 rounded-md bg-primary/5 px-3 py-1.5 text-xs">
-                                <span className="truncate">Documento firmado: <b>{verDoc.archivo}</b></span>
-                                <Button size="sm" variant="ghost" onClick={() => setVerDoc(null)}><IconX size={14} /> Volver al formulario</Button>
-                            </div>
-                        )}
-                        <div className="min-h-0 flex-1">
-                            <VistaPreviaPdf
-                                generar={async () => (verDoc
-                                    ? { url: await api.documentoUrl(p.id_contratacion, verDoc.id_documento), nombre: `OI-FoGe-${verDoc.archivo}` }
-                                    : {
-                                        url: bloqueado && guardado ? await api.pdfUrl(p.id_contratacion, sel.codigo, sel.paso) : await api.vistaPreviaUrl(sel.codigo, datos),
-                                        nombre: `${codigoFicha(sel.codigo as CodigoRhu)} ${p.nombre}.pdf`,
-                                    })}
-                                clave={verDoc ? `doc:${verDoc.id_documento}` : bloqueado ? `guardado:${sel.paso}:${sel.codigo}:${guardado?.fecha_modificacion}` : clavePrevia}
-                                className="h-full"
-                            />
-                        </div>
                     </div>
                 </div>
+            </section>
+
+            {/* Avisos: uno a la vez, en una línea */}
+            {terminado && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm">
+                    {p.estado === 'NO_CONTINUA' ? 'Terminado en la entrevista: no continúa.' : `Proceso ${estado.texto.toLowerCase()}.`} Sus formularios se pueden revisar en la ruta.
+                </p>
             )}
-            {!sel && !terminado && <p className="text-sm text-muted-foreground">Este paso no tiene formularios.</p>}
+            {p.estado === 'PAUSADO' && <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm">Pausado en la entrevista. Cuando se defina, cambie la definición en el Rhu-43 y complételo otra vez.</p>}
+            {!terminado && !enMonitoreo && p.ronda > 1 && (p.paso_actual >= 4 && p.paso_actual <= 10) && (
+                <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm">
+                    Ronda {p.ronda}: {p.paso_actual >= 6 && !p.formularios.some((f) => f.paso === 4 && f.instancia === p.ronda)
+                        ? 'no aprobó la evaluación de capacitación; se vuelve a capacitar y evaluar.'
+                        : 'el monitoreo no cumplió; se reentrena desde la detección de necesidades.'}
+                </p>
+            )}
+
+            {/* Ya contratado: lo principal son sus documentos firmados */}
+            {previo && (
+                <section className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Ya trabaja en ADL</p>
+                            <h3 className="text-base font-semibold">Documentos de su ruta: {conDocumento} de {formulariosRuta.length}</h3>
+                            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                                Suba sus fichas firmadas: fotos del escáner o del celular, o PDF que ya estén digitales, todas juntas y en cualquier orden.
+                                Cada hoja se reconoce por su código y va sola a su formulario; las firmas y huellas pasan a la copia digital.
+                            </p>
+                        </div>
+                        {puedeCargar && <Button onClick={() => setCargando(true)}><IconFileUpload size={16} /> Cargar documentos</Button>}
+                    </div>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-background">
+                        <div className="h-full rounded-full bg-success transition-all" style={{ width: `${formulariosRuta.length ? Math.round((conDocumento / formulariosRuta.length) * 100) : 0}%` }} />
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">Para un formulario en particular, ábralo en la ruta de abajo y use «Subir documento firmado» o «Escanear con el celular».</p>
+                </section>
+            )}
+
+            {/* Qué sigue: los formularios del paso en que va */}
+            {!terminado && pasoActual && (!previo || enMonitoreo) && (
+                <section className="rounded-xl border border-border bg-card p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-primary">Qué sigue</p>
+                    <h3 className="text-base font-semibold">Paso {pasoActual.n} · {pasoActual.titulo}</h3>
+                    <p className="mb-3 text-sm text-muted-foreground">
+                        {pasoActual.bastaUno ? 'Basta uno: capacitación interna (Rhu-05) o externa (Rhu-18).' : pasoActual.detalle}
+                    </p>
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                        {(p.pendientes.length ? p.pendientes : formulariosDelPaso(pasoActual, area)).map((c) => filaFormulario(pasoActual.n, c, true))}
+                    </ul>
+                </section>
+            )}
+
+            {/* La ruta completa, por paso (plegada) */}
+            <section className="rounded-xl border border-border bg-card">
+                <h3 className="border-b border-border px-4 py-3 text-sm font-semibold">Ruta completa</h3>
+                <ol className="m-0 list-none divide-y divide-border p-0">
+                    {PASOS_RUTA.map((x) => {
+                        const saltado = pasoSaltado(x, area);
+                        const forms = formulariosDelPaso(x, area);
+                        const actual = !terminado && x.n === p.paso_actual;
+                        const hecho = !saltado && !actual && pasoHecho(x.n);
+                        const abierto = pasosAbiertos.includes(x.n);
+                        const completos = forms.filter((c) => guardadoDe(p, x.n, c)?.estado === 'COMPLETO').length;
+                        const conDocs = forms.filter((c) => docsDe(x.n, c).length).length;
+                        return (
+                            <li key={x.n}>
+                                <button type="button" disabled={saltado || !forms.length} onClick={() => alternarPaso(x.n)} aria-expanded={abierto}
+                                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-transparent">
+                                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                                        hecho ? 'bg-success text-white' : actual ? 'bg-primary text-white' : 'bg-muted text-muted-foreground')}>
+                                        {hecho ? <IconCheck size={14} /> : x.n}
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className={cn('block text-sm font-medium', saltado && 'text-muted-foreground line-through')}>{x.titulo}</span>
+                                        <span className="block text-xs text-muted-foreground">
+                                            {saltado ? 'No aplica a este cargo: queda en el Rhu-06'
+                                                : `${x.fase} · ${forms.length} ${forms.length === 1 ? 'formulario' : 'formularios'}${previo ? ` · ${conDocs} con documento` : ` · ${completos} completo${completos === 1 ? '' : 's'}`}`}
+                                        </span>
+                                    </span>
+                                    {actual && <Badge variant="outline" className="hidden sm:inline-flex">Actual</Badge>}
+                                    {!saltado && forms.length > 0 && <IconChevronDown size={16} className={cn('shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-180')} />}
+                                </button>
+                                {abierto && (
+                                    <ul className="m-0 flex list-none flex-col gap-2 px-4 pb-4 pl-4 sm:pl-14">
+                                        {forms.map((c) => filaFormulario(x.n, c))}
+                                    </ul>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ol>
+            </section>
+
+            {/* El formulario, en una ventana amplia (pantalla completa en el celular). El PDF se ve solo si se pide. */}
+            <Dialog open={editor && !!sel} onOpenChange={(o) => { if (!o && !ocupado) { setEditor(false); if (enmendando) cancelarEnmienda(); } }}>
+                <DialogContent className="shadcn-scope flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[92vh] sm:max-h-[92vh] sm:w-[95vw] sm:max-w-3xl sm:rounded-xl"
+                    onInteractOutside={(e) => e.preventDefault()}>
+                    {sel && (
+                        <>
+                            <DialogHeader className="border-b border-border px-4 py-3 pr-12 text-left sm:px-6">
+                                <DialogTitle className="text-base">{NOMBRE_RHU[sel.codigo] ?? sel.codigo}</DialogTitle>
+                                <DialogDescription>{codigoFicha(sel.codigo as CodigoRhu)} · paso {sel.paso}, {pasoSel?.titulo}</DialogDescription>
+                                <div className="flex flex-wrap items-center gap-2 pt-2">
+                                    {formsSel.length > 1 && formsSel.map((c) => {
+                                        const st = guardadoDe(p, sel.paso, c)?.estado;
+                                        return (
+                                            <button key={c} type="button" onClick={() => abrir(p, sel.paso, c)}
+                                                className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs', c === codigo ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:bg-muted')}>
+                                                {st === 'COMPLETO' ? <IconCheck size={12} className="text-success" /> : <IconFileText size={12} />} {c}
+                                            </button>
+                                        );
+                                    })}
+                                    <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => setVerPdf(true)}>
+                                        <IconEye size={14} /> Ver documento
+                                    </Button>
+                                </div>
+                            </DialogHeader>
+
+                            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-6">
+                                {area.propuestas?.includes(codigo as CodigoRhu) && sel.paso === 8 && (
+                                    <p className="text-[11px] text-muted-foreground">Asignación propuesta para este cargo, por confirmar con Calidad.</p>
+                                )}
+                                {soloLectura && guardado?.estado === 'COMPLETO' && !enmendando && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-success/10 px-3 py-2 text-xs">
+                                        <span>
+                                            Completado{guardado.fecha_completado ? ` el ${fechaCorta(guardado.fecha_completado)}` : ''}. Solo lectura.
+                                            {enmiendasDelFormulario.length > 0 && <Badge variant="warning" className="ml-2">Enmendado {enmiendasDelFormulario.length === 1 ? '1 vez' : `${enmiendasDelFormulario.length} veces`}</Badge>}
+                                        </span>
+                                        {puedeEnmendar && (
+                                            <Button size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => setEnmendando(true)} title="Corregir un error de este formulario (solo Gestión de Calidad)">
+                                                <IconEdit size={14} /> Enmendar
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
+                                {enmendando && (
+                                    <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed">
+                                        <b>Enmendando un formulario completado.</b> Corrija el dato con error y presione «Guardar enmienda»: se le pedirá el motivo, que queda registrado junto con quién y cuándo lo hizo.
+                                    </p>
+                                )}
+                                {soloLectura && !guardado && sel.paso !== p.paso_actual && (
+                                    <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                                        {previo ? 'Sin datos en ADL One: suba su documento firmado aquí abajo y la copia digital se arma sola.' : 'No se registró en este paso.'}
+                                    </p>
+                                )}
+                                {/* Un registro previo sin datos va directo a su documento; el formulario vacío no aporta. */}
+                                {!(previo && !guardado && sel.paso !== p.paso_actual) && (
+                                    <fieldset disabled={bloqueado || ocupado} className="flex flex-col gap-3">
+                                        {sel.codigo === 'Rhu-43' ? <FormRhu43 d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
+                                            : sel.codigo === 'Rhu-02' ? <FormRhu02 d={datos} set={set} />
+                                                : sel.codigo === 'Rhu-14' ? <FormRhu14 d={datos} set={set} />
+                                                    : sel.codigo === 'Rhu-01' ? <FormRhu01 d={datos} set={set} />
+                                                        : formatos[sel.codigo] ? <FormEsquema esquema={formatos[sel.codigo]} paso={sel.paso} d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
+                                                            : <FormRealizado codigo={sel.codigo} paso={sel.paso} d={datos} set={set} />}
+                                    </fieldset>
+                                )}
+                                {/* Fuera del fieldset: el documento firmado se puede subir también con el formulario ya completo. */}
+                                <DocumentosFormulario
+                                    docs={docs} error={errorDocs} paso={sel.paso} codigo={sel.codigo}
+                                    puedeSubir={p.estado !== 'ANULADO' && (sel.paso <= p.paso_actual || !!guardado)}
+                                    subiendo={subiendo} verId={verDoc?.id_documento ?? null}
+                                    onSubir={subirDocumento} onVer={setVerDoc} onEscanear={() => setEscaneando(true)}
+                                    onEliminar={eliminarDocumento}
+                                />
+                                {enmiendasDelFormulario.length > 0 && (
+                                    <Seccion titulo={`Enmiendas (${enmiendasDelFormulario.length})`}>
+                                        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                                            {enmiendasDelFormulario.map((e) => (
+                                                <li key={e.id_enmienda} className="rounded-md border border-border px-3 py-2 text-xs">
+                                                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                                                        <IconHistory size={13} /> {fechaCorta(e.fecha_enmienda)} {e.fecha_enmienda.slice(11, 16)}{e.enmendado_por ? ` · ${e.enmendado_por}` : ''}
+                                                    </span>
+                                                    <span className="mt-1 block leading-relaxed"><b>Motivo:</b> {e.motivo}</span>
+                                                    <span className="mt-1 block text-muted-foreground">Campos corregidos: {e.campos.map((c) => etiquetaCampo(e.codigo, c)).join(', ')}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </Seccion>
+                                )}
+                            </div>
+
+                            {/* Pie fijo con las acciones */}
+                            {(!soloLectura || enmendando) && (
+                                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:px-6">
+                                    {enmendando ? (
+                                        <>
+                                            <span className="mr-auto text-xs text-muted-foreground">
+                                                {cambiosEnmienda.length ? `${cambiosEnmienda.length} campo(s) modificado(s)` : 'Todavía no hay cambios'}
+                                            </span>
+                                            <Button variant="outline" disabled={ocupado} onClick={cancelarEnmienda}><IconX size={15} /> Cancelar</Button>
+                                            <Button disabled={ocupado || !cambiosEnmienda.length} onClick={() => setConfirmarEnmienda(true)}><IconEdit size={15} /> Guardar enmienda</Button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Button variant="outline" disabled={ocupado} onClick={() => ejecutar('guardar')}><IconDeviceFloppy size={15} /> Guardar borrador</Button>
+                                            <Button disabled={ocupado} onClick={() => ejecutar('completar')}>{textoCompletar()}</Button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+
+                            {escaneando && <EscanearCelularDialog
+                                abierto idContratacion={p.id_contratacion} paso={sel.paso} codigo={sel.codigo}
+                                titulo={`${codigoFicha(sel.codigo as CodigoRhu)} · ${NOMBRE_RHU[sel.codigo] ?? sel.codigo}`}
+                                onCerrar={() => setEscaneando(false)}
+                                onListo={(lista, paginas) => {
+                                    setEscaneando(false);
+                                    setDocs(lista);
+                                    showToast({ type: 'success', message: `Documento escaneado guardado (${paginas} ${paginas === 1 ? 'hoja' : 'hojas'})` });
+                                }}
+                            />}
+                            <Dialog open={confirmarEnmienda} onOpenChange={(o) => { if (!o && !ocupado) setConfirmarEnmienda(false); }}>
+                                <DialogContent className="shadcn-scope sm:max-w-lg">
+                                    <DialogHeader>
+                                        <DialogTitle>Enmendar {codigoFicha(sel.codigo as CodigoRhu)}</DialogTitle>
+                                        <DialogDescription>El formulario sigue completo. Esta corrección y su motivo quedan registrados en el historial del proceso.</DialogDescription>
+                                    </DialogHeader>
+                                    <div className="flex flex-col gap-3">
+                                        <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+                                            <b>Campos que se corrigen:</b> {cambiosEnmienda.map((c) => etiquetaCampo(sel.codigo, c)).join(', ')}
+                                        </div>
+                                        <label className="flex flex-col gap-1 text-sm font-medium">
+                                            Motivo de la enmienda <span className="text-xs font-normal text-muted-foreground">Obligatorio. Explique qué estaba mal y por qué se corrige.</span>
+                                            <Textarea value={motivoEnmienda} onChange={(e) => setMotivoEnmienda(e.target.value.slice(0, 1000))} rows={4} placeholder="Ej.: El RUT del trabajador se registró con un dígito equivocado; se corrige según su cédula de identidad." />
+                                        </label>
+                                        <span className="text-right text-[11px] text-muted-foreground">{motivoEnmienda.trim().length < 10 ? `Escriba al menos 10 caracteres (${motivoEnmienda.trim().length}/10)` : `${motivoEnmienda.length}/1000`}</span>
+                                    </div>
+                                    <div className="flex justify-end gap-2">
+                                        <Button variant="outline" disabled={ocupado} onClick={() => setConfirmarEnmienda(false)}>Volver</Button>
+                                        <Button disabled={ocupado || motivoEnmienda.trim().length < 10} onClick={guardarEnmienda}>
+                                            <IconEdit size={15} /> {ocupado ? 'Guardando…' : 'Confirmar enmienda'}
+                                        </Button>
+                                    </div>
+                                </DialogContent>
+                            </Dialog>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* El documento: el formulario con lo llenado, o un documento firmado. Solo cuando se pide. */}
+            <Dialog open={!!sel && (verPdf || !!verDoc)} onOpenChange={(o) => { if (!o) { setVerPdf(false); setVerDoc(null); } }}>
+                <DialogContent className="shadcn-scope flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-2 rounded-none p-3 sm:h-[92vh] sm:w-[95vw] sm:max-w-[1000px] sm:rounded-xl">
+                    {sel && (
+                        <>
+                            <DialogHeader className="pr-10 text-left">
+                                <DialogTitle className="text-base">{verDoc ? `Documento firmado · ${verDoc.archivo}` : `${codigoFicha(sel.codigo as CodigoRhu)} · ${p.nombre}`}</DialogTitle>
+                                <DialogDescription>{verDoc ? 'El archivo subido o escaneado.' : bloqueado && guardado ? 'El formulario con lo guardado.' : 'Vista previa con lo que lleva llenado (no guarda nada).'}</DialogDescription>
+                            </DialogHeader>
+                            <div className="min-h-0 flex-1">
+                                <VistaPreviaPdf
+                                    generar={async () => (verDoc
+                                        ? { url: await api.documentoUrl(p.id_contratacion, verDoc.id_documento), nombre: `OI-FoGe-${verDoc.archivo}` }
+                                        : {
+                                            url: bloqueado && guardado ? await api.pdfUrl(p.id_contratacion, sel.codigo, sel.paso) : await api.vistaPreviaUrl(sel.codigo, datos),
+                                            nombre: `${codigoFicha(sel.codigo as CodigoRhu)} ${p.nombre}.pdf`,
+                                        })}
+                                    clave={verDoc ? `doc:${verDoc.id_documento}` : bloqueado ? `guardado:${sel.paso}:${sel.codigo}:${guardado?.fecha_modificacion}` : clavePrevia}
+                                    className="h-full"
+                                />
+                            </div>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {cargando && (
+                <CargaPorCodigoDialog idContratacion={p.id_contratacion} nombre={p.nombre}
+                    onCerrar={() => setCargando(false)} onCambios={recargarProceso} />
+            )}
 
             {/* Expediente: todos los documentos de la carpeta del proceso, por paso, y la descarga en ZIP. */}
             <Dialog open={verExpediente} onOpenChange={setVerExpediente}>

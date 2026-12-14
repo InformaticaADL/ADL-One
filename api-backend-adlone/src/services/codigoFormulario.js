@@ -97,6 +97,44 @@ export const evaluar = (codigoEsperado, codigoPorHoja) => {
     return { valido: visto && otros.length === 0, visto, otros };
 };
 
+/** Código del encabezado de una imagen ya cargada (16), probando las franjas de INTENTOS; null si no se ve. */
+const codigoDeImagen = async (w, img) => {
+    for (const intento of INTENTOS) {
+        const { data } = await w.recognize(await franjaSuperior(img, intento));
+        const codigo = codigoEncabezado(data.text);
+        if (codigo !== null) return codigo;
+    }
+    return null;
+};
+
+/** Ancho al que se lleva una hoja completa para leerla (y en cuyos píxeles van las posiciones de sus palabras). */
+const ANCHO_HOJA = 2000;
+
+/**
+ * Lee una hoja completa (buffer JPG/PNG): su código de encabezado y cada palabra con su posición. `imagen` es la hoja
+ * llevada a ANCHO_HOJA px de ancho, y las posiciones de `palabras` (centro de cada palabra) están en sus píxeles. La usa la
+ * carga por código para saber a qué formulario va la hoja y dónde está cada cosa (firmas, huellas).
+ */
+export const leerHoja = async (buffer) => {
+    const w = await lector();
+    const original = await loadImage(buffer);
+    const escala = Math.min(2.5, ANCHO_HOJA / original.width);
+    const ancho = Math.round(original.width * escala), alto = Math.round(original.height * escala);
+    const lienzo = createCanvas(ancho, alto);
+    const ctx = lienzo.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, ancho, alto);
+    ctx.drawImage(original, 0, 0, ancho, alto);
+    const imagen = lienzo.toBuffer('image/png');
+    const { data } = await w.recognize(imagen, {}, { blocks: true });
+    const palabras = (data.blocks || [])
+        .flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)))
+        .map((x) => ({ texto: x.text, x: (x.bbox.x0 + x.bbox.x1) / 2, y: (x.bbox.y0 + x.bbox.y1) / 2, conf: x.confidence }));
+    // El código se busca primero en el texto de la hoja entera; si no aparece, en la franja de arriba agrandada.
+    const codigo = codigoEncabezado(data.text) ?? await codigoDeImagen(w, original);
+    return { imagen, ancho, alto, codigo, palabras };
+};
+
 /**
  * Lee el código de cada hoja (buffers JPG/PNG) y dice si el documento es el formulario esperado ('Rhu-16').
  * Si el OCR falla por algo del servidor, lanza el error (quien llama decide qué hacer).
@@ -104,16 +142,7 @@ export const evaluar = (codigoEsperado, codigoPorHoja) => {
 export const verificarCodigo = async (codigoEsperado, imagenes) => {
     const w = await lector();
     const porHoja = [];
-    for (const buffer of imagenes) {
-        const img = await loadImage(buffer);
-        let codigo = null;
-        for (const intento of INTENTOS) {
-            const { data } = await w.recognize(await franjaSuperior(img, intento));
-            codigo = codigoEncabezado(data.text);
-            if (codigo !== null) break;
-        }
-        porHoja.push(codigo);
-    }
+    for (const buffer of imagenes) porHoja.push(await codigoDeImagen(w, await loadImage(buffer)));
     const r = evaluar(codigoEsperado, porHoja);
     logger.info(`[EscaneoRemoto] Código esperado ${codigoEsperado}: ${r.valido ? 'coincide' : 'NO coincide'} (encabezados leídos: ${porHoja.map((n) => n ?? '—').join(', ')})`);
     return r;

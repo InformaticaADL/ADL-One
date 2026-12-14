@@ -8,7 +8,7 @@ import {
     PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS,
 } from '../utils/rutaIngreso.js';
 import { LLENADO } from './contrataciones.pdf.js';
-import { ESQUEMAS, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
+import { ESQUEMAS, camposDe, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
 import { cifrarCampos, descifrarCampos } from '../utils/cifrado.js';
 import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
 
@@ -114,6 +114,18 @@ const formulariosDe = async (pool, id) => (await pool.request().input('id', sql.
         return { ...f, datos: descifrarCampos(datos, confidencialesDe(f.codigo)) };
     });
 
+// Registro previo (migración add_rhu_contratacion_registro_previo.sql): personal que ya trabajaba en ADL antes de ADL One,
+// en cualquier cargo de la ruta, como proceso completo (Competente · en monitoreo) para cargarle sus fichas firmadas.
+// Los muestreadores se traen de mae_muestreador; el resto se agrega uno a uno (nombre, RUT, correo).
+const AREA_MUESTREADOR = 'gc-contrat-muestreador';
+const hayRegistroPrevio = async (pool) => {
+    const r = await pool.request().query(`SELECT COL_LENGTH('${T}', 'origen') AS o, COL_LENGTH('${TD}', 'codigo_verificado') AS v`);
+    return !!r.recordset[0].o && !!r.recordset[0].v;
+};
+const exigirRegistroPrevio = async (pool) => {
+    if (!(await hayRegistroPrevio(pool))) throw error('Falta ejecutar la migración add_rhu_contratacion_registro_previo.sql.', 503);
+};
+
 const hayEnmiendas = async (pool) => !!(await pool.request().query(`SELECT OBJECT_ID('${TE}', 'U') AS e`)).recordset[0].e;
 
 /** Historial de enmiendas de un proceso (sin los datos anteriores: esos quedan solo en la base, de respaldo). */
@@ -143,6 +155,9 @@ const publica = (c) => ({
     ciclo: c.ciclo,
     estado: c.estado,
     fecha_creacion: c.fecha_creacion,
+    origen: c.origen || 'NUEVO',
+    id_muestreador: c.id_muestreador ?? null,
+    ...(c.documentos !== undefined ? { documentos: c.documentos } : {}),
 });
 
 const contratacionesService = {
@@ -152,9 +167,108 @@ const contratacionesService = {
         const req = pool.request();
         let filtro = '';
         if (area) { req.input('a', sql.VarChar(40), String(area)); filtro = 'WHERE id_area = @a'; }
-        const r = await req.query(`SELECT * FROM ${T} ${filtro}
+        // Cuántos formularios tienen documento cargado (para el contador «x de N» de los registros previos).
+        const hayDocs = (await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`)).recordset[0].d;
+        const docs = hayDocs ? `, (SELECT COUNT(DISTINCT CONCAT(d.paso, '|', d.codigo)) FROM ${TD} d WHERE d.id_contratacion = c.id_contratacion) AS documentos` : '';
+        const r = await req.query(`SELECT c.*${docs} FROM ${T} c ${filtro}
             ORDER BY CASE estado WHEN 'EN_CURSO' THEN 0 WHEN 'PAUSADO' THEN 0 WHEN 'EN_MONITOREO' THEN 1 ELSE 2 END, fecha_modificacion DESC`);
         return r.recordset.map(publica);
+    },
+
+    /**
+     * Trae a Contrataciones › Muestreador Medio Ambiente a los muestreadores habilitados que aún no están: un proceso
+     * de registro previo por cada uno (paso 11, Competente · en monitoreo, sin formularios llenados). Se puede llamar
+     * más de una vez: no duplica. Solo Gestión de Calidad (o Informática). Devuelve cuántos se agregaron.
+     */
+    async importarRegistrados(usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        await exigirRegistroPrevio(pool);
+        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede traer a los muestreadores registrados.', 403);
+        const r = await pool.request()
+            .input('a', sql.VarChar(40), AREA_MUESTREADOR)
+            .input('u', sql.Numeric(10, 0), Number(usuario.id))
+            .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, paso_actual, ronda, ciclo, estado, id_usuario_crea, origen, id_muestreador)
+                    SELECT @a, LEFT(m.nombre_muestreador, 150), LEFT(m.rut_muestreador, 20), LEFT(m.correo_electronico, 150),
+                           ${TOTAL_PASOS}, 1, 1, 'EN_MONITOREO', @u, 'REGISTRO_PREVIO', m.id_muestreador
+                    FROM mae_muestreador m
+                    WHERE ISNULL(m.habilitado, 'S') = 'S' AND LEN(LTRIM(RTRIM(ISNULL(m.nombre_muestreador, '')))) > 0
+                      AND NOT EXISTS (SELECT 1 FROM ${T} c WHERE c.origen = 'REGISTRO_PREVIO' AND c.id_muestreador = m.id_muestreador)`);
+        const agregados = r.rowsAffected?.[0] ?? 0;
+        auditar(usuario, 'CREACION', null, `Registro previo: ${agregados} muestreador(es) importado(s)`);
+        return { agregados };
+    },
+
+    /**
+     * Agrega a una persona que ya trabaja en ADL, en cualquier cargo de la ruta, como registro previo: paso 11,
+     * Competente · en monitoreo, sin formularios llenados. No duplica: rechaza el mismo RUT (o, sin RUT, el mismo
+     * nombre) ya registrado en ese cargo. Solo Gestión de Calidad (o Informática).
+     */
+    async crearRegistrado(body = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        await exigirRegistroPrevio(pool);
+        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede agregar personal ya registrado.', 403);
+        const area = areaPorId(body.id_area);
+        if (!area) throw error('Elija un cargo válido.');
+        const nombre = texto(body.nombre, 150);
+        if (!nombre) throw error('Indique el nombre de la persona.');
+        const rut = texto(body.rut, 20) || null;
+        const repetido = (await pool.request()
+            .input('a', sql.VarChar(40), area.id).input('n', sql.NVarChar(150), nombre).input('rut', sql.VarChar(20), rut)
+            .query(`SELECT TOP 1 1 AS x FROM ${T} WHERE id_area = @a AND origen = 'REGISTRO_PREVIO' AND estado <> 'ANULADO'
+                    AND ((@rut IS NOT NULL AND REPLACE(REPLACE(rut, '.', ''), ' ', '') = REPLACE(REPLACE(@rut, '.', ''), ' ', ''))
+                         OR (@rut IS NULL AND LOWER(LTRIM(RTRIM(nombre))) = LOWER(@n)))`)).recordset.length;
+        if (repetido) throw error(`${nombre} ya está registrado en ${area.cargo}.`, 409);
+        const r = await pool.request()
+            .input('a', sql.VarChar(40), area.id)
+            .input('n', sql.NVarChar(150), nombre)
+            .input('rut', sql.VarChar(20), rut)
+            .input('c', sql.NVarChar(150), texto(body.correo, 150) || null)
+            .input('u', sql.Numeric(10, 0), Number(usuario.id))
+            .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, paso_actual, ronda, ciclo, estado, id_usuario_crea, origen)
+                    OUTPUT INSERTED.id_contratacion
+                    VALUES (@a, @n, @rut, @c, ${TOTAL_PASOS}, 1, 1, 'EN_MONITOREO', @u, 'REGISTRO_PREVIO')`);
+        const id = r.recordset[0].id_contratacion;
+        auditar(usuario, 'CREACION', id, `Registro previo: ${nombre} (${area.cargo})`);
+        return this.obtener(id);
+    },
+
+    /**
+     * Formulario digital de un registro previo a partir de su documento en papel: lo que ADL One ya sabe (nombre, RUT,
+     * cargo) y las firmas y huellas recortadas del papel. Queda completo en su paso; si ya existía, se le suman las
+     * firmas nuevas. Las firmas quedan solo en este formulario (no son la firma registrada de nadie).
+     */
+    async registrarDigital(id, paso, codigo, firmas = {}) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (c.origen !== 'REGISTRO_PREVIO') throw error('Solo los registros previos se pasan a digital desde el papel.', 409);
+        const area = areaPorId(c.id_area);
+        const n = Number(paso);
+        if (!formulariosDelPaso(n, area).includes(codigo)) throw error('Ese formulario no corresponde a ese paso para este cargo.');
+        const previos = (await formulariosDe(pool, id)).filter((f) => f.paso === n && f.codigo === codigo);
+        const instancia = previos.length ? Math.max(...previos.map((f) => f.instancia)) : instanciaDe(c, n);
+        const anterior = previos.find((f) => f.instancia === instancia)?.datos ?? {};
+        const fuentes = { nombre: c.nombre, rut: c.rut || '', cargo: area?.cargo || '' };
+        const prellenado = {};
+        for (const campo of camposDe(ESQUEMAS[codigo])) {
+            if (fuentes[campo.prellenar]) prellenado[campo.clave] = fuentes[campo.prellenar];
+        }
+        const datos = { ...prellenado, ...anterior, ...firmas };
+        const json = JSON.stringify(cifrarCampos(datos, confidencialesDe(codigo)));
+        if (json.length > 2_000_000) throw error('El formulario es demasiado grande (revise las firmas).');
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, n).input('cod', sql.VarChar(20), codigo).input('i', sql.Int, instancia)
+            .input('d', sql.NVarChar(sql.MAX), json)
+            .query(`
+                MERGE ${TF} AS t
+                USING (SELECT @id AS id_contratacion, @p AS paso, @cod AS codigo, @i AS instancia) AS s
+                  ON t.id_contratacion = s.id_contratacion AND t.paso = s.paso AND t.codigo = s.codigo AND t.instancia = s.instancia
+                WHEN MATCHED THEN UPDATE SET datos = @d, fecha_modificacion = GETDATE()
+                WHEN NOT MATCHED THEN INSERT (id_contratacion, paso, codigo, instancia, datos, estado, id_usuario, fecha_completado)
+                    VALUES (@id, @p, @cod, @i, @d, 'COMPLETO', NULL, GETDATE());`);
+        return Object.keys(firmas);
     },
 
     async obtener(id) {
@@ -355,7 +469,7 @@ const contratacionesService = {
      * temporal ({ path, originalname, mimetype, size }). Va al paso indicado, si ya se llegó a él, en la ronda o año en que
      * se llenó; si ya había uno, queda como versión nueva (no se sobrescribe).
      */
-    async subirDocumento(id, paso, codigo, archivo, usuario) {
+    async subirDocumento(id, paso, codigo, archivo, usuario, { origen = 'SUBIDO', verificado = false } = {}) {
         try {
             const pool = await getConnection();
             await exigirDocumentos(pool);
@@ -385,14 +499,17 @@ const contratacionesService = {
             if (fs.existsSync(destino)) throw error('Ya existe un documento con esa versión; vuelva a intentarlo.', 409);
             fs.mkdirSync(path.dirname(destino), { recursive: true });
             fs.renameSync(archivo.path, destino);
+            // Origen del documento (subido, escaneado con el celular o carga por código), si la migración ya está.
+            const conOrigen = await hayRegistroPrevio(pool);
             try {
                 await pool.request()
                     .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, n).input('cod', sql.VarChar(20), codigo)
                     .input('i', sql.Int, instancia).input('v', sql.Int, version).input('ruta', sql.NVarChar(400), relativa)
                     .input('nom', sql.NVarChar(255), texto(archivo.originalname, 255) || null).input('mime', sql.VarChar(100), archivo.mimetype)
                     .input('tam', sql.BigInt, archivo.size).input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
-                    .query(`INSERT INTO ${TD} (id_contratacion, paso, codigo, instancia, version, ruta, nombre_original, tipo_mime, tamano, id_usuario)
-                            VALUES (@id, @p, @cod, @i, @v, @ruta, @nom, @mime, @tam, @u)`);
+                    .input('o', sql.VarChar(10), ['SUBIDO', 'ESCANEO', 'CARGA'].includes(origen) ? origen : 'SUBIDO').input('cv', sql.Bit, verificado ? 1 : 0)
+                    .query(`INSERT INTO ${TD} (id_contratacion, paso, codigo, instancia, version, ruta, nombre_original, tipo_mime, tamano, id_usuario${conOrigen ? ', origen, codigo_verificado' : ''})
+                            VALUES (@id, @p, @cod, @i, @v, @ruta, @nom, @mime, @tam, @u${conOrigen ? ', @o, @cv' : ''})`);
             } catch (e) {
                 borrarSilencioso(destino); // sin registro en la base, el archivo no debe quedar suelto
                 throw e;

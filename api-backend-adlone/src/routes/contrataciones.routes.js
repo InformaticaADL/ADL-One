@@ -7,6 +7,8 @@ import contratacionesService, { CARPETA_TEMPORAL, tiposDocumento } from '../serv
 import { pdfFormulario } from '../services/contrataciones.pdf.js';
 import { ESQUEMAS } from '../services/formatosRhu/index.js';
 import escaneoRemotoService, { urlEscaneo } from '../services/escaneoRemoto.service.js';
+import cargaCodigoService from '../services/cargaCodigo.service.js';
+import { verificacionActiva } from '../services/codigoFormulario.js';
 import { crearZip } from '../utils/zip.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
@@ -84,6 +86,42 @@ router.get('/formularios/:codigo/registros', permiso, manejar(async (req, res) =
 
 router.get('/', permiso, manejar(async (req, res) => successResponse(res, await contratacionesService.listar({ area: req.query.area })), 'No se pudieron leer los procesos'));
 router.post('/', permiso, manejar(async (req, res) => successResponse(res, await contratacionesService.crear(req.body, req.user), 'Proceso de contratación creado'), 'No se pudo crear el proceso'));
+// Trae a los muestreadores habilitados como registros previos (sin duplicar). Solo Gestión de Calidad (lo valida el servicio).
+router.post('/importar-registrados', permiso, manejar(async (req, res) =>
+    successResponse(res, await contratacionesService.importarRegistrados(req.user), 'Muestreadores registrados agregados'), 'No se pudieron traer los muestreadores'));
+// Agrega a una persona que ya trabaja en ADL, en cualquier cargo, como registro previo (solo Gestión de Calidad).
+router.post('/registrado', permiso, manejar(async (req, res) =>
+    successResponse(res, await contratacionesService.crearRegistrado(req.body, req.user), 'Persona registrada agregada'), 'No se pudo agregar a la persona'));
+
+// Carga por código (registros previos): varias fotos o PDF; cada hoja va al formulario cuyo código trae impreso.
+const subirCarga = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 100 * 1024 * 1024, files: 60 }, // un PDF con todo escaneado puede pesar bastante
+    fileFilter: (req, file, cb) => (tiposDocumento.includes(file.mimetype) ? cb(null, true) : cb(new Error('Formato no permitido: adjunte PDF, JPG o PNG'))),
+});
+const recibirCarga = (req, res, next) => subirCarga.array('archivos', 60)(req, res, (err) => {
+    if (!err) return next();
+    const mensaje = err.code === 'LIMIT_FILE_SIZE' ? 'Un archivo supera los 100 MB.'
+        : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? 'Máximo 60 archivos por carga.' : (err.message || 'No se pudieron recibir los archivos');
+    return errorResponse(res, mensaje, 400);
+});
+const tokenCarga = (t) => /^[a-f0-9]{32}$/.test(String(t || ''));
+router.post('/:id/documentos/carga', permiso, recibirCarga, manejar(async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);
+    return successResponse(res, await cargaCodigoService.iniciar(req.params.id, req.files, req.user), 'Leyendo las hojas');
+}, 'No se pudo iniciar la carga'));
+router.get('/:id/documentos/carga/:token', permiso, manejar(async (req, res) => {
+    if (!tokenCarga(req.params.token)) return errorResponse(res, 'Carga no válida', 400);
+    return successResponse(res, cargaCodigoService.estado(req.params.token, req.params.id, req.user));
+}, 'No se pudo leer la carga'));
+router.post('/:id/documentos/carga/:token/asignar', permiso, manejar(async (req, res) => {
+    if (!tokenCarga(req.params.token) || !codigoValido(req.body?.codigo)) return errorResponse(res, 'Datos no válidos', 400);
+    return successResponse(res, await cargaCodigoService.asignar(req.params.token, req.params.id, req.body.hojas, req.body.codigo, req.user), 'Hojas asignadas');
+}, 'No se pudieron asignar las hojas'));
+router.post('/:id/documentos/carga/:token/descartar', permiso, manejar(async (req, res) => {
+    if (!tokenCarga(req.params.token)) return errorResponse(res, 'Carga no válida', 400);
+    return successResponse(res, cargaCodigoService.descartar(req.params.token, req.params.id, req.body?.hojas, req.user), 'Hojas descartadas');
+}, 'No se pudieron descartar las hojas'));
 
 // Vista previa de un formulario con lo que se está llenando (no guarda nada). Antes de /:id.
 router.post('/vista-previa/:codigo', permiso, manejar(async (req, res) => {
@@ -144,7 +182,7 @@ router.post('/:id/escaneo', permiso, manejar(async (req, res) => {
         usuario,
         url: (token) => urlEscaneo(req, token),
         codigo, // las hojas deben traer impreso este código (OI-FoGe/Rhu-XX); si no, el celular avisa «Documento inválido»
-        guardar: (archivo, quien) => contratacionesService.subirDocumento(req.params.id, paso, codigo, archivo, quien),
+        guardar: (archivo, quien) => contratacionesService.subirDocumento(req.params.id, paso, codigo, archivo, quien, { origen: 'ESCANEO', verificado: verificacionActiva() }),
     });
     return successResponse(res, sesion, 'Escanee el código con el celular');
 }, 'No se pudo preparar el escaneo'));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IconFileText, IconArrowRight, IconCheck, IconHierarchy, IconUser, IconUserStar, IconClipboardList, IconFlask } from '@tabler/icons-react';
+import { IconFileText, IconHierarchy, IconUser, IconUserStar, IconClipboardList, IconFlask } from '@tabler/icons-react';
 import { HubGrid, type HubOption } from '../components/HubGrid';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -11,22 +11,15 @@ import { VistaPreviaPdf } from '../components/VistaPreviaPdf';
 import { ProcesosArea } from '../components/contrataciones/ProcesosArea';
 import { ProcesoContratacion } from '../components/contrataciones/ProcesoContratacion';
 import { DiagramaRuta } from '../components/contrataciones/DiagramaRuta';
-import { PanelFichas } from './GcFichasGestionCalidadPage';
+import { InformacionGeneral } from '../components/contrataciones/InformacionGeneral';
 import {
-    AREAS_RUTA, AREAS_MA, PASOS_RUTA, NOMBRE_RHU, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA, codigoFicha,
+    AREAS_MA, PASOS_RUTA, NOMBRE_RHU, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA, codigoFicha,
     formulariosDelPaso, pasoSaltado, type AreaRuta, type CodigoRhu,
 } from '../utils/rutaIngreso';
 
 // Gestión de Calidad › Contrataciones: la ruta de ingreso y capacitación del personal (11 pasos, ver utils/rutaIngreso).
 // «General» muestra el flujo común y qué cambia en cada cargo; cada cargo muestra sus procesos (y su diagrama, a pedido).
 // Cada formulario abre su formato (los mismos de Fichas).
-
-/** Una celda de la tabla de cargos: sus códigos, o lo que pasa si no tiene. */
-const Codigos: React.FC<{ codigos: CodigoRhu[]; propuestas?: CodigoRhu[]; vacio: string }> = ({ codigos, propuestas, vacio }) => (
-    codigos.length
-        ? <>{codigos.map((c, i) => <React.Fragment key={c}>{i > 0 && ', '}{c}{propuestas?.includes(c) && <span className="ml-1 rounded border border-warning px-1 text-[10px] font-semibold text-warning">propuesta</span>}</React.Fragment>)}</>
-        : <span className="italic text-[#7C5CC4]">{vacio}</span>
-);
 
 /** Botón de un formulario: abre su formato (si está en Fichas). */
 const BotonFormulario: React.FC<{ codigo: CodigoRhu; fichas: FichaGestionCalidad[] | null; onAbrir: (f: FichaGestionCalidad) => void; violeta?: boolean }> = ({ codigo, fichas, onAbrir, violeta }) => {
@@ -54,8 +47,6 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
     // Proceso de contratación abierto (paso a paso).
     const [proceso, setProceso] = useState<number | null>(null);
     const [verDiagrama, setVerDiagrama] = useState(false);
-    // En «Información General», el cargo elegido en la tabla se refleja en el diagrama de la izquierda.
-    const [cargoSel, setCargoSel] = useState<AreaRuta | null>(null);
 
     useEffect(() => {
         let vigente = true;
@@ -84,7 +75,7 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
                 title={area ? `Contratación · ${area.cargo}` : 'Contrataciones'}
                 subtitle={area
                     ? 'Ruta de ingreso y capacitación de este cargo, de la entrevista a la entrega de competencia y su monitoreo anual.'
-                    : 'Ruta de ingreso y capacitación del personal, en 11 pasos: el flujo común y qué cambia en cada cargo.'}
+                    : 'Cómo es la ruta de ingreso y capacitación del personal, qué cambia en cada cargo y sus fichas.'}
                 onBack={onBack}
                 breadcrumbItems={migasBase}
                 rightSection={area ? <Button variant="outline" onClick={() => setVerDiagrama(true)}><IconHierarchy size={16} /> Ver diagrama de flujo</Button> : undefined}
@@ -92,52 +83,8 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
 
             {area && <ProcesosArea area={area} onAbrir={setProceso} />}
 
-            {/* General: el diagrama y qué cambia en cada área. En un cargo, solo sus procesos (el diagrama, con el botón). */}
-            {!area && (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,470px)_minmax(0,1fr)] lg:items-start">
-                <figure className="rounded-xl border border-border bg-card p-4 lg:sticky lg:top-4">
-                    <DiagramaRuta area={cargoSel ?? undefined} />
-                    <figcaption className="mt-2 text-center text-xs text-muted-foreground">
-                        {cargoSel
-                            ? <>Flujo de <b className="text-foreground">{cargoSel.cargo}</b>. Elija otro cargo en la tabla, o <button type="button" className="underline" onClick={() => setCargoSel(null)}>vea el flujo general</button>.</>
-                            : 'Elija un cargo en la tabla para ver su flujo. Los pasos en violeta cambian según el cargo; en verde, la competencia y su monitoreo.'}
-                    </figcaption>
-                </figure>
-
-                <div className="flex flex-col gap-4">
-                    <section className="overflow-hidden rounded-xl border border-border bg-card">
-                        <div className="border-b border-border p-4">
-                            <h3 className="text-sm font-semibold">Qué cambia en cada cargo</h3>
-                            <p className="text-xs text-muted-foreground">El plan de entrenamiento (paso 5), la evaluación teórica y/o práctica (7) y la evaluación por supervisión (8). Pulse un cargo para ver su flujo en el diagrama de la izquierda.</p>
-                        </div>
-                        <div className="hidden gap-4 border-b border-border bg-muted/40 px-4 py-2 text-[11px] font-semibold text-muted-foreground sm:grid sm:grid-cols-[180px_70px_1fr_1fr_20px]">
-                            <span>Cargo</span><span>Plan</span><span>Teórica y/o práctica</span><span>Por supervisión</span><span />
-                        </div>
-                        <div className="divide-y divide-border">
-                            {AREAS_RUTA.map((a) => {
-                                const elegido = cargoSel?.id === a.id;
-                                return (
-                                    <button key={a.id} type="button" aria-pressed={elegido} title={`Ver el flujo de ${a.cargo} en el diagrama`}
-                                        onClick={() => setCargoSel((v) => (v?.id === a.id ? null : a))}
-                                        className={cn('grid w-full items-start gap-1 px-4 py-3 text-left transition-colors sm:grid-cols-[180px_70px_1fr_1fr_20px] sm:gap-4',
-                                            elegido ? 'bg-primary/5 ring-1 ring-inset ring-primary/30' : 'hover:bg-muted/50')}>
-                                        <span className="text-sm font-semibold">{a.cargo}</span>
-                                        <span className="text-xs"><span className="font-medium text-muted-foreground sm:hidden">Plan: </span>{a.plan.join(', ')}</span>
-                                        <span className="text-xs"><span className="font-medium text-muted-foreground sm:hidden">Teórica/práctica: </span><Codigos codigos={a.tp} vacio="Sin formulario propio: queda en el Rhu-06" /></span>
-                                        <span className="text-xs"><span className="font-medium text-muted-foreground sm:hidden">Supervisión: </span><Codigos codigos={a.sup} propuestas={a.propuestas} vacio="Por definir" /></span>
-                                        {elegido
-                                            ? <IconCheck size={16} className="hidden text-primary sm:block" />
-                                            : <IconArrowRight size={16} className="hidden text-muted-foreground/50 sm:block" />}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </section>
-                    {/* Fichas de Gestión de Calidad: el panel con todos los formularios OI-FoGe-Rhu, por tema y con buscador. */}
-                    <PanelFichas />
-                </div>
-            </div>
-            )}
+            {/* General: la ruta por fases, lo propio de cada cargo y las fichas, en pestañas. */}
+            {!area && <InformacionGeneral fichas={fichas} onAbrirFicha={setAbierta} />}
 
             {/* Formato de un formulario, en una ventana (el mismo de Fichas) */}
             <Dialog open={!!abierta} onOpenChange={(o) => { if (!o) setAbierta(null); }}>

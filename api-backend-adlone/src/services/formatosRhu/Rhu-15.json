@@ -1,6 +1,18 @@
 {
   "codigo": "Rhu-15",
   "titulo": "Información de Riesgos Laborales (Derecho a Saber)",
+  "marcas": [
+    {
+      "clave": "huella_trabajador",
+      "tipo": "huella",
+      "etiqueta": "Huella dactilar del trabajador",
+      "pagina": 14,
+      "x": 449,
+      "y": 642,
+      "ancho": 68,
+      "alto": 57
+    }
+  ],
   "secciones": [
     {
       "titulo": "Información de la actividad",

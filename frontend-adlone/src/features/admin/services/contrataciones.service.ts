@@ -29,6 +29,25 @@ export interface Contratacion {
     ciclo: number;
     estado: EstadoContratacion;
     fecha_creacion: string;
+    /** NUEVO: proceso que se llena en ADL One. REGISTRO_PREVIO: muestreador que ya trabajaba, traído del registro. */
+    origen?: 'NUEVO' | 'REGISTRO_PREVIO';
+    id_muestreador?: number | null;
+    /** Formularios distintos con al menos un documento cargado (solo en la lista). */
+    documentos?: number;
+}
+
+/** Estado de una carga por código (varias hojas que se reparten solas en sus formularios). */
+export interface EstadoCarga {
+    estado: 'LEYENDO' | 'GUARDANDO' | 'LISTO' | 'ERROR';
+    total: number;
+    leidas: number;
+    mensaje: string | null;
+    /** Formularios guardados: cuántas hojas y qué firmas o huellas se pasaron al formulario digital. */
+    guardados: { codigo: string; paso: number; hojas: number; firmas: string[] }[];
+    /** Hojas sin código legible o de un formulario fuera de la ruta: la persona elige dónde van o las descarta. */
+    sinAsignar: { hoja: number; codigoLeido: string | null; motivo: string; miniatura: string | null }[];
+    /** Códigos de la ruta del cargo, para elegir a mano. */
+    formularios: string[];
 }
 
 /** Corrección de un formulario ya completado, hecha por Gestión de Calidad con su motivo. */
@@ -185,6 +204,23 @@ export const contratacionesService = {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
     },
+    /** Trae a los muestreadores habilitados como registros previos (solo Gestión de Calidad e Informática). */
+    /** Agrega a una persona que ya trabaja en ADL, en cualquier cargo, como registro previo (solo Gestión de Calidad). */
+    crearRegistrado: async (cuerpo: { id_area: string; nombre: string; rut?: string; correo?: string }) =>
+        (await apiClient.post(`${BASE}/registrado`, cuerpo)).data.data as ContratacionDetalle,
+    importarRegistrados: async () => (await apiClient.post(`${BASE}/importar-registrados`)).data.data as { agregados: number },
+    /** Carga por código: sube varias fotos o PDF y devuelve el token para seguir el avance. */
+    iniciarCarga: async (id: number, archivos: File[]) => {
+        const fd = new FormData();
+        archivos.forEach((a) => fd.append('archivos', a));
+        return (await apiClient.post(`${BASE}/${id}/documentos/carga`, fd, { timeout: 0 })).data.data as { token: string };
+    },
+    estadoCarga: async (id: number, token: string) =>
+        (await apiClient.get(`${BASE}/${id}/documentos/carga/${token}`)).data.data as EstadoCarga,
+    asignarHojas: async (id: number, token: string, hojas: number[], codigo: string) =>
+        (await apiClient.post(`${BASE}/${id}/documentos/carga/${token}/asignar`, { hojas, codigo }, { timeout: 0 })).data.data as EstadoCarga,
+    descartarHojas: async (id: number, token: string, hojas: number[]) =>
+        (await apiClient.post(`${BASE}/${id}/documentos/carga/${token}/descartar`, { hojas })).data.data as EstadoCarga,
     /** Fichas registradas de un formulario Rhu en todos los procesos. */
     registros: async (codigo: string) => (await apiClient.get(`${BASE}/formularios/${codigo}/registros`)).data.data as RegistroFormulario[],
 };

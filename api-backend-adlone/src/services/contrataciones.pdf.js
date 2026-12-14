@@ -14,7 +14,7 @@ const DIR_PDF = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const ESCALA_FONDO = 2.5; // ~180 dpi: nítido en pantalla e impreso
 const TINTA = '#0B2A55';
 
-const archivoDe = (codigo) => {
+export const archivoDe = (codigo) => {
     if (!fs.existsSync(DIR_PDF)) return null;
     const nombre = fs.readdirSync(DIR_PDF).find((f) => f.toLowerCase().endsWith('.pdf') && f.startsWith(`OI-FoGe-${codigo}`)
         && !/\d/.test(f.charAt(`OI-FoGe-${codigo}`.length))); // Rhu-4 no debe tomar Rhu-43
@@ -23,7 +23,7 @@ const archivoDe = (codigo) => {
 
 // Páginas del formulario como imagen (se arman una vez por formulario y quedan en memoria).
 const fondos = new Map();
-const paginasDe = async (codigo) => {
+export const paginasDe = async (codigo) => {
     if (fondos.has(codigo)) return fondos.get(codigo);
     const archivo = archivoDe(codigo);
     if (!archivo) return null;
@@ -359,6 +359,12 @@ export const pdfFormulario = async (codigo, datos = {}) => {
     for (const c of camposDe(ESQUEMAS[codigo]).filter((x) => x.tipo === 'firma')) {
         if (d[c.clave]) datosConFirma[`_firma_${c.clave}`] = await recortarFirma(d[c.clave]);
     }
+    // Marcas: huellas (y firmas que el esquema no tiene como campo) recortadas del papel en la carga por código. Se ven
+    // solo en este documento, cada una dentro de su recuadro del formato.
+    const marcas = ESQUEMAS[codigo]?.marcas ?? [];
+    for (const m of marcas) {
+        if (d[m.clave]) datosConFirma[`_marca_${m.clave}`] = await recortarFirma(d[m.clave]);
+    }
     const paginas = await paginasDe(codigo);
     const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info: { Title: `OI-FoGe-${codigo}`, Author: 'ADL One' } });
     const partes = [];
@@ -371,6 +377,10 @@ export const pdfFormulario = async (codigo, datos = {}) => {
         doc.addPage({ size: [p.ancho, p.alto], margin: 0 });
         doc.image(p.imagen, 0, 0, { width: p.ancho, height: p.alto });
         llenar(doc, i, datosConFirma);
+        for (const m of marcas.filter((x) => x.pagina === i)) {
+            const img = datosConFirma[`_marca_${m.clave}`];
+            if (img) firmaCentrada(doc, img, m.x + m.ancho / 2, m.y + m.alto - 2, m.ancho - 4, m.alto - 4);
+        }
     });
     doc.end();
     return listo;

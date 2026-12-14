@@ -3867,7 +3867,7 @@
           "id": "contrataciones-general",
           "titulo": "Información general de contrataciones",
           "ruta": "Gestión de Calidad › Contrataciones › Información General",
-          "descripcion": "El flujo común de 11 pasos, qué cambia en cada cargo y el panel con todas las fichas OI-FoGe-Rhu.",
+          "descripcion": "Tres pestañas: «La ruta» (las 4 fases con sus 11 pasos; al pulsar un paso se explica con sus formularios), «Por cargo» (lo propio de cada cargo, su diagrama y el acceso a sus personas) y «Fichas» (todas las fichas OI-FoGe-Rhu con buscador).",
           "quien": "Gestión de Calidad y jefaturas que contratan.",
           "requiere": {
             "permisos": [
@@ -3878,17 +3878,26 @@
           },
           "tareas": [
             {
-              "titulo": "Ver el flujo de un cargo",
+              "titulo": "Entender un paso de la ruta",
               "pasos": [
-                "En «Qué cambia en cada cargo», presione un cargo. La tabla muestra su «Plan», su evaluación «Teórica y/o práctica» y la evaluación «Por supervisión».",
-                "El diagrama de la izquierda muestra el flujo de ese cargo. Los pasos en violeta cambian según el cargo; en verde, la competencia y su monitoreo.",
-                "Para volver al flujo general, presione «vea el flujo general» o el mismo cargo otra vez."
+                "En la pestaña «La ruta», las tarjetas son las 4 fases: Selección, Ingreso, Capacitación y Competencia.",
+                "Presione un paso. Debajo se explica qué se hace y aparecen sus formularios; presione uno para ver su formato.",
+                "Los pasos con la marca «cargo» cambian según el cargo: se muestra lo de cada uno.",
+                "Use «Paso anterior» y «Paso siguiente» para recorrerlos en orden, o «Ver diagrama de flujo» para ver todo junto."
+              ]
+            },
+            {
+              "titulo": "Ver lo propio de un cargo",
+              "pasos": [
+                "En la pestaña «Por cargo», elija el cargo.",
+                "Se ven sus tres pasos propios (plan de entrenamiento, evaluación teórica y/o práctica, evaluación por supervisión) con sus formularios, y a la derecha su diagrama de flujo.",
+                "Para ir a las personas de ese cargo, presione «Ver sus personas»."
               ]
             },
             {
               "titulo": "Consultar una ficha OI-FoGe-Rhu",
               "pasos": [
-                "En «Fichas de Gestión de Calidad», escriba en «Buscar en todas las fichas: código, nombre o contenido…» o abra un tema.",
+                "En la pestaña «Fichas», escriba en «Buscar en todas las fichas: código, nombre o contenido…» o abra un tema.",
                 "Presione la ficha.",
                 "En la ventana, presione «Ver formato de ficha» para ver el formulario en blanco, o elija una de las «Fichas registradas» para ver su documento firmado."
               ]
@@ -3937,7 +3946,7 @@
           "id": "contrataciones-cargo",
           "titulo": "Procesos de contratación de un cargo",
           "ruta": "Gestión de Calidad › Contrataciones › Medio Ambiente › (cargo), o Gestión de Calidad › Contrataciones › (cargo de otra área)",
-          "descripcion": "Lista de los candidatos de un cargo y en qué paso va cada uno. Desde aquí se crea un proceso nuevo y se ve el diagrama de flujo del cargo con sus fichas.",
+          "descripcion": "Las personas del cargo en tarjetas: estado, avance y qué les falta. Con un solo botón se agrega a un candidato nuevo o a alguien que ya trabaja en ADL. Arriba se busca por nombre o RUT y se filtra.",
           "quien": "Gestión de Calidad y jefaturas que contratan.",
           "requiere": {
             "permisos": [
@@ -3950,7 +3959,7 @@
             {
               "titulo": "Crear un proceso para un candidato",
               "pasos": [
-                "Presione «Nuevo candidato».",
+                "Presione «Agregar persona» y elija «Candidato nuevo».",
                 "Escriba el «Nombre completo» (obligatorio). Si lo tiene, escriba el «RUT» y el «Correo».",
                 "Presione «Empezar entrevista»."
               ],
@@ -3959,7 +3968,7 @@
             {
               "titulo": "Retomar un candidato a medio escribir",
               "pasos": [
-                "Si cerró la ventana antes de crear el proceso, el botón dice «Continuar candidato» (con un punto amarillo).",
+                "Si cerró la ventana antes de crear el proceso, «Agregar persona» muestra un punto amarillo y la opción dice «Continuar candidato a medio llenar».",
                 "Presiónelo para seguir. Para empezar en blanco, presione «Limpiar»."
               ],
               "resultado": "Lo escrito se guarda solo mientras no recargue la página ni cierre sesión."
@@ -3967,7 +3976,8 @@
             {
               "titulo": "Abrir el proceso de un candidato",
               "pasos": [
-                "Presione la fila del candidato. Cada fila muestra el paso actual (o el año de monitoreo), la ronda y el estado."
+                "Presione su tarjeta. Cada tarjeta muestra el estado, una barra de avance y el paso actual (o, si ya trabajaba en ADL, cuántos documentos lleva).",
+                "Para encontrar a alguien, escriba su nombre o RUT en «Buscar», o use los filtros: Todos, En proceso, Competentes, Ya trabajaban y Sin documentos."
               ]
             },
             {
@@ -4013,14 +4023,14 @@
             }
           ],
           "notas": [
-            "Solo Informática ve el papelero para eliminar a un candidato del proceso. Borra sus formularios, documentos y carpeta sin dejar registro, y no se puede deshacer."
+            "Solo Informática ve el papelero (arriba a la derecha de cada tarjeta) para eliminar a una persona del proceso. Borra sus formularios, documentos y carpeta sin dejar registro, y no se puede deshacer."
           ]
         },
         {
           "id": "contrataciones-proceso",
           "titulo": "Proceso de contratación (paso a paso)",
           "ruta": "Gestión de Calidad › Contrataciones › (cargo) › (nombre del candidato)",
-          "descripcion": "El proceso de una persona: arriba los 11 pasos; a la izquierda el formulario del paso; a la derecha el documento con lo que se va llenando. Al completar un paso, sigue el próximo.",
+          "descripcion": "El proceso de una persona: arriba las cuatro fases (Selección, Ingreso, Capacitación, Competencia) con la barra de avance; luego «Qué sigue», con los formularios del paso en que va; abajo la «Ruta completa», con cada paso plegado. Cada formulario se llena en una ventana amplia (pantalla completa en el celular) y su PDF se ve solo con «Ver documento».",
           "quien": "Gestión de Calidad y jefaturas que contratan.",
           "requiere": {
             "permisos": [
@@ -4033,8 +4043,9 @@
             {
               "titulo": "Llenar y completar un formulario del paso",
               "pasos": [
-                "Al abrir el proceso, se abre el primer formulario pendiente del paso actual.",
-                "Si el paso tiene varios formularios, elija cada uno con los botones de código (Rhu-…) junto a «Paso …». Los completos tienen un visto verde.",
+                "En «Qué sigue», presione «Llenar» (o «Continuar», si tiene borrador) en el formulario.",
+                "Se abre el formulario en una ventana amplia. Si el paso tiene varios, cámbielos con los botones de código (Rhu-…) de arriba; los completos tienen un visto verde.",
+                "Para ver cómo queda el PDF, presione «Ver documento». No es necesario: el formulario se llena sin él.",
                 "Llene los campos. Los vacíos se marcan en ámbar con «por llenar», y arriba se indica «Faltan … de … campos por llenar».",
                 "Muchos campos vienen prellenados con lo que ya se sabe del proceso y de pasos anteriores (nombre, RUT, cargo, fechas, datos de la ficha Rhu-02). Revíselos.",
                 "Los campos con «cifrado» se guardan cifrados en la base.",
@@ -4042,7 +4053,7 @@
                 "Para guardar sin cerrar, presione «Guardar borrador».",
                 "Para cerrar el formulario, presione «Completar y seguir»."
               ],
-              "resultado": "Aparece «OI-FoGe-Rhu-… completo». Si con él se cierra el paso, aparece «Paso … completo: sigue el paso …» y se abre el siguiente formulario. Un formulario completo queda en solo lectura."
+              "resultado": "Aparece «OI-FoGe-Rhu-… completo», se cierra la ventana y «Qué sigue» muestra lo siguiente. Un formulario completo queda en solo lectura; se revisa desde la «Ruta completa»."
             },
             {
               "titulo": "Registrar la entrevista (paso 1, Rhu-43)",
@@ -4066,7 +4077,7 @@
             {
               "titulo": "Registrar un formulario que aún no se llena en ADL One",
               "pasos": [
-                "Si aparece «Este formulario todavía no se llena en ADL One», complete el formato de la derecha en papel como siempre.",
+                "Si aparece «Este formulario todavía no se llena en ADL One», complete el formato en papel como siempre (lo ve con «Ver documento»).",
                 "Indique la «Fecha en que se realizó» (obligatoria) y, si quiere, una «Observación».",
                 "Presione «Completar y seguir»."
               ]
@@ -4150,16 +4161,47 @@
                 "Presione «Confirmar enmienda»."
               ],
               "resultado": "El formulario queda corregido y sigue completo, con su fecha original; el proceso no cambia de paso. Bajo el formulario aparece «Enmiendas» con la fecha, quién la hizo, el motivo y los campos corregidos, y el aviso «Enmendado» junto a «Completado»."
+            },
+            {
+              "titulo": "Traer a los muestreadores ya registrados (solo Gestión de Calidad)",
+              "pasos": [
+                "Entre a Contrataciones › Muestreador Medio Ambiente.",
+                "Presione «Agregar persona», elija «Traer a todos los muestreadores registrados» y confirme.",
+                "Se agregan los muestreadores habilitados que aún no estaban, con la etiqueta «Ya trabajaba», el estado «Competente · en monitoreo» y «Documentos 0 de N» en su tarjeta. Si ya estaban todos, se avisa y no se duplica nadie.",
+                "Use los filtros «Ya trabajaban» o «Sin documentos» para ver a quién le faltan papeles."
+              ],
+              "resultado": "Cada muestreador queda en monitoreo anual (paso 11), listo para que se carguen sus documentos firmados."
+            },
+            {
+              "titulo": "Agregar a alguien que ya trabaja en ADL, en cualquier cargo (solo Gestión de Calidad)",
+              "pasos": [
+                "Entre a Contrataciones y elija el cargo (Jefe de Terreno, Asistente Operativo, GEM, Asistente de Calidad, Comercial, Abastecimiento o Muestreador).",
+                "Presione «Agregar persona» y elija «Ya trabaja en ADL».",
+                "Escriba el nombre completo (obligatorio), el RUT y el correo. Presione «Agregar».",
+                "Se abre su proceso: use «Cargar documentos» para subir sus fichas firmadas."
+              ],
+              "resultado": "La persona queda con la etiqueta «Ya trabajaba», como «Competente · en monitoreo» y sin documentos. Si ya estaba registrada en ese cargo (mismo RUT o, sin RUT, mismo nombre), se avisa y no se duplica."
+            },
+            {
+              "titulo": "Cargar los documentos de un registro previo",
+              "pasos": [
+                "Abra a la persona con la etiqueta «Ya trabajaba». La tarjeta principal dice «Documentos de su ruta: x de N»; presione «Cargar documentos».",
+                "Arrastre las fotos o PDF de sus formularios firmados, todos de una vez y en cualquier orden: pueden ser fotos sueltas o un solo PDF con todo escaneado (hasta 60 archivos de 100 MB y 200 hojas). Presione «Leer y repartir».",
+                "Espere mientras se lee cada hoja («Leyendo hoja X de N»). Puede cerrar la ventana: la carga sigue.",
+                "Revise «Formularios guardados»: cada hoja fue al formulario cuyo código trae impreso (OI-FoGe-Rhu-XX), y se indica cuántas firmas o huellas pasaron a la copia digital.",
+                "Si quedan «Hojas sin asignar» (no se vio el código, o es de otro cargo), márquelas, elija el formulario y presione «Guardar»; o presione «Descartar» si no corresponden."
+              ],
+              "resultado": "Cada formulario queda con su documento (la foto como evidencia) y una copia digital completa: nombre, RUT y cargo vienen del proceso, y las firmas y huellas se copian de la hoja. Esas firmas solo se ven en ese formulario; no se guardan como firma registrada de nadie."
             }
           ],
           "estados": [
             {
               "nombre": "Paso actual",
-              "significado": "Se marca en azul en la barra de pasos."
+              "significado": "En la «Ruta completa» se marca con su número en azul y la etiqueta «Actual»; su fase se resalta arriba."
             },
             {
               "nombre": "Paso terminado",
-              "significado": "Se marca en verde con un visto; se puede abrir en solo lectura."
+              "significado": "Se marca en verde con un visto. Despliéguelo para abrir sus formularios en solo lectura."
             },
             {
               "nombre": "Paso tachado",

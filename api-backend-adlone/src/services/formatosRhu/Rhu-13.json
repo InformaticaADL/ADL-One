@@ -1,6 +1,18 @@
 {
   "codigo": "Rhu-13",
   "titulo": "Recepción de Cargo",
+  "marcas": [
+    {
+      "clave": "huella_trabajador",
+      "tipo": "huella",
+      "etiqueta": "Huella dactilar del trabajador",
+      "pagina": 0,
+      "x": 460,
+      "y": 745,
+      "ancho": 60,
+      "alto": 52
+    }
+  ],
   "secciones": [
     {
       "titulo": "Ficha de entrega",
@@ -90,7 +102,7 @@
           "pagina": 0,
           "filas": [
             548.2,
-            578.0
+            578
           ],
           "columnas": [
             {
