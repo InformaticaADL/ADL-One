@@ -4262,6 +4262,15 @@
           },
           "tareas": [
             {
+              "titulo": "Completar o corregir los datos básicos (nombre, RUT y correo)",
+              "pasos": [
+                "En la pantalla de la persona, presione «Datos básicos» (junto a «Expediente»). Si falta el RUT o el correo, también aparece el aviso «Faltan datos básicos» con el botón «Completar datos».",
+                "Escriba o corrija el nombre completo, el RUT y el correo. El RUT se puede escribir con o sin puntos y guion; al salir del campo queda con formato (12.345.678-9).",
+                "Presione «Guardar»."
+              ],
+              "resultado": "Aparece «Datos básicos guardados» y el nombre y el RUT se actualizan arriba. Los formularios que se llenen desde ahora vienen con estos datos; los ya completados no cambian. Si el RUT no es válido (dígito verificador), el correo no tiene forma de correo o el RUT ya está en otra persona del mismo cargo, se avisa y no se guarda."
+            },
+            {
               "titulo": "Llenar y completar un formulario del paso",
               "pasos": [
                 "En «Qué sigue», presione «Llenar» (o «Continuar», si tiene borrador) en el formulario.",

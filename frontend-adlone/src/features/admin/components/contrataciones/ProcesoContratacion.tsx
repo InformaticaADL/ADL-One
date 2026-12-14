@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     IconCheck, IconDeviceFloppy, IconArrowRight, IconPlayerPause, IconX, IconFileText, IconRotate, IconCalendarRepeat,
     IconUpload, IconFolder, IconDownload, IconEye, IconLock, IconPlus, IconTrash, IconDeviceMobile, IconScan, IconEdit, IconHistory,
-    IconFileUpload, IconChevronDown, IconPaperclip,
+    IconFileUpload, IconChevronDown, IconPaperclip, IconUserEdit,
 } from '@tabler/icons-react';
 import { CargaPorCodigoDialog } from './CargaPorCodigoDialog';
 import { SubirCompletoDialog } from './SubirCompletoDialog';
+import { DatosBasicosDialog } from './DatosBasicosDialog';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -879,6 +880,8 @@ export const ProcesoContratacion: React.FC<{
     const [cargando, setCargando] = useState(false);
     // «Subir documento» de un formulario del paso actual: lo completa con su documento firmado, sin llenarlo.
     const [subirCompleto, setSubirCompleto] = useState<Seleccion | null>(null);
+    // Datos básicos (nombre, RUT y correo) en edición.
+    const [editandoDatos, setEditandoDatos] = useState(false);
     // Paso 7: guardando la evaluación elegida (teórica, práctica o ambas).
     const [eligiendoTp, setEligiendoTp] = useState(false);
     // El formulario abierto en su ventana, la vista del PDF (a pedido) y los pasos desplegados en la ruta.
@@ -1214,6 +1217,9 @@ export const ProcesoContratacion: React.FC<{
                         {p.ronda > 1 && !enMonitoreo ? ` · ronda ${p.ronda}` : ''}
                     </p>
                     <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setEditandoDatos(true)} disabled={p.estado === 'ANULADO'}>
+                            <IconUserEdit size={15} /> Datos básicos
+                        </Button>
                         {puedeCargar && (
                             <Button size="sm" onClick={() => setCargando(true)}><IconFileUpload size={15} /> Cargar documentos</Button>
                         )}
@@ -1223,6 +1229,14 @@ export const ProcesoContratacion: React.FC<{
                     </div>
                 </div>
             </section>
+
+            {/* Faltan datos básicos: los formularios se prellenan con ellos */}
+            {p.estado !== 'ANULADO' && (!p.rut || !p.correo) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                    <span>Faltan datos básicos: {[!p.rut && 'RUT', !p.correo && 'correo'].filter(Boolean).join(' y ')}. Los formularios se completan con ellos.</span>
+                    <Button size="sm" variant="outline" onClick={() => setEditandoDatos(true)}><IconUserEdit size={14} /> Completar datos</Button>
+                </div>
+            )}
 
             {/* Avisos: uno a la vez, en una línea */}
             {terminado && (
@@ -1513,6 +1527,15 @@ export const ProcesoContratacion: React.FC<{
                     )}
                 </DialogContent>
             </Dialog>
+
+            {editandoDatos && (
+                <DatosBasicosDialog proceso={p} onCerrar={() => setEditandoDatos(false)}
+                    onGuardado={(d) => {
+                        setP(d);
+                        setEditandoDatos(false);
+                        showToast({ type: 'success', message: 'Datos básicos guardados' });
+                    }} />
+            )}
 
             {subirCompleto && (
                 <SubirCompletoDialog idContratacion={p.id_contratacion} paso={subirCompleto.paso} codigo={subirCompleto.codigo}

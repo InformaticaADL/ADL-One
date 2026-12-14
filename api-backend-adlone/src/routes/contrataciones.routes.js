@@ -145,6 +145,12 @@ router.post('/:id/formularios/:codigo/completar', permiso, manejar(async (req, r
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     return successResponse(res, await contratacionesService.completar(req.params.id, req.params.codigo, req.body || {}, req.user), 'Formulario completo');
 }, 'No se pudo completar el formulario'));
+// Datos básicos de la persona (nombre, RUT y correo): completarlos o corregirlos.
+router.put('/:id/datos', permiso, manejar(async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);
+    const { nombre, rut, correo } = req.body || {};
+    return successResponse(res, await contratacionesService.actualizarDatos(req.params.id, { nombre, rut, correo }), 'Datos guardados');
+}, 'No se pudieron guardar los datos'));
 // Paso 7: qué evaluación se hace (teórica, práctica o ambas).
 router.put('/:id/evaluacion-tp', permiso, manejar(async (req, res) => {
     if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);

@@ -13,6 +13,7 @@ import { LLENADO } from './contrataciones.pdf.js';
 import { ESQUEMAS, camposDe, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
 import { cifrarCampos, descifrarCampos } from '../utils/cifrado.js';
 import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
+import { normalizarRut } from '../utils/rut.js';
 
 // Campos confidenciales por formulario (datos personales sensibles): se guardan CIFRADOS en la base y se descifran solo al
 // leerlos para la pantalla o el PDF. El nombre del candidato NO se cifra: va aparte en rhu.contratacion (listas, carpeta).
@@ -132,6 +133,14 @@ const exigirRequerido = (c, codigo) => {
             ? 'Ese formulario no es de la evaluación elegida para este paso. Cambie la elección si también se hará.'
             : 'Ese formulario no corresponde al paso en que va el proceso.', 409);
     }
+};
+
+/** Correo vacío → null; con algo, debe tener forma de correo. */
+const correoValido = (v) => {
+    const correo = texto(v, 150);
+    if (!correo) return null;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw error('El correo no es válido.');
+    return correo;
 };
 
 const cargar = async (pool, id) => {
@@ -273,7 +282,7 @@ const contratacionesService = {
         if (!area) throw error('Elija un cargo válido.');
         const nombre = texto(body.nombre, 150);
         if (!nombre) throw error('Indique el nombre de la persona.');
-        const rut = texto(body.rut, 20) || null;
+        const rut = normalizarRut(body.rut);
         const repetido = (await pool.request()
             .input('a', sql.VarChar(40), area.id).input('n', sql.NVarChar(150), nombre).input('rut', sql.VarChar(20), rut)
             .query(`SELECT TOP 1 1 AS x FROM ${T} WHERE id_area = @a AND origen = 'REGISTRO_PREVIO' AND estado <> 'ANULADO'
@@ -284,7 +293,7 @@ const contratacionesService = {
             .input('a', sql.VarChar(40), area.id)
             .input('n', sql.NVarChar(150), nombre)
             .input('rut', sql.VarChar(20), rut)
-            .input('c', sql.NVarChar(150), texto(body.correo, 150) || null)
+            .input('c', sql.NVarChar(150), correoValido(body.correo))
             .input('u', sql.Numeric(10, 0), Number(usuario.id))
             .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, paso_actual, ronda, ciclo, estado, id_usuario_crea, origen)
                     OUTPUT INSERTED.id_contratacion
@@ -406,8 +415,8 @@ const contratacionesService = {
         const r = await pool.request()
             .input('a', sql.VarChar(40), area.id)
             .input('n', sql.NVarChar(150), nombre)
-            .input('rut', sql.VarChar(20), texto(body.rut, 20) || null)
-            .input('c', sql.NVarChar(150), texto(body.correo, 150) || null)
+            .input('rut', sql.VarChar(20), normalizarRut(body.rut))
+            .input('c', sql.NVarChar(150), correoValido(body.correo))
             .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
             .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, id_usuario_crea) OUTPUT INSERTED.id_contratacion VALUES (@a, @n, @rut, @c, @u)`);
         const id = r.recordset[0].id_contratacion;
@@ -435,6 +444,33 @@ const contratacionesService = {
             .input('id', sql.Int, c.id_contratacion).input('t', sql.VarChar(10), tipo)
             .input('p', sql.Int, listo ? pasoSiguiente(PASO_TP, area) : PASO_TP)
             .query(`UPDATE ${T} SET evaluacion_tp = @t, paso_actual = @p, fecha_modificacion = GETDATE() WHERE id_contratacion = @id`);
+        return this.obtener(id);
+    },
+
+    /**
+     * Datos básicos de la persona (nombre, RUT y correo): para completarlos o corregirlos. El RUT se revisa con su dígito
+     * verificador. Los formularios que ya se llenaron no cambian; los que se llenen desde ahora usan los datos nuevos.
+     */
+    async actualizarDatos(id, body = {}) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (c.estado === 'ANULADO') throw error('El proceso está anulado: sus datos no se pueden cambiar.', 409);
+        const nombre = texto(body.nombre, 150);
+        if (!nombre) throw error('Indique el nombre.');
+        const rut = normalizarRut(body.rut);
+        const correo = correoValido(body.correo);
+        if (rut) {
+            const otro = (await pool.request()
+                .input('id', sql.Int, c.id_contratacion).input('a', sql.VarChar(40), c.id_area).input('rut', sql.VarChar(20), rut)
+                .query(`SELECT TOP 1 nombre FROM ${T} WHERE id_area = @a AND id_contratacion <> @id
+                        AND REPLACE(REPLACE(REPLACE(UPPER(rut), '.', ''), '-', ''), ' ', '') = REPLACE(REPLACE(@rut, '.', ''), '-', '')`)).recordset[0];
+            if (otro) throw error(`Ese RUT ya está en este cargo, en el proceso de ${otro.nombre}.`, 409);
+        }
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('n', sql.NVarChar(150), nombre)
+            .input('rut', sql.VarChar(20), rut).input('c', sql.NVarChar(150), correo)
+            .query(`UPDATE ${T} SET nombre = @n, rut = @rut, correo = @c, fecha_modificacion = GETDATE() WHERE id_contratacion = @id`);
         return this.obtener(id);
     },
 

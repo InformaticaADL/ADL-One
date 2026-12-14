@@ -161,6 +161,9 @@ export const contratacionesService = {
         (await apiClient.put(`${BASE}/${id}/formularios/${codigo}`, datos)).data.data as ContratacionDetalle,
     completar: async (id: number, codigo: string, datos: Record<string, unknown>) =>
         (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/completar`, datos)).data.data as ContratacionDetalle,
+    /** Datos básicos de la persona (nombre, RUT y correo); el RUT se revisa con su dígito verificador. */
+    actualizarDatos: async (id: number, datos: { nombre: string; rut: string; correo: string }) =>
+        (await apiClient.put(`${BASE}/${id}/datos`, datos)).data.data as ContratacionDetalle,
     /** Paso 7: elige la evaluación que se hace (teórica, práctica o ambas). */
     elegirEvaluacionTp: async (id: number, tipo: 'TEORICA' | 'PRACTICA' | 'AMBAS') =>
         (await apiClient.put(`${BASE}/${id}/evaluacion-tp`, { tipo })).data.data as ContratacionDetalle,
