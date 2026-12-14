@@ -2,6 +2,7 @@ import express from 'express';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
 import fichasGestionCalidadService from '../services/fichasGestionCalidad.service.js';
+import documentoVersionesService from '../services/documentoVersiones.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
@@ -30,9 +31,10 @@ router.get('/buscar', async (req, res) => {
     }
 });
 
-router.get('/:id/vista', (req, res) => {
+router.get('/:id/vista', async (req, res) => {
     try {
-        const { ruta, nombre } = fichasGestionCalidadService.rutaVista(req.params.id);
+        // Si Gestión de Calidad la reemplazó en Revisión documental, se muestra la versión vigente subida.
+        const { ruta, nombre } = await documentoVersionesService.vistaFicha(req.params.id).catch(() => fichasGestionCalidadService.rutaVista(req.params.id));
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`);
         res.setHeader('Cache-Control', 'no-store');

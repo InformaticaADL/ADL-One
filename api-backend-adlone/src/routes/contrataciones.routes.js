@@ -175,8 +175,8 @@ router.get('/:id/formularios/:codigo/pdf', permiso, manejar(async (req, res) => 
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     // ?paso=: un mismo formulario puede ir en dos pasos (ej. Rhu-35 en supervisión y en monitoreo).
     const paso = /^\d{1,2}$/.test(String(req.query.paso || '')) ? Number(req.query.paso) : undefined;
-    const datos = await contratacionesService.datosFormulario(req.params.id, req.params.codigo, paso);
-    return enviarPdf(res, await pdfFormulario(req.params.codigo, datos), `OI-FoGe-${req.params.codigo}.pdf`);
+    const { datos, fecha } = await contratacionesService.formularioParaPdf(req.params.id, req.params.codigo, paso);
+    return enviarPdf(res, await pdfFormulario(req.params.codigo, datos, { fecha }), `OI-FoGe-${req.params.codigo}.pdf`);
 }, 'No se pudo generar el formulario'));
 
 // ── Documentos firmados de un proceso (carpeta por proceso) ─────────────────────────────────────────────────────────
@@ -223,7 +223,7 @@ router.get('/:id/documentos/:idDocumento', permiso, manejar(async (req, res) => 
 router.get('/:id/expediente', permiso, manejar(async (req, res) => {
     const { documentos, generados, nombreZip } = await contratacionesService.expediente(req.params.id);
     const entradas = documentos.map((d) => ({ nombre: d.nombre, datos: fs.readFileSync(d.ruta), fecha: d.fecha }));
-    for (const g of generados) entradas.push({ nombre: g.nombre, datos: await pdfFormulario(g.codigo, g.datos) });
+    for (const g of generados) entradas.push({ nombre: g.nombre, datos: await pdfFormulario(g.codigo, g.datos, { fecha: g.fecha }) });
     const zip = crearZip(entradas.map((e) => ({ ...e, nombre: `${nombreZip}/${e.nombre}` })));
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; ${nombreDescarga(`${nombreZip}.zip`)}`);

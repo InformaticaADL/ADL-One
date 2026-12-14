@@ -4,6 +4,7 @@ import { pdfFichaTecnica, pdfHistorial, pdfEntrega, pdfRecepcion, pdfCaudal } fr
 import { generarPdfVerificacion } from './verificacionTemperatura.pdf.js';
 import { pdfListadoQa, pdfPrograma, pdfPlan, pdfReunion, pdfHallazgos, pdfInforme, pdfAccionCorrectiva } from './calidad.pdf.js';
 import { pdfVerifEquipos, pdfVerifMau, pdfListaMateriales } from './verificacionTerreno.pdf.js';
+import documentoVersionesService from './documentoVersiones.service.js';
 
 // Fechas de revisión documental de los formularios de Gestión de Calidad (la que va en el encabezado de cada
 // ficha, "Fecha Revisión"). Cada año tiene una fecha de inicio y rige hasta el día anterior a la del año siguiente.
@@ -43,6 +44,23 @@ export const DOCUMENTOS_BASE = [
 ];
 
 const error = (mensaje, statusCode = 400) => Object.assign(new Error(mensaje), { statusCode });
+
+// Grupos en que se muestran los formatos de Calidad, en este orden (según dónde se usan en ADL One). Uno nuevo que no esté
+// en la lista queda en «Otros formatos».
+export const GRUPOS_CALIDAD = [
+    ['Equipos', ['OI-FoGe-22', 'OI-FoGe-23', 'OI-FoGe-24', 'OI-FoGe-30', 'OI-FoGe-36', 'OI-FoGe-39', 'OI-FoGe-42']],
+    ['Auditorías, quejas y acciones correctivas', ['OI-FoGe-07', 'OI-FoGe-08', 'OI-FoGe-09', 'OI-FoGe-10', 'OI-FoGe-11', 'OI-FoGe-06', 'OI-FoGe-02']],
+    ['Verificaciones de terreno · Medio Ambiente', ['OI-FoGe-26', 'OI-FoMa-03', 'OI-FoMa-19']],
+];
+export const grupoCalidad = (codigo) => GRUPOS_CALIDAD.find(([, cods]) => cods.includes(codigo))?.[0] ?? 'Otros formatos';
+const ordenCalidad = (codigo) => {
+    const g = GRUPOS_CALIDAD.findIndex(([, cods]) => cods.includes(codigo));
+    return g === -1 ? [GRUPOS_CALIDAD.length, 0] : [g, GRUPOS_CALIDAD[g][1].indexOf(codigo)];
+};
+const porGrupoCalidad = (a, b) => {
+    const [ga, ia] = ordenCalidad(a.codigo), [gb, ib] = ordenCalidad(b.codigo);
+    return ga - gb || ia - ib || a.codigo.localeCompare(b.codigo);
+};
 const hoyYmd = () => new Date().toISOString().slice(0, 10);
 const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 export const dmy = (ymd) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
@@ -175,11 +193,20 @@ const revisionDocumentalService = {
     async listar() {
         const { pool, tabla, lista } = await leer();
         const { tablaDocs, documentos } = await leerDocs(pool);
+        // Versiones de cada formato (vigente y obsoletas); null mientras falte la migración add_documento_control_version.sql.
+        const versiones = await documentoVersionesService.porCodigo(pool).catch(() => null);
+        // Fichas de Contrataciones (OI-FoGe-Rhu): su encabezado viene impreso en el PDF; se reemplazan igual que los formatos.
+        const { LLENADO } = await import('./contrataciones.pdf.js');
+        const fichas = await documentoVersionesService.fichasContrataciones(pool, versiones, new Set(Object.keys(LLENADO))).catch(() => []);
         return {
             editable: tabla,
             revisiones: conRangos(lista),
             documentos_editables: tablaDocs,
-            documentos: documentos.map((d) => ({ ...d, encabezado: encabezadoDe(d, lista) })),
+            versiones_editables: !!versiones,
+            documentos: [...documentos].sort(porGrupoCalidad).map((d) => ({
+                ...d, grupo: grupoCalidad(d.codigo), encabezado: encabezadoDe(d, lista), versiones: versiones?.get(d.codigo) || [],
+            })),
+            fichas,
         };
     },
 

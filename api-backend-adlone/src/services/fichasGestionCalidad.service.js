@@ -63,6 +63,11 @@ const leerFichas = () => {
 
 export const listar = () => leerFichas().map(({ _pdf, ...f }) => f);
 
+/** Ficha tal como está en la carpeta (con la ruta de su PDF en _pdf), o null. Para Revisión documental y Contrataciones. */
+export const fichaDeCarpeta = (codigo) => leerFichas().find((f) => f.id === codigo) || null;
+/** Todas las fichas de la carpeta, con la ruta de su PDF en _pdf. */
+export const fichasDeCarpeta = () => leerFichas();
+
 /** Ruta de la vista PDF de una ficha. El id debe ser uno de la lista: nunca se arma una ruta con lo que llega. */
 export const rutaVista = (id) => {
     const ficha = leerFichas().find((f) => f.id === id);

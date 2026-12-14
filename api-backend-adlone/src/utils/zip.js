@@ -69,3 +69,41 @@ export const crearZip = (entradas) => {
     fin.writeUInt32LE(desplazamiento, 16);
     return Buffer.concat([...locales, directorio, fin]);
 };
+
+/**
+ * Lee las entradas de un ZIP (sin ZIP64) cuyo nombre cumpla `filtro`: [{ nombre, datos }]. Sirve para mirar por dentro un
+ * Word (.docx) o un Excel (.xlsx), que son ZIP. Solo «stored» y «deflate», que es lo que usan Office y LibreOffice.
+ * `maxBytes` acota lo que se descomprime por entrada (un XML de encabezado pesa pocos KB).
+ */
+export const leerZip = (buffer, filtro = () => true, { maxBytes = 20 * 1024 * 1024 } = {}) => {
+    // Fin del directorio central: firma 0x06054b50, buscando desde el final (puede llevar un comentario de hasta 64 KB).
+    let fin = -1;
+    for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i--) {
+        if (buffer.readUInt32LE(i) === 0x06054b50) { fin = i; break; }
+    }
+    if (fin < 0) throw new Error('El archivo no es un ZIP válido.');
+    const total = buffer.readUInt16LE(fin + 10);
+    let p = buffer.readUInt32LE(fin + 16);
+    const salida = [];
+    for (let n = 0; n < total; n++) {
+        if (p + 46 > buffer.length || buffer.readUInt32LE(p) !== 0x02014b50) throw new Error('El ZIP está dañado.');
+        const metodo = buffer.readUInt16LE(p + 10);
+        const comprimido = buffer.readUInt32LE(p + 20);
+        const largoNombre = buffer.readUInt16LE(p + 28);
+        const largoExtra = buffer.readUInt16LE(p + 30);
+        const largoComentario = buffer.readUInt16LE(p + 32);
+        const local = buffer.readUInt32LE(p + 42);
+        const nombre = buffer.subarray(p + 46, p + 46 + largoNombre).toString('utf8');
+        p += 46 + largoNombre + largoExtra + largoComentario;
+        if (!filtro(nombre)) continue;
+        if (local + 30 > buffer.length || buffer.readUInt32LE(local) !== 0x04034b50) throw new Error('El ZIP está dañado.');
+        const inicio = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+        const crudo = buffer.subarray(inicio, inicio + comprimido);
+        let datos;
+        if (metodo === 0) datos = Buffer.from(crudo);
+        else if (metodo === 8) datos = zlib.inflateRawSync(crudo, { maxOutputLength: maxBytes });
+        else continue; // otro método de compresión: se omite esa entrada
+        salida.push({ nombre, datos });
+    }
+    return salida;
+};

@@ -1,77 +1,409 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { IconCalendarCheck, IconPlus, IconTrash, IconDeviceFloppy, IconInfoCircle, IconEdit, IconFileText, IconCalendarStats } from '@tabler/icons-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    IconCalendarCheck, IconPlus, IconTrash, IconDeviceFloppy, IconInfoCircle, IconEdit, IconFileText, IconCalendarStats,
+    IconFileOff, IconPaperclip, IconEye, IconSearch, IconUsers, IconX,
+} from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import { ProgramaMantencionDialog } from '../components/ProgramaMantencionDialog';
-import { revisionDocumentalService as api, type RevisionDocumental, type RevisionesDocumentales, type DocumentoControlado } from '../services/revisionDocumental.service';
+import { EditarDocumentoDialog } from '../components/EditarEncabezadoDialog';
+import { ObsoletarFormatoDialog, type FormatoAObsoletar } from '../components/ObsoletarFormatoDialog';
+import {
+    revisionDocumentalService as api, type RevisionesDocumentales, type DocumentoControlado, type VersionDocumento,
+} from '../services/revisionDocumental.service';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+
+// Revisión documental, en tres pestañas:
+//   · Formatos de Calidad: los formularios que genera ADL One (equipos, auditorías, verificaciones). Su encabezado
+//     (Versión, Fecha Vigencia, Fecha Revisión) se edita aquí y sale en cada PDF.
+//   · Fichas de Contrataciones: los formularios OI-FoGe-Rhu sobre los que Contrataciones llena cada ficha. Su encabezado
+//     viene impreso en el PDF.
+//   · Revisión anual: la fecha en que inicia cada revisión (la Fecha Revisión que rige para los formatos de Calidad).
+// En las dos primeras, «Dejar obsoleto» pide la observación y el documento nuevo del mismo código; el anterior queda
+// tachado en rojo con su observación.
 
 interface Props {
     onBack: () => void;
 }
 
-const dmy = (ymd: string | null) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '—');
-const hoyYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+type Pestana = 'calidad' | 'contrataciones' | 'anual';
 
-// Revisión documental: el encabezado de cada documento (Versión, Fecha Vigencia y Fecha Revisión) que sale en los PDF
-// que genera la aplicación. La Fecha Revisión es la revisión anual que rige (cada año inicia en su fecha y dura hasta el
-// día anterior a la siguiente) o, si el documento se modificó a mitad de año, su revisión propia.
+const dmy = (ymd: string | null | undefined) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '—');
+const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** Abre un PDF o imagen en otra pestaña; otro tipo de archivo se descarga. */
+const abrirArchivo = (blob: Blob, nombre: string) => {
+    const url = URL.createObjectURL(blob);
+    if (/^(application\/pdf|image\/)/.test(blob.type)) window.open(url, '_blank', 'noopener');
+    else { const a = document.createElement('a'); a.href = url; a.download = nombre; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+};
+
+/** Una fila de las tablas de formatos, ya con lo que se muestra. */
+interface Fila {
+    codigo: string;
+    nombre: string;
+    version: string | null;
+    vigencia: string | null; // dd/mm/aaaa
+    revision: string | null; // dd/mm/aaaa
+    propia?: boolean;
+    versiones: VersionDocumento[];
+    acciones: React.ReactNode;
+}
+
 export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
     const { setActiveSubmodule } = useNavStore();
     const { hasPermission } = useAuth();
     const { showToast } = useToast();
-    const [filas, setFilas] = useState<RevisionDocumental[]>([]);
-    // Programa de mantención (OI-FoGe-23) abierto para ese año.
-    const [programa, setPrograma] = useState<number | null>(null);
-    const [editable, setEditable] = useState(false);
+    const puede = hasPermission('GC_EQUIPOS') || hasPermission('MA_A_GEST_EQUIPO');
+
+    const [datos, setDatos] = useState<RevisionesDocumentales | null>(null);
     const [cargando, setCargando] = useState(true);
+    const [pestana, setPestana] = useState<Pestana>('calidad');
+    const [busqueda, setBusqueda] = useState('');
+    const [editando, setEditando] = useState<DocumentoControlado | null>(null);
+    const [obsoletando, setObsoletando] = useState<FormatoAObsoletar | null>(null);
+    const [programa, setPrograma] = useState<number | null>(null); // programa de mantención (OI-FoGe-23) abierto para ese año
+    const [abriendo, setAbriendo] = useState<string | null>(null);
+
+    const cargar = useCallback(async () => {
+        setCargando(true);
+        try {
+            setDatos(await api.listar());
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo leer la revisión documental' });
+        } finally {
+            setCargando(false);
+        }
+    }, [showToast]);
+    useEffect(() => { cargar(); }, [cargar]);
+
+    const documentos = useMemo(() => datos?.documentos ?? [], [datos]);
+    const fichas = useMemo(() => datos?.fichas ?? [], [datos]);
+    const revisiones = datos?.revisiones ?? [];
+    const vigente = revisiones.find((r) => r.vigente);
+    const puedeObsoletar = puede && !!datos?.versiones_editables;
+    const obsoletos = [...documentos, ...fichas].reduce((n, d) => n + (d.versiones ?? []).filter((v) => v.estado === 'OBSOLETO').length, 0);
+
+    const coincide = useCallback((codigo: string, nombre: string) => {
+        const q = plano(busqueda.trim());
+        return !q || plano(codigo).includes(q) || plano(nombre).includes(q);
+    }, [busqueda]);
+
+    const abrir = async (clave: string, obtener: () => Promise<Blob>, nombre: string) => {
+        setAbriendo(clave);
+        try { abrirArchivo(await obtener(), nombre); }
+        catch (e) { showToast({ type: 'error', message: mensajeError(e) || 'No se pudo abrir el documento' }); }
+        finally { setAbriendo(null); }
+    };
+
+    // ── Filas de cada pestaña ──
+    const botonVer = (clave: string, titulo: string, obtener: () => Promise<Blob>, nombre: string) => (
+        <Button size="icon" variant="ghost" className="h-8 w-8" title={titulo} aria-label={titulo} disabled={abriendo === clave}
+            onClick={() => abrir(clave, obtener, nombre)}><IconEye size={15} /></Button>
+    );
+    const botonObsoleto = (f: FormatoAObsoletar) => puedeObsoletar && (
+        <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive"
+            title="Dejar obsoleto y subir el nuevo" aria-label={`Dejar obsoleto ${f.codigo}`} onClick={() => setObsoletando(f)}><IconFileOff size={15} /></Button>
+    );
+
+    const gruposCalidad = useMemo(() => agrupar(documentos.filter((d) => coincide(d.codigo, d.nombre)), (d) => d.grupo ?? 'Otros formatos'), [documentos, coincide]);
+    const filasCalidad = (lista: DocumentoControlado[]): Fila[] => lista.map((d) => ({
+        codigo: d.codigo,
+        nombre: d.nombre,
+        version: d.encabezado.version,
+        vigencia: d.encabezado.vigencia,
+        revision: d.encabezado.revision,
+        propia: !!d.fecha_revision && dmy(d.fecha_revision) === d.encabezado.revision,
+        versiones: d.versiones ?? [],
+        acciones: <>
+            {botonVer(`f-${d.codigo}`, 'Ver el formato en blanco', () => api.formato(d.codigo), `${d.codigo}.pdf`)}
+            {d.codigo === 'OI-FoGe-23' && (
+                <Button size="icon" variant="ghost" className="h-8 w-8" title="Generar el programa (OI-FoGe-23)" aria-label="Generar el programa" onClick={() => setPrograma(new Date().getFullYear())}><IconCalendarStats size={15} /></Button>
+            )}
+            {puede && datos?.documentos_editables && (
+                <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar encabezado" aria-label={`Editar encabezado de ${d.codigo}`} onClick={() => setEditando(d)}><IconEdit size={15} /></Button>
+            )}
+            {botonObsoleto({ codigo: d.codigo, nombre: d.nombre, version: d.version, fecha_vigencia: d.fecha_vigencia })}
+        </>,
+    }));
+
+    const gruposContrataciones = useMemo(() => agrupar(fichas.filter((f) => coincide(f.codigo, f.nombre)), (f) => f.grupo), [fichas, coincide]);
+    const filasFicha = (lista: typeof fichas): Fila[] => lista.map((f) => ({
+        codigo: f.codigo,
+        nombre: f.nombre,
+        version: f.version,
+        vigencia: f.fecha_vigencia ? dmy(f.fecha_vigencia) : null,
+        revision: f.fecha_revision ? dmy(f.fecha_revision) : null,
+        versiones: f.versiones,
+        acciones: <>
+            {f.con_vista && botonVer(`r-${f.codigo}`, 'Ver la ficha vigente', () => api.ficha(f.codigo), `${f.codigo}.pdf`)}
+            {botonObsoleto({ codigo: f.codigo, nombre: f.nombre, version: f.version, fecha_vigencia: f.fecha_vigencia, rhu: true, llenaEnAdlone: f.llena_en_adlone })}
+        </>,
+    }));
+
+    return (
+        <div className="shadcn-scope w-full p-4 md:p-6">
+            <PageHeader
+                title="Revisión documental"
+                subtitle="Versión, vigencia y revisión de cada formato de Calidad y de cada ficha de Contrataciones."
+                onBack={onBack}
+                breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Revisión documental' }]}
+                rightSection={<BotonRecargar onRecargar={cargar} cargando={cargando} />}
+            />
+
+            {/* Resumen */}
+            <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Resumen icono={<IconCalendarCheck size={18} />} titulo="Revisión anual vigente"
+                    valor={vigente ? `${vigente.anio} · desde ${dmy(vigente.fecha_inicio)}` : '—'} onClick={() => setPestana('anual')} />
+                <Resumen icono={<IconFileText size={18} />} titulo="Formatos de Calidad" valor={String(documentos.length)} onClick={() => setPestana('calidad')} />
+                <Resumen icono={<IconUsers size={18} />} titulo="Fichas de Contrataciones" valor={String(fichas.length)} onClick={() => setPestana('contrataciones')} />
+                <Resumen icono={<IconFileOff size={18} />} titulo="Versiones obsoletas" valor={String(obsoletos)} tono={obsoletos ? 'rojo' : undefined} />
+            </div>
+
+            {puede && datos && !datos.versiones_editables && (
+                <Aviso>Para dejar formatos obsoletos y subir los nuevos falta ejecutar la migración <code>add_documento_control_version.sql</code>.</Aviso>
+            )}
+
+            <Tabs value={pestana} onValueChange={(v) => setPestana(v as Pestana)}>
+                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <TabsList className="h-auto w-full flex-wrap justify-start md:w-auto">
+                        <TabsTrigger value="calidad">Formatos de Calidad <Badge variant="outline" className="ml-1.5">{documentos.length}</Badge></TabsTrigger>
+                        <TabsTrigger value="contrataciones">Fichas de Contrataciones <Badge variant="outline" className="ml-1.5">{fichas.length}</Badge></TabsTrigger>
+                        <TabsTrigger value="anual">Revisión anual</TabsTrigger>
+                    </TabsList>
+                    {pestana !== 'anual' && (
+                        <div className="relative md:w-72">
+                            <IconSearch size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                            <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por código o nombre" aria-label="Buscar por código o nombre" className="pl-8 pr-8" />
+                            {busqueda && (
+                                <button type="button" onClick={() => setBusqueda('')} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><IconX size={14} /></button>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <TabsContent value="calidad" className="mt-3">
+                    <p className="mb-3 text-xs text-muted-foreground">
+                        El encabezado de estos formatos sale en cada PDF que genera ADL One. La Fecha Revisión es la de la revisión anual vigente o, si el formato se modificó a mitad de año, la propia.
+                    </p>
+                    {datos && !datos.documentos_editables && (
+                        <Aviso>Se muestran los encabezados actuales. Para poder cambiarlos falta ejecutar la migración <code>add_documentos_control.sql</code>.</Aviso>
+                    )}
+                    <Grupos grupos={gruposCalidad.map(([g, l]) => [g, filasCalidad(l)])} cargando={cargando} busqueda={busqueda} conRevisionPropia />
+                </TabsContent>
+
+                <TabsContent value="contrataciones" className="mt-3">
+                    <p className="mb-3 text-xs text-muted-foreground">
+                        Las fichas sobre las que Contrataciones llena cada formulario. Versión, vigencia y revisión vienen impresas en el encabezado de cada ficha. Al reemplazar una, las fichas ya completadas se siguen viendo con la versión con que se llenaron.
+                    </p>
+                    <Grupos grupos={gruposContrataciones.map(([g, l]) => [g, filasFicha(l)])} cargando={cargando} busqueda={busqueda} />
+                </TabsContent>
+
+                <TabsContent value="anual" className="mt-3">
+                    <RevisionAnual datos={datos} puede={puede} cargando={cargando} onCambio={setDatos} onPrograma={setPrograma} />
+                </TabsContent>
+            </Tabs>
+
+            {obsoletando && (
+                <ObsoletarFormatoDialog doc={obsoletando} onCerrar={() => setObsoletando(null)}
+                    onListo={(r) => {
+                        setDatos(r);
+                        showToast({
+                            type: r.aviso || !r.verificado ? 'warning' : 'success',
+                            message: r.aviso
+                                ?? (r.verificado
+                                    ? `${obsoletando.codigo}: la ${obsoletando.version ?? 'versión anterior'} quedó obsoleta y la ${r.version} está vigente`
+                                    : `${obsoletando.codigo} reemplazado (no se pudo revisar el código: la lectura de escaneos está apagada en el servidor)`),
+                        });
+                        setObsoletando(null);
+                    }} />
+            )}
+            {editando && <EditarDocumentoDialog doc={editando} onClose={() => setEditando(null)} onGuardado={setDatos} />}
+            {programa !== null && <ProgramaMantencionDialog open anioInicial={programa} onClose={() => setPrograma(null)} />}
+        </div>
+    );
+};
+
+// ── Piezas de la página ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const Resumen: React.FC<{ icono: React.ReactNode; titulo: string; valor: string; tono?: 'rojo'; onClick?: () => void }> = ({ icono, titulo, valor, tono, onClick }) => {
+    const contenido = (
+        <>
+            <span className={tono === 'rojo' ? 'text-destructive' : 'text-primary'}>{icono}</span>
+            <span className="min-w-0 text-left">
+                <span className="block text-xs text-muted-foreground">{titulo}</span>
+                <span className={`block truncate text-sm font-semibold ${tono === 'rojo' ? 'text-destructive' : ''}`}>{valor}</span>
+            </span>
+        </>
+    );
+    const clase = 'flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5';
+    return onClick
+        ? <button type="button" onClick={onClick} className={`${clase} transition-colors hover:bg-muted/50`}>{contenido}</button>
+        : <div className={clase}>{contenido}</div>;
+};
+
+const Aviso: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <p className="mb-3 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+        <IconInfoCircle size={16} className="shrink-0" aria-hidden /> <span>{children}</span>
+    </p>
+);
+
+const SinResultados: React.FC<{ busqueda: string }> = ({ busqueda }) => (
+    <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+        {busqueda ? <>Ningún formato coincide con «{busqueda}».</> : 'No hay formatos para mostrar.'}
+    </p>
+);
+
+/** Agrupa una lista en el orden en que aparecen sus grupos (la lista ya viene ordenada por grupo). */
+function agrupar<T>(lista: T[], grupoDe: (x: T) => string): [string, T[]][] {
+    const mapa = new Map<string, T[]>();
+    lista.forEach((x) => mapa.set(grupoDe(x), [...(mapa.get(grupoDe(x)) ?? []), x]));
+    return [...mapa.entries()];
+}
+
+/** Una sección por grupo, con su tabla de formatos. */
+const Grupos: React.FC<{ grupos: [string, Fila[]][]; cargando: boolean; busqueda: string; conRevisionPropia?: boolean }> = ({ grupos, cargando, busqueda, conRevisionPropia }) => {
+    if (!cargando && grupos.length === 0) return <SinResultados busqueda={busqueda} />;
+    return (
+        <>
+            {grupos.map(([grupo, filas]) => (
+                <section key={grupo} className="mb-5">
+                    <h3 className="mb-2 text-sm font-semibold">{grupo} <span className="font-normal text-muted-foreground">· {filas.length}</span></h3>
+                    <TablaFormatos filas={filas} cargando={false} conRevisionPropia={conRevisionPropia} />
+                </section>
+            ))}
+        </>
+    );
+};
+
+/** Tabla de formatos (escritorio) o tarjetas (celular), con las versiones obsoletas bajo cada nombre. */
+const TablaFormatos: React.FC<{ filas: Fila[]; cargando: boolean; conRevisionPropia?: boolean }> = ({ filas, cargando, conRevisionPropia }) => {
+    if (!cargando && filas.length === 0) return <SinResultados busqueda="" />;
+    const revision = (f: Fila) => <>{f.revision ?? '—'}{conRevisionPropia && f.propia && <Badge variant="outline" className="ml-1.5">propia</Badge>}</>;
+    return (
+        <>
+            <div className="flex flex-col gap-2 md:hidden">
+                {filas.map((f) => (
+                    <div key={f.codigo} className="rounded-xl border border-border bg-card p-3">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <p className="font-semibold">{f.codigo}</p>
+                                <p className="text-xs text-muted-foreground">{f.nombre}</p>
+                            </div>
+                            <div className="flex shrink-0">{f.acciones}</div>
+                        </div>
+                        <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                            <div><dt className="text-muted-foreground">Versión</dt><dd className="font-medium">{f.version ?? '—'}</dd></div>
+                            <div><dt className="text-muted-foreground">Vigencia</dt><dd className="font-medium">{f.vigencia ?? '—'}</dd></div>
+                            <div><dt className="text-muted-foreground">Revisión</dt><dd className="font-medium">{revision(f)}</dd></div>
+                        </dl>
+                        <Versiones versiones={f.versiones} />
+                    </div>
+                ))}
+            </div>
+            <div className="hidden overflow-hidden rounded-xl border border-border md:block">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="w-40">Código</TableHead>
+                            <TableHead>Documento</TableHead>
+                            <TableHead className="w-28">Versión</TableHead>
+                            <TableHead className="w-32">Fecha Vigencia</TableHead>
+                            <TableHead className="w-40">Fecha Revisión</TableHead>
+                            <TableHead className="w-36 text-right">Acciones</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {filas.map((f) => (
+                            <TableRow key={f.codigo} className="align-top">
+                                <TableCell className="whitespace-nowrap font-semibold">{f.codigo}</TableCell>
+                                <TableCell>{f.nombre}<Versiones versiones={f.versiones} /></TableCell>
+                                <TableCell className="whitespace-nowrap">{f.version ?? '—'}</TableCell>
+                                <TableCell className="whitespace-nowrap">{f.vigencia ?? '—'}</TableCell>
+                                <TableCell className="whitespace-nowrap">{revision(f)}</TableCell>
+                                <TableCell><div className="flex justify-end gap-0.5">{f.acciones}</div></TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+        </>
+    );
+};
+
+/**
+ * Versiones de un formato bajo su nombre: el archivo vigente (si se subió) y las obsoletas tachadas en rojo, con su
+ * observación. Un formato obsoleto ya no se debe usar: solo Gestión de Calidad puede abrir su archivo, como registro.
+ */
+const Versiones: React.FC<{ versiones?: VersionDocumento[] }> = ({ versiones }) => {
+    const { showToast } = useToast();
+    if (!versiones?.length) return null;
+    const abrir = async (v: VersionDocumento) => {
+        try {
+            abrirArchivo(await api.archivoVersion(v.id_version), v.nombre_archivo || v.codigo);
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo abrir el documento' });
+        }
+    };
+    const vigente = versiones.find((v) => v.estado === 'VIGENTE');
+    const obsoletas = versiones.filter((v) => v.estado === 'OBSOLETO');
+    return (
+        <div className="mt-1.5 flex flex-col gap-1 text-xs">
+            {vigente?.con_archivo && (
+                <button type="button" onClick={() => abrir(vigente)} className="flex w-fit items-center gap-1 text-primary hover:underline">
+                    <IconPaperclip size={12} aria-hidden /> Documento vigente · {vigente.version}
+                </button>
+            )}
+            {obsoletas.map((v) => (
+                <div key={v.id_version} className="rounded-md border-l-2 border-destructive bg-destructive/5 px-2 py-1 text-destructive">
+                    <span className="line-through decoration-2">{v.version} · vigente desde {dmy(v.fecha_vigencia)}</span>
+                    <span className="ml-1.5 font-semibold uppercase">Obsoleto</span>
+                    {v.fecha_obsoleto && <span> el {dmy(String(v.fecha_obsoleto).slice(0, 10))}{v.obsoleto_por ? ` por ${v.obsoleto_por}` : ''}</span>}
+                    {v.con_archivo && <button type="button" onClick={() => abrir(v)} className="ml-1.5 underline">ver</button>}
+                    {v.observacion_obsoleto && <p className="mt-0.5 text-[11px] text-destructive/80">Observación: {v.observacion_obsoleto}</p>}
+                </div>
+            ))}
+        </div>
+    );
+};
+
+/** Revisión anual: la fecha en que inicia cada año (registrar, corregir o eliminar). */
+const RevisionAnual: React.FC<{
+    datos: RevisionesDocumentales | null;
+    puede: boolean;
+    cargando: boolean;
+    onCambio: (r: RevisionesDocumentales) => void;
+    onPrograma: (anio: number) => void;
+}> = ({ datos, puede, cargando, onCambio, onPrograma }) => {
+    const { showToast } = useToast();
     const [anio, setAnio] = useState(String(new Date().getFullYear() + 1));
     const [fecha, setFecha] = useState('');
     const [motivo, setMotivo] = useState('');
     const [guardando, setGuardando] = useState(false);
-    const [documentos, setDocumentos] = useState<DocumentoControlado[]>([]);
-    const [docsEditables, setDocsEditables] = useState(false);
-    const [editando, setEditando] = useState<DocumentoControlado | null>(null);
     const [aEliminar, setAEliminar] = useState<number | null>(null);
     const [eliminando, setEliminando] = useState(false);
-    const puede = hasPermission('GC_EQUIPOS') || hasPermission('MA_A_GEST_EQUIPO');
-
-    const aplicar = (r: RevisionesDocumentales) => {
-        setFilas(r.revisiones);
-        setEditable(r.editable);
-        setDocumentos(r.documentos || []);
-        setDocsEditables(!!r.documentos_editables);
-    };
-
-    const cargar = useCallback(async () => {
-        try {
-            aplicar(await api.listar());
-        } catch (e) {
-            showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron leer las fechas de revisión' });
-        } finally {
-            setCargando(false);
-        }
-         
-    }, [showToast]);
-    useEffect(() => { cargar(); }, [cargar]);
+    const filas = datos?.revisiones ?? [];
+    const editable = !!datos?.editable;
+    const vigente = filas.find((f) => f.vigente);
 
     const guardar = async () => {
         setGuardando(true);
         try {
-            aplicar(await api.guardar(Number(anio), { fecha_inicio: fecha, motivo: motivo.trim() || undefined }));
+            onCambio(await api.guardar(Number(anio), { fecha_inicio: fecha, motivo: motivo.trim() || undefined }));
             setFecha(''); setMotivo('');
             showToast({ type: 'success', message: `Revisión ${anio} guardada` });
             // La revisión anual actualiza el programa de mantención (OI-FoGe-23) de ese año: se abre para generarlo.
-            setPrograma(Number(anio));
+            onPrograma(Number(anio));
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar la fecha de revisión' });
         } finally {
@@ -82,7 +414,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
     const eliminar = async (a: number) => {
         setEliminando(true);
         try {
-            aplicar(await api.eliminar(a));
+            onCambio(await api.eliminar(a));
             showToast({ type: 'success', message: `Revisión ${a} eliminada` });
             setAEliminar(null);
         } catch (e) {
@@ -92,118 +424,28 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
         }
     };
 
-    const vigente = filas.find((f) => f.vigente);
+    const botonEliminar = (a: number) => puede && editable && (
+        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive" onClick={() => setAEliminar(a)} title="Eliminar esta revisión" aria-label={`Eliminar la revisión ${a}`}>
+            <IconTrash size={15} />
+        </Button>
+    );
 
     return (
-        <div className="shadcn-scope w-full p-4 md:p-6">
-            <PageHeader
-                title="Revisión documental"
-                subtitle="Versión, fecha de vigencia y fecha de revisión del encabezado de cada documento."
-                onBack={onBack}
-                breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Revisión documental' }]}
-                rightSection={<BotonRecargar onRecargar={cargar} cargando={cargando} />}
-            />
-
-            {/* Documentos: el encabezado que sale hoy en cada PDF */}
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><IconFileText size={16} /> Documentos</h2>
-            {!docsEditables && !cargando && (
-                <p className="mb-3 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-                    <IconInfoCircle size={16} className="shrink-0" />
-                    Se muestran los encabezados actuales de los formularios. Para poder cambiarlos falta ejecutar la migración <code>add_documentos_control.sql</code>.
-                </p>
-            )}
-            {/* Celular: una tarjeta por documento, con su encabezado como sale en el PDF */}
-            <div className="mb-6 flex flex-col gap-2 md:hidden">
-                {documentos.map((d) => (
-                    <div key={d.codigo} className="rounded-xl border border-border bg-card p-3">
-                        <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                                <p className="font-semibold">{d.codigo}</p>
-                                <p className="text-xs text-muted-foreground">{d.nombre}</p>
-                            </div>
-                            <div className="flex shrink-0 gap-1">
-                                {d.codigo === 'OI-FoGe-23' && (
-                                    <Button size="sm" variant="outline" onClick={() => setPrograma(new Date().getFullYear())}><IconCalendarStats size={14} /> Programa</Button>
-                                )}
-                                {puede && docsEditables && (
-                                    <Button size="sm" variant="outline" onClick={() => setEditando(d)}><IconEdit size={14} /> Editar</Button>
-                                )}
-                            </div>
-                        </div>
-                        <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                            <div><dt className="text-muted-foreground">Versión</dt><dd className="font-medium">{d.encabezado.version}</dd></div>
-                            <div><dt className="text-muted-foreground">Vigencia</dt><dd className="font-medium">{d.encabezado.vigencia}</dd></div>
-                            <div>
-                                <dt className="text-muted-foreground">Revisión</dt>
-                                <dd className="font-medium">
-                                    {d.encabezado.revision}
-                                    {d.fecha_revision && dmy(d.fecha_revision) === d.encabezado.revision && <Badge variant="outline" className="ml-1">propia</Badge>}
-                                </dd>
-                            </div>
-                        </dl>
-                    </div>
-                ))}
-            </div>
-            <div className="mb-6 hidden overflow-hidden rounded-xl border border-border md:block">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Código</TableHead>
-                            <TableHead>Documento</TableHead>
-                            <TableHead>Versión</TableHead>
-                            <TableHead>Fecha Vigencia</TableHead>
-                            <TableHead>Fecha Revisión</TableHead>
-                            <TableHead className="w-12" />
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {documentos.map((d) => (
-                            <TableRow key={d.codigo}>
-                                <TableCell className="whitespace-nowrap font-semibold">{d.codigo}</TableCell>
-                                <TableCell>{d.nombre}</TableCell>
-                                <TableCell className="whitespace-nowrap">{d.encabezado.version}</TableCell>
-                                <TableCell className="whitespace-nowrap">{d.encabezado.vigencia}</TableCell>
-                                <TableCell className="whitespace-nowrap">
-                                    {d.encabezado.revision}
-                                    {d.fecha_revision && dmy(d.fecha_revision) === d.encabezado.revision && <Badge variant="outline" className="ml-2">propia</Badge>}
-                                </TableCell>
-                                <TableCell>
-                                    <div className="flex justify-end gap-1">
-                                        {d.codigo === 'OI-FoGe-23' && (
-                                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Generar el programa (OI-FoGe-23)" onClick={() => setPrograma(new Date().getFullYear())}><IconCalendarStats size={15} /></Button>
-                                        )}
-                                        {puede && docsEditables && (
-                                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar encabezado" onClick={() => setEditando(d)}><IconEdit size={15} /></Button>
-                                        )}
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </div>
-
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><IconCalendarCheck size={16} /> Revisión anual</h2>
-
+        <>
             {vigente && (
                 <div className="mb-4 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
-                    <IconCalendarCheck size={22} className="shrink-0 text-primary" />
+                    <IconCalendarCheck size={22} className="shrink-0 text-primary" aria-hidden />
                     <p className="text-sm">
                         Hoy rige la <b>revisión {vigente.anio}</b>: inicia el <b>{dmy(vigente.fecha_inicio)}</b>
                         {vigente.fecha_fin ? <> y termina el {dmy(vigente.fecha_fin)}</> : <> y rige hasta que se registre la siguiente</>}.
-                        Esa fecha sale en la ficha técnica, la ficha de entrega y la de recepción; el historial usa la del año que muestra.
+                        Es la Fecha Revisión de los formatos de Calidad; el historial de equipo usa la del año que muestra.
                     </p>
                 </div>
             )}
-
-            {!editable && !cargando && (
-                <p className="mb-4 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-                    <IconInfoCircle size={16} className="shrink-0" />
-                    Se muestran las fechas por defecto. Para poder cambiarlas falta ejecutar la migración <code>add_revision_documental.sql</code>.
-                </p>
+            {!editable && !cargando && datos && (
+                <Aviso>Se muestran las fechas por defecto. Para poder cambiarlas falta ejecutar la migración <code>add_revision_documental.sql</code>.</Aviso>
             )}
 
-            {/* Celular: una tarjeta por año */}
             <div className="flex flex-col gap-2 md:hidden">
                 {[...filas].reverse().map((f) => (
                     <div key={f.anio} className="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3">
@@ -212,11 +454,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                             <p className="text-xs text-muted-foreground">Del {dmy(f.fecha_inicio)} {f.fecha_fin ? `al ${dmy(f.fecha_fin)}` : 'en adelante'}</p>
                             {f.motivo && <p className="text-xs text-muted-foreground">{f.motivo}</p>}
                         </div>
-                        {puede && editable && (
-                            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive" onClick={() => setAEliminar(f.anio)} title="Eliminar esta revisión">
-                                <IconTrash size={15} />
-                            </Button>
-                        )}
+                        {botonEliminar(f.anio)}
                     </div>
                 ))}
             </div>
@@ -238,13 +476,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                                 <TableCell>{dmy(f.fecha_inicio)}</TableCell>
                                 <TableCell>{dmy(f.fecha_fin)}</TableCell>
                                 <TableCell className="text-muted-foreground">{f.motivo || ''}</TableCell>
-                                <TableCell>
-                                    {puede && editable && (
-                                        <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setAEliminar(f.anio)} title="Eliminar esta revisión">
-                                            <IconTrash size={15} />
-                                        </Button>
-                                    )}
-                                </TableCell>
+                                <TableCell>{botonEliminar(f.anio)}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -253,7 +485,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
 
             {puede && editable && (
                 <div className="mt-5 rounded-xl border border-border p-4">
-                    <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><IconPlus size={15} /> Registrar o corregir una revisión</p>
+                    <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><IconPlus size={15} aria-hidden /> Registrar o corregir una revisión</p>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[110px_180px_1fr_auto] lg:items-end">
                         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                             Año
@@ -275,9 +507,6 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                 </div>
             )}
 
-            {editando && <EditarDocumentoDialog doc={editando} onClose={() => setEditando(null)} onGuardado={aplicar} />}
-            {programa !== null && <ProgramaMantencionDialog open anioInicial={programa} onClose={() => setPrograma(null)} />}
-
             <Dialog open={aEliminar !== null} onOpenChange={(o) => { if (!o && !eliminando) setAEliminar(null); }}>
                 <DialogContent className="shadcn-scope sm:max-w-md">
                     <DialogHeader>
@@ -294,111 +523,7 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </div>
-    );
-};
-
-// Editar el encabezado de un documento: versión, vigencia y (si se modificó a mitad de año) su revisión propia.
-const EditarDocumentoDialog: React.FC<{ doc: DocumentoControlado; onClose: () => void; onGuardado: (r: RevisionesDocumentales) => void }> = ({ doc, onClose, onGuardado }) => {
-    const { showToast } = useToast();
-    const [nombre, setNombre] = useState(doc.nombre);
-    const [version, setVersion] = useState(doc.version);
-    const [vigencia, setVigencia] = useState(doc.fecha_vigencia);
-    const [revision, setRevision] = useState(doc.fecha_revision || '');
-    const [motivo, setMotivo] = useState(doc.motivo || '');
-    const [guardando, setGuardando] = useState(false);
-    // Vista previa (derecha): el formulario con logo y encabezado tal como saldría, se regenera tras cada cambio.
-    const conFormulario = doc.codigo !== 'OI-FoGe-23';
-    const [previa, setPrevia] = useState<string | null>(null);
-    const [generando, setGenerando] = useState(false);
-    useEffect(() => {
-        if (!conFormulario) return;
-        let vigente = true;
-        const t = setTimeout(async () => {
-            setGenerando(true);
-            try {
-                const url = await api.vistaPreviaUrl(doc.codigo, { nombre: nombre.trim(), version: version.trim(), fecha_vigencia: vigencia, fecha_revision: revision || null });
-                if (!vigente) { URL.revokeObjectURL(url); return; }
-                setPrevia((antes) => { if (antes) URL.revokeObjectURL(antes); return url; });
-            } catch { /* la vista previa queda como estaba */ }
-            finally { if (vigente) setGenerando(false); }
-        }, 500);
-        return () => { vigente = false; clearTimeout(t); };
-    }, [conFormulario, doc.codigo, nombre, version, vigencia, revision]);
-    useEffect(() => () => { setPrevia((antes) => { if (antes) URL.revokeObjectURL(antes); return null; }); }, []);
-
-    const guardar = async () => {
-        setGuardando(true);
-        try {
-            onGuardado(await api.guardarDocumento(doc.codigo, { nombre: nombre.trim(), version: version.trim(), fecha_vigencia: vigencia, fecha_revision: revision || null, motivo: motivo.trim() || undefined }));
-            showToast({ type: 'success', message: `Encabezado de ${doc.codigo} guardado` });
-            onClose();
-        } catch (e) {
-            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar el encabezado' });
-        } finally {
-            setGuardando(false);
-        }
-    };
-
-    return (
-        <Dialog open onOpenChange={(o) => { if (!o && !guardando) onClose(); }}>
-            <DialogContent className={cn('shadcn-scope flex max-h-[94vh] w-[97vw] flex-col gap-3 overflow-hidden',
-                conFormulario ? 'h-[94vh] max-w-[1300px] sm:max-w-[1300px]' : 'sm:max-w-lg')}>
-                <DialogHeader>
-                    <DialogTitle>{doc.codigo} · {doc.nombre}</DialogTitle>
-                    <DialogDescription>
-                        Lo que se guarde aquí sale en el encabezado de los PDF que se generen desde ahora. Las fichas ya guardadas no cambian.
-                        {conFormulario && ' A la derecha se ve cómo queda el formulario.'}
-                    </DialogDescription>
-                </DialogHeader>
-                <div className={cn('grid min-h-0 flex-1 gap-4', conFormulario && 'lg:grid-cols-[minmax(0,420px)_1fr]')}>
-                <div className="grid content-start gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
-                        Nombre del documento
-                        <Input value={nombre} maxLength={200} onChange={(e) => setNombre(e.target.value)} />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                        Versión
-                        <Input value={version} maxLength={20} placeholder="Versión 02" onChange={(e) => {
-                            const v = e.target.value;
-                            setVersion(v);
-                            // Nueva versión: vigencia y revisión pasan a ser la fecha del cambio (hasta la próxima revisión anual).
-                            if (v.trim() !== doc.version) { setVigencia(hoyYmd()); setRevision(hoyYmd()); }
-                            else { setVigencia(doc.fecha_vigencia); setRevision(doc.fecha_revision || ''); }
-                        }} />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                        Fecha Vigencia
-                        <Input type="date" value={vigencia} onChange={(e) => setVigencia(e.target.value)} />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
-                        Fecha Revisión propia (opcional)
-                        <Input type="date" value={revision} onChange={(e) => setRevision(e.target.value)} />
-                        <span className="text-[11px]">La fecha de la modificación del documento. Rige hasta la próxima revisión anual, que la vuelve a alinear con los demás. Vacía = rige la revisión anual.</span>
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
-                        Motivo del cambio (opcional)
-                        <Input value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} />
-                    </label>
-                </div>
-                {conFormulario && (
-                    <div className="relative hidden min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-muted/30 lg:flex">
-                        <div className="flex items-center justify-between border-b border-border bg-background px-3 py-1.5 text-xs text-muted-foreground">
-                            <span>Vista previa · {doc.codigo}</span>
-                            {generando && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />}
-                        </div>
-                        {previa
-                            ? <iframe title={`Vista previa del formulario ${doc.codigo}`} src={`${previa}#toolbar=0&navpanes=0&view=FitH`} className="min-h-0 w-full flex-1 bg-white" />
-                            : <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Generando vista previa…</div>}
-                    </div>
-                )}
-                </div>
-                <DialogFooter className="gap-2">
-                    <Button variant="outline" onClick={onClose} disabled={guardando}>Cancelar</Button>
-                    <Button onClick={guardar} disabled={guardando || !nombre.trim() || !version.trim() || !vigencia}><IconDeviceFloppy size={15} /> Guardar</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </>
     );
 };
 

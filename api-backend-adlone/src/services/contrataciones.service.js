@@ -575,12 +575,15 @@ const contratacionesService = {
                     VALUES (@id, @p, @cod, @i, @d, @e, @u, CASE WHEN @e = 'COMPLETO' THEN GETDATE() ELSE NULL END);`);
     },
 
-    /** Datos guardados de un formulario para su PDF: el de ese paso (si se indica) en su último registro. */
-    async datosFormulario(id, codigo, paso) {
+    /**
+     * Datos guardados de un formulario para su PDF (el de ese paso, si se indica, en su último registro) y cuándo se
+     * completó, para mostrarlo sobre la versión del formato que regía ese día.
+     */
+    async formularioParaPdf(id, codigo, paso) {
         const pool = await getConnection();
         await exigirTablas(pool);
-        const formularios = (await formulariosDe(pool, id)).filter((f) => f.codigo === codigo && (!paso || f.paso === Number(paso)));
-        return formularios.at(-1)?.datos ?? {};
+        const f = (await formulariosDe(pool, id)).filter((x) => x.codigo === codigo && (!paso || x.paso === Number(paso))).at(-1);
+        return { datos: f?.datos ?? {}, fecha: f?.estado === 'COMPLETO' ? f.fecha_completado : null };
     },
 
     /**
@@ -728,7 +731,7 @@ const contratacionesService = {
         })).filter((d) => fs.existsSync(d.ruta));
         const generados = (await formulariosDe(pool, id))
             .filter((f) => f.estado === 'COMPLETO' && LLENADO[f.codigo])
-            .map((f) => ({ codigo: f.codigo, datos: f.datos, nombre: `${CARPETA_PASO[f.paso]}/${f.codigo} (llenado en ADL One).pdf` }));
+            .map((f) => ({ codigo: f.codigo, datos: f.datos, fecha: f.fecha_completado, nombre: `${CARPETA_PASO[f.paso]}/${f.codigo} (llenado en ADL One).pdf` }));
         // El nombre del candidato va solo en el nombre del ZIP que se descarga, no en el servidor.
         const nombreZip = `${String(c.id_contratacion).padStart(6, '0')} - ${c.nombre}`.replace(/[\\/:*?"<>|]+/g, ' ').trim();
         return { documentos, generados, nombreZip };

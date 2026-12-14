@@ -147,3 +147,22 @@ export const verificarCodigo = async (codigoEsperado, imagenes) => {
     logger.info(`[EscaneoRemoto] Código esperado ${codigoEsperado}: ${r.valido ? 'coincide' : 'NO coincide'} (encabezados leídos: ${porHoja.map((n) => n ?? '—').join(', ')})`);
     return r;
 };
+
+/**
+ * Texto de la franja de arriba de una hoja (buffer JPG/PNG), donde va el encabezado. Prueba los tamaños de INTENTOS hasta
+ * que `encontro(texto)` diga que ya se ve lo buscado; devuelve el último texto leído. Lo usa Revisión documental para
+ * revisar el código de un formato nuevo (OI-FoGe-22, OI-FoMa-03…). En esos formatos el código va en una fila aparte bajo
+ * el encabezado, entre bordes de tabla: si las franjas de siempre no lo muestran, se prueba una franja más angosta y
+ * agrandada y, al final, la hoja entera.
+ */
+const INTENTOS_FORMATO = [...INTENTOS, { franja: 0.25, ancho: 3000 }, { franja: 1, ancho: 2000 }];
+export const textoEncabezado = async (buffer, encontro = () => true) => {
+    const w = await lector();
+    const img = await loadImage(buffer);
+    let texto = '';
+    for (const intento of INTENTOS_FORMATO) {
+        ({ data: { text: texto } } = await w.recognize(await franjaSuperior(img, intento)));
+        if (encontro(texto)) break;
+    }
+    return texto;
+};

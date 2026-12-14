@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import PDFDocument from 'pdfkit';
 import { ESQUEMAS, camposDe } from './formatosRhu/index.js';
+import documentoVersionesService from './documentoVersiones.service.js';
 
 // Documentos de Contrataciones: el formulario OI-FoGe-Rhu ORIGINAL de fondo (cada página tal cual, sin cambiar su
 // estructura) y encima lo que se llenó, en el lugar de cada campo. Las posiciones están medidas sobre el PDF del
@@ -21,12 +22,20 @@ export const archivoDe = (codigo) => {
     return nombre ? path.join(DIR_PDF, nombre) : null;
 };
 
-// Páginas del formulario como imagen (se arman una vez por formulario y quedan en memoria).
+/**
+ * PDF del formulario que regía en `fecha` (sin fecha, el vigente hoy): el que Gestión de Calidad subió en Revisión
+ * documental al reemplazarlo o, si nunca se reemplazó, el de la carpeta del sistema. Una ficha completada se sigue
+ * mostrando sobre la versión con que se llenó.
+ */
+export const rutaFormato = async (codigo, fecha = null) =>
+    (await documentoVersionesService.archivoVigente(`OI-FoGe-${codigo}`, fecha)) || archivoDe(codigo);
+
+// Páginas del formulario como imagen (se arman una vez por archivo y quedan en memoria).
 const fondos = new Map();
-export const paginasDe = async (codigo) => {
-    if (fondos.has(codigo)) return fondos.get(codigo);
-    const archivo = archivoDe(codigo);
+export const paginasDe = async (codigo, fecha = null) => {
+    const archivo = await rutaFormato(codigo, fecha);
     if (!archivo) return null;
+    if (fondos.has(archivo)) return fondos.get(archivo);
     const require = createRequire(import.meta.url);
     const raiz = path.dirname(require.resolve('pdfjs-dist/package.json'));
     const dir = (d) => `${path.join(raiz, d).split(path.sep).join('/')}/`;
@@ -50,7 +59,7 @@ export const paginasDe = async (codigo) => {
             paginas.push({ imagen: await lienzo.encode('png'), ancho: base.width, alto: base.height });
             pagina.cleanup();
         }
-        fondos.set(codigo, paginas);
+        fondos.set(archivo, paginas);
         return paginas;
     } finally {
         await tarea.destroy();
@@ -347,10 +356,13 @@ export const LLENADO = {
 
 export const tieneFormato = (codigo) => !!archivoDe(codigo);
 
-/** PDF del formulario con sus datos encima. Sin diseño de llenado: el formato original en blanco. */
-export const pdfFormulario = async (codigo, datos = {}) => {
+/**
+ * PDF del formulario con sus datos encima. Sin diseño de llenado: el formato original en blanco. `fecha`: cuándo se
+ * completó, para usar la versión del formato que regía ese día (sin fecha, la vigente).
+ */
+export const pdfFormulario = async (codigo, datos = {}, { fecha = null } = {}) => {
     const llenar = LLENADO[codigo];
-    const archivo = archivoDe(codigo);
+    const archivo = await rutaFormato(codigo, fecha);
     if (!archivo) throw Object.assign(new Error(`El formulario ${codigo} no está cargado en Fichas.`), { statusCode: 404 });
     if (!llenar) return fs.readFileSync(archivo);
     // Las firmas se recortan una vez (es asíncrono) antes de dibujar las páginas.
@@ -365,7 +377,7 @@ export const pdfFormulario = async (codigo, datos = {}) => {
     for (const m of marcas) {
         if (d[m.clave]) datosConFirma[`_marca_${m.clave}`] = await recortarFirma(d[m.clave]);
     }
-    const paginas = await paginasDe(codigo);
+    const paginas = await paginasDe(codigo, fecha);
     const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info: { Title: `OI-FoGe-${codigo}`, Author: 'ADL One' } });
     const partes = [];
     const listo = new Promise((resolve, reject) => {
