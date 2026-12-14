@@ -578,9 +578,11 @@ export const FichaDetailView = () => {
     const hayObservacionesTerreno = analisisTerreno.some((item: any) => String(item.observacion || '').trim() !== '');
     const analisisLaboratorio = analisis?.filter((item: any) => item.tipo_analisis === 'Laboratorio') || [];
 
-    const fotosPuntual = media?.ma_fotografia?.split(';').filter((p: string) => p.toLowerCase().includes('instalacion') || p.toLowerCase().includes('retiro'))
+    // En las fichas Puntuales las fotos se guardan como "_muestreo" (las anteriores, como "_instalacion")
+    const esFotoInstalacion = (p: string) => p.toLowerCase().includes('instalacion') || /_muestreo\.[a-z0-9]+$/i.test(p);
+    const fotosPuntual = media?.ma_fotografia?.split(';').filter((p: string) => esFotoInstalacion(p) || p.toLowerCase().includes('retiro'))
         .filter((p: string, idx: number, arr: string[]) => arr.indexOf(p) === idx);
-    const fotosInstalacion = media?.ma_fotografia?.split(';').filter((p: string) => p.toLowerCase().includes('instalacion'));
+    const fotosInstalacion = media?.ma_fotografia?.split(';').filter(esFotoInstalacion);
     const fotosRetiro = media?.ma_fotografia?.split(';').filter((p: string) => p.toLowerCase().includes('retiro'));
     // Foto obligatoria de cada medición hecha en terreno; el nombre del archivo trae el parámetro
     const fotosMedicion: { ruta: string; parametro: string; fase: string | null }[] = media?.fotos_medicion || [];

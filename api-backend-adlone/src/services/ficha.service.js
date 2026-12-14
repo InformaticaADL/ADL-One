@@ -6421,16 +6421,17 @@ class FichaIngresoService {
                             signaturesRaw.push({
                                 nombre: file,
                                 ruta: publicUrl,
-                                tipo: lowerFile.includes('instalacion') ? 'instalacion' : lowerFile.includes('retiro') ? 'retiro' : 'desconocido',
+                                // En las fichas Puntuales la firma se guarda como "_muestreo": es el mismo proceso único de "instalacion"
+                                tipo: lowerFile.includes('instalacion') || lowerFile.endsWith('_muestreo.png') ? 'instalacion' : lowerFile.includes('retiro') ? 'retiro' : 'desconocido',
                                 rol: lowerFile.includes('muestreador') ? 'muestreador' : lowerFile.includes('observador') ? 'observador' : lowerFile.includes('supervisor') ? 'supervisor' : 'otro'
                             });
                         } else if (lowerFile.includes('_med_') && /\.(jpg|jpeg|png)$/i.test(file)) {
                             // <frecuencia>_med_<parametro>_<punto>_<fase>.<ext>: el parametro va con guiones en vez de espacios
-                            const m = file.match(/_med_([^_]+)_.*_(instalacion|retiro)\.[A-Za-z0-9]+$/i);
+                            const m = file.match(/_med_([^_]+)_.*_(instalacion|muestreo|retiro)(?:_\d+)?\.[A-Za-z0-9]+$/i);
                             fsMediciones.push({
                                 ruta: publicUrl,
                                 parametro: m ? m[1].replace(/-/g, ' ') : 'Medición',
-                                fase: m ? m[2].toLowerCase() : null,
+                                fase: m ? m[2].toLowerCase().replace('muestreo', 'instalacion') : null,
                             });
                         } else if (lowerFile.includes('foto') && /\.(jpg|jpeg|png)$/i.test(file)) {
                             fsPhotos.push(publicUrl);
