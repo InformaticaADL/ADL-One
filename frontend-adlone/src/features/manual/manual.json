@@ -4163,14 +4163,13 @@
               "resultado": "El formulario queda corregido y sigue completo, con su fecha original; el proceso no cambia de paso. Bajo el formulario aparece «Enmiendas» con la fecha, quién la hizo, el motivo y los campos corregidos, y el aviso «Enmendado» junto a «Completado»."
             },
             {
-              "titulo": "Traer a los muestreadores ya registrados (solo Gestión de Calidad)",
+              "titulo": "Ver a los muestreadores operativos",
               "pasos": [
-                "Entre a Contrataciones › Muestreador Medio Ambiente.",
-                "Presione «Agregar persona», elija «Traer a todos los muestreadores registrados» y confirme.",
-                "Se agregan los muestreadores habilitados que aún no estaban, con la etiqueta «Ya trabajaba», el estado «Competente · en monitoreo» y «Documentos 0 de N» en su tarjeta. Si ya estaban todos, se avisa y no se duplica nadie.",
+                "Entre a Contrataciones › Muestreador Medio Ambiente. No hay que presionar nada: cada muestreador en estado Operativo (habilitado y no en entrenamiento) aparece solo.",
+                "Cada uno tiene la etiqueta «Ya trabajaba», el estado «Competente · en monitoreo» y «Documentos x de N» en su tarjeta.",
                 "Use los filtros «Ya trabajaban» o «Sin documentos» para ver a quién le faltan papeles."
               ],
-              "resultado": "Cada muestreador queda en monitoreo anual (paso 11), listo para que se carguen sus documentos firmados."
+              "resultado": "Un muestreador que pasa a Operativo aparece la próxima vez que se abre la lista. Si deja de ser Operativo (se deshabilita o vuelve a entrenamiento), sale de la lista solo si no tiene formularios ni documentos cargados; si los tiene, se mantiene."
             },
             {
               "titulo": "Agregar a alguien que ya trabaja en ADL, en cualquier cargo (solo Gestión de Calidad)",

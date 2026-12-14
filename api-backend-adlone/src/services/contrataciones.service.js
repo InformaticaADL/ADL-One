@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
+import logger from '../utils/logger.js';
 import {
     AREAS_RUTA, areaPorId, formulariosDelPaso, instanciaDe, avance, rutaDocumento, carpetaProceso, CARPETA_PASO,
     PASO_EVALUACION, PASO_MONITOREO, TOTAL_PASOS,
@@ -122,6 +123,33 @@ const hayRegistroPrevio = async (pool) => {
     const r = await pool.request().query(`SELECT COL_LENGTH('${T}', 'origen') AS o, COL_LENGTH('${TD}', 'codigo_verificado') AS v`);
     return !!r.recordset[0].o && !!r.recordset[0].v;
 };
+/** Muestreador operativo: habilitado y no en entrenamiento (como lo marcan «En entrenamiento / Operativo»). */
+const OPERATIVO = "ISNULL(m.habilitado, 'S') = 'S' AND ISNULL(m.en_entrenamiento, 'N') = 'N' AND LEN(LTRIM(RTRIM(ISNULL(m.nombre_muestreador, '')))) > 0";
+/**
+ * Contrataciones › Muestreador Medio Ambiente refleja a los muestreadores operativos: agrega a los que faltan como
+ * registro previo (Competente · en monitoreo) y quita los traídos que ya no son operativos, solo si no tienen ningún
+ * formulario ni documento (no se pierde nada). Los agregados a mano (sin id_muestreador) no se tocan.
+ * Devuelve { agregados, quitados }. Sin la migración, no hace nada.
+ */
+const sincronizarOperativos = async (pool) => {
+    if (!(await hayRegistroPrevio(pool))) return { agregados: 0, quitados: 0 };
+    const r = await pool.request().input('a', sql.VarChar(40), AREA_MUESTREADOR).query(`
+        DELETE c FROM ${T} c
+        WHERE c.id_area = @a AND c.origen = 'REGISTRO_PREVIO' AND c.id_muestreador IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM mae_muestreador m WHERE m.id_muestreador = c.id_muestreador AND ${OPERATIVO})
+          AND NOT EXISTS (SELECT 1 FROM ${TF} f WHERE f.id_contratacion = c.id_contratacion)
+          AND NOT EXISTS (SELECT 1 FROM ${TD} d WHERE d.id_contratacion = c.id_contratacion);
+        INSERT INTO ${T} (id_area, nombre, rut, correo, paso_actual, ronda, ciclo, estado, id_usuario_crea, origen, id_muestreador)
+        SELECT @a, LEFT(m.nombre_muestreador, 150), LEFT(m.rut_muestreador, 20), LEFT(m.correo_electronico, 150),
+               ${TOTAL_PASOS}, 1, 1, 'EN_MONITOREO', NULL, 'REGISTRO_PREVIO', m.id_muestreador
+        FROM mae_muestreador m
+        WHERE ${OPERATIVO}
+          AND NOT EXISTS (SELECT 1 FROM ${T} c WHERE c.origen = 'REGISTRO_PREVIO' AND c.id_muestreador = m.id_muestreador);`);
+    const [quitados = 0, agregados = 0] = r.rowsAffected ?? [];
+    if (agregados || quitados) logger.info(`[Contrataciones] Muestreadores operativos: ${agregados} agregado(s), ${quitados} quitado(s)`);
+    return { agregados, quitados };
+};
+
 const exigirRegistroPrevio = async (pool) => {
     if (!(await hayRegistroPrevio(pool))) throw error('Falta ejecutar la migración add_rhu_contratacion_registro_previo.sql.', 503);
 };
@@ -167,6 +195,10 @@ const contratacionesService = {
         const req = pool.request();
         let filtro = '';
         if (area) { req.input('a', sql.VarChar(40), String(area)); filtro = 'WHERE id_area = @a'; }
+        // Los muestreadores operativos aparecen solos. Si falla (dos pantallas a la vez, por ejemplo), la lista se muestra igual.
+        if (area === AREA_MUESTREADOR) {
+            try { await sincronizarOperativos(pool); } catch (e) { logger.warn(`[Contrataciones] No se pudo sincronizar a los muestreadores operativos: ${e.message}`); }
+        }
         // Cuántos formularios tienen documento cargado (para el contador «x de N» de los registros previos).
         const hayDocs = (await pool.request().query(`SELECT OBJECT_ID('${TD}', 'U') AS d`)).recordset[0].d;
         const docs = hayDocs ? `, (SELECT COUNT(DISTINCT CONCAT(d.paso, '|', d.codigo)) FROM ${TD} d WHERE d.id_contratacion = c.id_contratacion) AS documentos` : '';
@@ -176,7 +208,7 @@ const contratacionesService = {
     },
 
     /**
-     * Trae a Contrataciones › Muestreador Medio Ambiente a los muestreadores habilitados que aún no están: un proceso
+     * Sincroniza ahora a los muestreadores operativos (lo mismo que pasa solo al abrir la lista). Antes: traía a los habilitados que aún no están: un proceso
      * de registro previo por cada uno (paso 11, Competente · en monitoreo, sin formularios llenados). Se puede llamar
      * más de una vez: no duplica. Solo Gestión de Calidad (o Informática). Devuelve cuántos se agregaron.
      */
@@ -185,17 +217,8 @@ const contratacionesService = {
         await exigirTablas(pool);
         await exigirRegistroPrevio(pool);
         if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede traer a los muestreadores registrados.', 403);
-        const r = await pool.request()
-            .input('a', sql.VarChar(40), AREA_MUESTREADOR)
-            .input('u', sql.Numeric(10, 0), Number(usuario.id))
-            .query(`INSERT INTO ${T} (id_area, nombre, rut, correo, paso_actual, ronda, ciclo, estado, id_usuario_crea, origen, id_muestreador)
-                    SELECT @a, LEFT(m.nombre_muestreador, 150), LEFT(m.rut_muestreador, 20), LEFT(m.correo_electronico, 150),
-                           ${TOTAL_PASOS}, 1, 1, 'EN_MONITOREO', @u, 'REGISTRO_PREVIO', m.id_muestreador
-                    FROM mae_muestreador m
-                    WHERE ISNULL(m.habilitado, 'S') = 'S' AND LEN(LTRIM(RTRIM(ISNULL(m.nombre_muestreador, '')))) > 0
-                      AND NOT EXISTS (SELECT 1 FROM ${T} c WHERE c.origen = 'REGISTRO_PREVIO' AND c.id_muestreador = m.id_muestreador)`);
-        const agregados = r.rowsAffected?.[0] ?? 0;
-        auditar(usuario, 'CREACION', null, `Registro previo: ${agregados} muestreador(es) importado(s)`);
+        // Ya no hace falta pulsarlo (la lista se sincroniza sola); queda como «sincronizar ahora».
+        const { agregados } = await sincronizarOperativos(pool);
         return { agregados };
     },
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { IconUserPlus, IconChevronRight, IconTrash, IconUsersGroup, IconUserCheck, IconSearch } from '@tabler/icons-react';
+import { IconUserPlus, IconChevronRight, IconTrash, IconUserCheck, IconSearch } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { useConfirmacion } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -23,9 +23,9 @@ const tieneDatos = (f: FormCandidato) => !!(f.nombre.trim() || f.rut.trim() || f
 // personales: se pierde al recargar la página o cerrar sesión, y se borra al crear el proceso.
 const borradores = new Map<string, FormCandidato>();
 
-// Personal ya registrado: en todos los cargos se agrega uno a uno; los muestreadores además se traen de una vez desde
-// el registro de muestreadores (mae_muestreador).
-const CARGOS_CON_REGISTRO = new Set(['gc-contrat-muestreador']);
+// Personal ya registrado: en todos los cargos se agrega uno a uno. En Muestreador Medio Ambiente, además, los
+// muestreadores operativos aparecen solos (el servidor sincroniza la lista con mae_muestreador al leerla).
+const CARGO_SINCRONIZADO = 'gc-contrat-muestreador';
 /** Formularios de toda la ruta del cargo (para el contador «x de N» de los registros previos). */
 const totalFormularios = (area: AreaRuta) =>
     PASOS_RUTA.filter((p) => !pasoSaltado(p, area)).reduce((n, p) => n + formulariosDelPaso(p, area).length, 0);
@@ -65,7 +65,6 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
     };
     const hayBorrador = tieneDatos(form);
     const esCalidad = esAreaCalidad(user?.roles);
-    const puedeImportar = CARGOS_CON_REGISTRO.has(area.id) && esCalidad;
     // Agregar a alguien que ya trabaja en ADL (registro previo), en cualquier cargo.
     const [registrado, setRegistrado] = useState(false);
     const [formReg, setFormReg] = useState<FormCandidato>(VACIO);
@@ -75,15 +74,13 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
     const [busqueda, setBusqueda] = useState('');
     const [agregar, setAgregar] = useState(false);
     const pasosCargo = PASOS_RUTA.filter((x) => !pasoSaltado(x, area)).map((x) => x.n);
-    const [importando, setImportando] = useState(false);
-    const [recarga, setRecarga] = useState(0);
 
     useEffect(() => {
         let vigente = true;
         api.listar(area.id).then((l) => { if (vigente) setLista(l); })
             .catch((e) => { if (vigente) { setLista([]); setError(mensajeError(e) || 'No se pudieron leer los procesos.'); } });
         return () => { vigente = false; };
-    }, [area.id, recarga]);
+    }, [area.id]);
 
     // Eliminar del proceso: borra todo lo del candidato sin dejar registro. Pide confirmación porque no se puede deshacer.
     const { confirmar, dialogo } = useConfirmacion();
@@ -113,30 +110,6 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
         }
     };
 
-    // Trae a los muestreadores habilitados como «Competente · en monitoreo», sin documentos. No duplica a los ya traídos.
-    const importar = async () => {
-        const ok = await confirmar({
-            titulo: 'Traer muestreadores registrados',
-            mensaje: (
-                <>
-                    Se agregan los muestreadores habilitados que aún no están en la lista, como <b className="text-foreground">Competente · en monitoreo</b>.
-                    Quedan sin documentos: después se cargan las fotos o PDF de sus formularios firmados y cada hoja va sola a su formulario.
-                </>
-            ),
-            textoConfirmar: 'Traer',
-        });
-        if (!ok) return;
-        setImportando(true);
-        try {
-            const { agregados } = await api.importarRegistrados();
-            showToast({ type: 'success', message: agregados ? `Se agregaron ${agregados} muestreador(es) registrados` : 'Ya estaban todos en la lista' });
-            setRecarga((n) => n + 1);
-        } catch (e) {
-            showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron traer los muestreadores' });
-        } finally {
-            setImportando(false);
-        }
-    };
     const agregarRegistrado = async () => {
         setAgregando(true);
         try {
@@ -190,6 +163,9 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                     <p className="text-xs text-muted-foreground">
                         {lista === null ? 'Cargando…' : `${cuentas.enProceso} en proceso · ${cuentas.competentes} competentes${cuentas.sinDocs ? ` · ${cuentas.sinDocs} sin documentos` : ''}`}
                     </p>
+                    {area.id === CARGO_SINCRONIZADO && (
+                        <p className="text-xs text-muted-foreground">Los muestreadores en estado Operativo aparecen aquí solos; al dejar de serlo, salen si no tienen documentos.</p>
+                    )}
                 </div>
                 <Button onClick={() => setAgregar(true)}>
                     <IconUserPlus size={16} /> Agregar persona
@@ -294,11 +270,6 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                             <OpcionAgregar icono={<IconUserCheck size={20} />} titulo="Ya trabaja en ADL"
                                 texto="Queda como competente y solo se cargan sus fichas firmadas (escaneadas o en PDF)."
                                 onClick={() => { setAgregar(false); setRegistrado(true); }} />
-                        )}
-                        {puedeImportar && (
-                            <OpcionAgregar icono={<IconUsersGroup size={20} />} titulo={importando ? 'Trayendo…' : 'Traer a todos los muestreadores registrados'}
-                                texto="Agrega de una vez a los muestreadores habilitados que aún no están, sin duplicar."
-                                disabled={importando} onClick={() => { setAgregar(false); importar(); }} />
                         )}
                     </div>
                 </DialogContent>
