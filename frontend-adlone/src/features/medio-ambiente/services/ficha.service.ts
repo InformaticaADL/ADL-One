@@ -20,10 +20,39 @@ export interface OpcionCadena {
     generado: boolean;
     actualizado: string | null;
 }
+/** Una opción de un grupo de análisis: laboratorio y formato. `n` es el número con que se elige. */
+export interface OpcionDeGrupo {
+    n: number;
+    id_laboratorio: string;
+    laboratorio: string;
+    formato: 'hidrolab' | 'adl';
+    principal: boolean;
+}
+/** Análisis que comparten los mismos laboratorios (principal y segunda opción). */
+export interface GrupoDeAnalisis {
+    clave: string;
+    titulo: string;
+    analisis: string[];
+    opciones: OpcionDeGrupo[];
+}
+export interface CadenaDelPlan {
+    id_laboratorio: string;
+    laboratorio: string;
+    formato: 'hidrolab' | 'adl';
+    grupos: string[];
+    sufijo: string;
+    generado: boolean;
+    actualizado: string | null;
+}
 export interface CadenasDeMuestreo {
     listo: boolean;
     motivo: string | null;
     opciones: OpcionCadena[];
+    /** Solo con una API que ya agrupa los análisis; con una anterior no vienen y queda la lista de siempre. */
+    grupos?: GrupoDeAnalisis[];
+    asignacion?: Record<string, number>;
+    unir?: boolean;
+    cadenas?: CadenaDelPlan[];
 }
 
 export const fichaService = {
@@ -79,6 +108,11 @@ export const fichaService = {
     generarCadena: async (idAgendamam: number, idLaboratorio: string, formato: OpcionCadena['formato']) => {
         const response = await apiClient.post('/api/fichas/cadena-generar', { id_agendamam: idAgendamam, id_laboratorio: idLaboratorio, formato });
         return response.data.data as { message: string; regenerada: boolean };
+    },
+    /** Por grupos de análisis: la opción elegida para cada grupo y si los que coinciden en laboratorio y formato van en una sola cadena. */
+    generarCadenasPorGrupos: async (idAgendamam: number, asignacion: Record<string, number>, unir: boolean) => {
+        const response = await apiClient.post('/api/fichas/cadena-generar', { id_agendamam: idAgendamam, asignacion, unir });
+        return response.data.data as { message: string; cadenas: { laboratorio: string; formato: string; sufijo: string; regenerada: boolean }[]; apartadas?: string[] };
     },
     regenerarDocumentos: async (idAgendamam: number, opts: { foma: boolean; cadena: boolean }) => {
         const response = await apiClient.post('/api/fichas/regenerar-documentos', {

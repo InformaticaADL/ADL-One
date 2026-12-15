@@ -6706,8 +6706,12 @@ class FichaIngresoService {
         return this._llamarAppMam('/ficha/interno/cadena-opciones', { consulta: { id_agendamam: idAgendamam } });
     }
 
-    async generarCadena({ idAgendamam, idLaboratorio, formato }) {
-        return this._llamarAppMam('/ficha/interno/cadena-generar', { metodo: 'POST', cuerpo: { id_agendamam: idAgendamam, id_laboratorio: idLaboratorio, formato } });
+    // Una opción suelta (laboratorio y formato) o, por grupos de análisis, lo elegido para cada grupo y si los que coinciden van juntos o separados.
+    async generarCadena({ idAgendamam, idLaboratorio, formato, asignacion, unir }) {
+        const cuerpo = asignacion
+            ? { id_agendamam: idAgendamam, asignacion, unir: unir !== false }
+            : { id_agendamam: idAgendamam, id_laboratorio: idLaboratorio, formato };
+        return this._llamarAppMam('/ficha/interno/cadena-generar', { metodo: 'POST', cuerpo });
     }
 
     /**

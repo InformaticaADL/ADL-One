@@ -972,10 +972,11 @@ class FichaIngresoController {
     async generarCadena(req, res) {
         try {
             const idAgenda = Number(req.body.id_agendamam);
-            const { id_laboratorio: idLaboratorio, formato } = req.body;
-            if (!Number.isInteger(idAgenda) || idAgenda <= 0 || !idLaboratorio || !formato) return errorResponse(res, 'Faltan datos requeridos (id_agendamam, id_laboratorio, formato)', 400);
+            const { id_laboratorio: idLaboratorio, formato, asignacion, unir } = req.body;
+            const porGrupos = asignacion && typeof asignacion === 'object' && !Array.isArray(asignacion);
+            if (!Number.isInteger(idAgenda) || idAgenda <= 0 || (!porGrupos && (!idLaboratorio || !formato))) return errorResponse(res, 'Faltan datos requeridos (id_agendamam y la elección de cada grupo, o id_laboratorio y formato)', 400);
             await acotarCuerpoGem(req, { agendas: [idAgenda] });
-            const result = await fichaService.generarCadena({ idAgendamam: idAgenda, idLaboratorio, formato });
+            const result = await fichaService.generarCadena({ idAgendamam: idAgenda, idLaboratorio, formato, asignacion: porGrupos ? asignacion : undefined, unir });
             return successResponse(res, result, result.message);
         } catch (err) {
             if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
