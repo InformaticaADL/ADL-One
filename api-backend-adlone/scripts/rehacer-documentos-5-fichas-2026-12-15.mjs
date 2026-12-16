@@ -1,14 +1,16 @@
-// Rehace el FoMa y las cadenas de custodia de 6 muestreos cuyos datos se corrigieron el 15-12-2026
-// (temperatura corregida con el factor de corrección, y equipos usados de la ficha 1111).
+// Rehace el FoMa y las cadenas de custodia de 5 muestreos cuyos datos se corrigieron el 15-12-2026
+// (temperatura corregida con el factor de corrección). La ficha 1111 no va: sus documentos aún no se generan (faltan las firmas) y saldrán bien solos.
+// Hace lo mismo que el botón «Rehacer documentos» de ADL ONE: usa la misma función del servicio, que también rehace los de la visita si el punto es parte de una.
 //
 // SIN opciones: ENSAYO. Solo lee (base de datos y, si responde, la lista de cadenas de ADL SAMPLING) y dice qué haría. No cambia nada.
 // Con --ejecutar: pide a ADL SAMPLING que rehaga los documentos. Esto SOBRESCRIBE los PDF actuales de esos muestreos.
 //
 // Uso, en la carpeta api-backend-adlone del servidor (usa su .env: APP_MAM_API_URL e INTERNAL_API_KEY):
-//   node scripts/rehacer-documentos-6-fichas-2026-12-15.mjs              (ensayo)
-//   node scripts/rehacer-documentos-6-fichas-2026-12-15.mjs --ejecutar   (hace el cambio)
+//   node scripts/rehacer-documentos-5-fichas-2026-12-15.mjs              (ensayo)
+//   node scripts/rehacer-documentos-5-fichas-2026-12-15.mjs --ejecutar   (hace el cambio)
 import 'dotenv/config';
 import { getConnection } from '../src/config/database.js';
+import fichaService from '../src/services/ficha.service.js';
 
 // Agenda (id_agendamam) -> ficha, y qué se corrigió.
 const MUESTREOS = [
@@ -17,7 +19,6 @@ const MUESTREOS = [
     { id: 6525, ficha: 1120, esperado: { corregida: '10.6' } },
     { id: 6529, ficha: 1121, esperado: { corregida: '10.6' } },
     { id: 6533, ficha: 1122, esperado: { corregida: '10.8' } },
-    { id: 6373, ficha: 1111, esperado: { corregida: '14.4', equipos: ['pHp.121/MA.PM'] } },
 ];
 
 const ejecutar = process.argv.includes('--ejecutar');
@@ -56,15 +57,15 @@ for (const m of MUESTREOS) {
         console.log(`  Cadenas (lectura): HTTP ${c.estado} ${c.ok ? JSON.stringify(c.json?.data ?? c.json).slice(0, 220) : c.texto}`);
     } catch (e) { console.log(`  No pude leer las cadenas: ${e.message}`); problemas++; }
 
-    if (!ejecutar) { console.log('  Haría: POST /ficha/interno/generar-foma y POST /ficha/interno/generar-cadena-custodia'); continue; }
+    const esVisita = await fichaService._esPuntoDeVisita(m.id);
+    console.log(`  Es punto de una visita con otros puntos: ${esVisita ? 'SÍ (se rehacen también los documentos de toda la visita)' : 'no'}`);
+    if (!ejecutar) { console.log('  Haría: rehacer FoMa y cadenas (igual que el botón de ADL ONE)'); continue; }
 
-    for (const [nombre, ruta] of [['FoMa', '/ficha/interno/generar-foma'], ['Cadenas', '/ficha/interno/generar-cadena-custodia']]) {
-        try {
-            const r = await pedir(ruta, { metodo: 'POST', cuerpo: { id_agendamam: m.id } });
-            console.log(`  ${nombre}: HTTP ${r.estado} ${r.ok ? 'OK' : r.texto}`);
-            if (!r.ok) problemas++;
-        } catch (e) { console.log(`  ${nombre}: falló (${e.message})`); problemas++; }
-    }
+    try {
+        const r = await fichaService.regenerarDocumentos(m.id, { foma: true, cadena: true });
+        console.log('  Resultado:', JSON.stringify(r));
+        if ([r.foma, r.cadena].some((x) => x && x.ok === false)) problemas++;
+    } catch (e) { console.log(`  Falló: ${e.message}`); problemas++; }
 }
 
 console.log(`\n${ejecutar ? 'Terminado' : 'Ensayo terminado'}. Problemas: ${problemas}.`);
