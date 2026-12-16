@@ -4,7 +4,8 @@ import logger from '../utils/logger.js';
 import fs from 'fs';
 import path from 'path';
 import { equipoService } from './equipo.service.js';
-import { muestreoAAnular } from '../utils/anulacionSolicitada.js';
+import { muestreosAAnular } from '../utils/anulacionSolicitada.js';
+import { idsDeAnulacion, resumenDeAnulacion } from '../utils/detalleAnulacion.js';
 import { idMuestreadorDeApp, nombreComoMuestreador, nombreSolicitanteSql } from '../utils/solicitanteApp.js';
 import { avisarEnLaApp } from './fichaFirmaRecibe.js';
 
@@ -589,6 +590,8 @@ class UrsService {
                 };
                 const motivoLabel = MOTIVO_LABELS[(datos.motivo || '').toUpperCase()] || datos.motivo || '';
 
+                const anulacion = idTipoFinal === 12 ? await this._detalleAnulacion(await getConnection(), datos) : null;
+
                 logger.info(`URS: Triggering UNS event: ${eventOverride} for #${idSolicitud}`);
                 await uns.default.trigger(eventOverride, {
                     ...datos, // Expandir todos los campos del formulario para placeholders directos
@@ -606,6 +609,12 @@ class UrsService {
                     SOLICITANTE: USUARIO_NOMBRE,
                     nombre_solicitante: USUARIO_NOMBRE,
                     motivo: motivoLabel, // override raw code with human-readable label
+                    ...(anulacion ? {
+                        TITULO_CORREO: `${anulacion.titulo}: ${anulacion.empresa}, ${anulacion.centro}`,
+                        CORRELATIVO: `Ficha ${anulacion.fichas.join(', ')}`,
+                        EMPRESA: anulacion.empresa, CENTRO: anulacion.centro, PROGRAMA: anulacion.programa,
+                        PUNTOS: anulacion.puntos.map((p) => p.punto).join(', '),
+                    } : {}),
                     FECHA: new Date().toLocaleDateString('es-CL'),
                     HORA: new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }),
                     equipo_nombre: solicitud.nombre_equipo_full || datos.nombre_equipo_full || datos.equipo_nombre || 'N/A',
@@ -640,6 +649,32 @@ class UrsService {
     /**
      * Obtiene detalle de una solicitud incluyendo mensajes e historial
      */
+    // Empresa, centro, programa y puntos de una solicitud de anulación. Se calcula al leer, así que vale también para las ya creadas.
+    async _detalleAnulacion(pool, datos) {
+        try {
+            const ids = idsDeAnulacion(datos).slice(0, 100);
+            if (!ids.length) return null;
+            const req = pool.request();
+            ids.forEach((id, i) => req.input(`a${i}`, sql.Numeric(10, 0), id));
+            const filas = (await req.query(`
+                SELECT a.id_fichaingresoservicio AS ficha, f.ma_punto_muestreo AS punto, a.estado_caso,
+                       e.nombre_empresa AS empresa, c.nombre_centro AS centro, o.nombre_objetivomuestreo_ma AS programa,
+                       CONVERT(VARCHAR(10), a.fecha_muestreo, 103) AS fecha, m.nombre_muestreador AS muestreador
+                FROM App_Ma_Agenda_MUESTREOS a
+                INNER JOIN App_Ma_FichaIngresoServicio_ENC f ON f.id_fichaingresoservicio = a.id_fichaingresoservicio
+                LEFT JOIN mae_empresa e ON e.id_empresa = f.id_empresa
+                LEFT JOIN mae_centro c ON c.id_centro = f.id_centro
+                LEFT JOIN mae_objetivomuestreo_ma o ON o.id_objetivomuestreo_ma = f.id_objetivomuestreo_ma
+                LEFT JOIN mae_muestreador m ON m.id_muestreador = a.id_muestreador
+                WHERE a.id_agendamam IN (${ids.map((_, i) => `@a${i}`).join(',')})
+                ORDER BY f.ma_punto_muestreo, a.id_agendamam`)).recordset;
+            return resumenDeAnulacion(datos, filas);
+        } catch (e) {
+            logger.warn(`No se pudo armar el detalle de la anulación: ${e.message}`);
+            return null;
+        }
+    }
+
     async getRequestById(id, reqUserId = null) {
         try {
             const pool = await getConnection();
@@ -668,6 +703,8 @@ class UrsService {
             if (!solicitud.origen_solicitud && solicitud.datos_json?.origen_solicitud) {
                 solicitud.origen_solicitud = solicitud.datos_json.origen_solicitud;
             }
+
+            if (Number(solicitud.id_tipo) === 12) solicitud.anulacion = await this._detalleAnulacion(pool, solicitud.datos_json);
 
             // Cargar Comentarios/Conversación (Phase 13: Include Role/Area)
             const comentarios = await pool.request()
@@ -833,7 +870,7 @@ class UrsService {
             query += ' ORDER BY s.fecha_creacion DESC';
             
             const result = await request.query(query);
-            return result.recordset.map(s => {
+            const solicitudes = result.recordset.map(s => {
                 let parsedDatos = {};
                 try {
                     parsedDatos = JSON.parse(s.datos_json || '{}');
@@ -846,6 +883,8 @@ class UrsService {
                     origen_solicitud: s.origen_solicitud || parsedDatos.origen_solicitud
                 };
             });
+            await Promise.all(solicitudes.filter((s) => Number(s.id_tipo) === 12).map(async (s) => { s.anulacion = await this._detalleAnulacion(pool, s.datos_json); }));
+            return solicitudes;
         } catch (error) {
             logger.error('Error in UrsService.getRequests:', error);
             throw error;
@@ -867,10 +906,12 @@ class UrsService {
                     SET estado = @estadoName,
                         fecha_actualizacion = GETUTCDATE()
                     OUTPUT INSERTED.*
-                    WHERE id_solicitud = @id
+                    WHERE id_solicitud = @id AND NOT (id_tipo = 12 AND estado = 'CANCELADA')
                 `);
 
             const solicitud = result.recordset[0];
+            // Una anulación retirada no se puede resolver: aceptarla desde una pantalla abierta antes anularía puntos que ya nadie pide anular.
+            if (!solicitud) throw Object.assign(new Error('El muestreador retiró esta solicitud: actualice la pantalla. No se anuló nada.'), { statusCode: 409 });
 
             // 3. Registrar cambio en el hilo de la conversación con flag de sistema
             await this.addComment(id, idUsuario, `Cambio de estado a ${nuevoEstado}${observaciones ? ': ' + observaciones : ''}`, true, [], null, true);
@@ -995,22 +1036,30 @@ class UrsService {
     // Aceptar una «Anulación de Servicio/Muestreo» anula ese muestreo (antes solo cambiaba el estado de la solicitud). Si no se puede, queda escrito en
     // la solicitud con el motivo, para anularlo a mano; el cambio de estado no se deshace.
     async _anularMuestreoSolicitado(solicitud, idUsuario) {
-        let mensaje;
+        const mensajes = [];
         try {
-            const pedido = muestreoAAnular(solicitud.datos_json, solicitud.observaciones);
-            if (!pedido) throw new Error('la solicitud no indica el muestreo o el motivo');
+            const pedidos = muestreosAAnular(solicitud.datos_json, solicitud.observaciones);
+            if (!pedidos.length) throw new Error('la solicitud no indica el muestreo o el motivo');
             const pool = await getConnection();
-            const fila = (await pool.request().input('id', sql.Numeric(10, 0), pedido.idAgenda)
-                .query('SELECT id_fichaingresoservicio AS ficha FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @id')).recordset[0];
-            if (!fila) throw new Error('el muestreo ya no existe');
             const { default: fichaService } = await import('./ficha.service.js');
-            await fichaService.cancelAgendaSampling(pedido.idAgenda, fila.ficha, { id: idUsuario }, pedido.observacion, pedido.idMotivo);
-            mensaje = `Muestreo ${pedido.frecuencia} anulado al aceptar la solicitud.`;
+            // Una solicitud de visita completa trae varios puntos: se anula cada uno por separado, para que uno que ya no se pueda anular no frene al resto.
+            for (const pedido of pedidos) {
+                try {
+                    const fila = (await pool.request().input('id', sql.Numeric(10, 0), pedido.idAgenda)
+                        .query('SELECT id_fichaingresoservicio AS ficha FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @id')).recordset[0];
+                    if (!fila) throw new Error('el muestreo ya no existe');
+                    await fichaService.cancelAgendaSampling(pedido.idAgenda, fila.ficha, { id: idUsuario }, pedido.observacion, pedido.idMotivo);
+                    mensajes.push(`Muestreo ${pedido.frecuencia} anulado al aceptar la solicitud.`);
+                } catch (e) {
+                    logger.warn(`Solicitud ${solicitud.id_solicitud}: no se anuló el muestreo ${pedido.frecuencia}: ${e.message}`);
+                    mensajes.push(`La solicitud quedó aceptada, pero el muestreo ${pedido.frecuencia} NO se anuló: ${e.message}. Anúlalo desde el calendario.`);
+                }
+            }
         } catch (e) {
             logger.warn(`Solicitud ${solicitud.id_solicitud}: no se anuló el muestreo: ${e.message}`);
-            mensaje = `La solicitud quedó aceptada, pero el muestreo NO se anuló: ${e.message}. Anúlalo desde el calendario.`;
+            mensajes.push(`La solicitud quedó aceptada, pero el muestreo NO se anuló: ${e.message}. Anúlalo desde el calendario.`);
         }
-        try { await this.addComment(solicitud.id_solicitud, idUsuario, mensaje, false, [], null, true); } catch (e) { logger.warn(`No se pudo anotar en la solicitud: ${e.message}`); }
+        try { await this.addComment(solicitud.id_solicitud, idUsuario, mensajes.join('\n'), false, [], null, true); } catch (e) { logger.warn(`No se pudo anotar en la solicitud: ${e.message}`); }
     }
 
     /**

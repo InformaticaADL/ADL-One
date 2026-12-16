@@ -10,6 +10,8 @@ import { useFichasFiltersStore } from '../store/fichasFiltersStore';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { FichaUniversalView } from '../components/FichaUniversalView';
 import { ExportarDialog } from './ExportarDialog';
+import { CancelacionesMuestreo } from './CancelacionesMuestreo';
+import { ElegirQueHacer } from './ElegirQueHacer';
 import { exportacionesService } from '../services/exportaciones.service';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -85,6 +87,7 @@ interface FichaEvento {
 }
 
 interface CalendarEvent extends FichaEvento {
+    solicitud_anulacion?: number | null;
     tipo_evento: 'INICIO' | 'RETIRO';
     event_dia: number;
     event_mes: number;
@@ -218,6 +221,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
     const [detailFichaId, setDetailFichaId] = useState<number | null>(null);
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+    const [queHacer, setQueHacer] = useState<'muestreo' | 'visita' | null>(null); // pregunta previa a quitar o cancelar
     const [showQuitarAsig, setShowQuitarAsig] = useState(false);
     // Visita (varios puntos del mismo grupo, día y servicio) abierta como un todo, y sus acciones.
     const [visita, setVisita] = useState<CalendarEvent[] | null>(null);
@@ -1352,11 +1356,20 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                     <DialogHeader>
                         <div className="flex items-center justify-between pr-6">
                             <DialogTitle>{selectedEvent?.punto_muestreo ? `Punto «${selectedEvent.punto_muestreo}»` : 'Resumen de Muestreo'} · {selectedEvent?.correlativo}</DialogTitle>
-                            {selectedEvent && <Badge variant={STATUS_VARIANT[getStatusColor(selectedEvent)]} className="text-[13px]">{selectedEvent.estado_caso}</Badge>}
+                            <span className="flex items-center gap-2">
+                                {!!selectedEvent?.solicitud_anulacion && !isCancelledEvent(selectedEvent) && <Badge variant="warning" className="text-[13px]">Anulación pedida (solicitud #{selectedEvent.solicitud_anulacion})</Badge>}
+                                {selectedEvent && <Badge variant={STATUS_VARIANT[getStatusColor(selectedEvent)]} className="text-[13px]">{selectedEvent.estado_caso}</Badge>}
+                            </span>
                         </div>
                     </DialogHeader>
                     {selectedEvent && (
                         <div className="flex flex-col gap-4">
+                            {isCancelledEvent(selectedEvent) && (
+                                <CancelacionesMuestreo
+                                    idAgenda={Number(selectedEvent.id_agenda)}
+                                    onReactivado={() => { lastFetchRef.current = ''; setSelectedEvent(null); loadData(); }}
+                                />
+                            )}
                             {evNoRealizado(selectedEvent) && (
                                 <div className="rounded-lg border p-2 text-[13px]" style={{ borderColor: STATUS_HEX.violet, backgroundColor: 'color-mix(in srgb, var(--sc-destructive) 8%, transparent)' }}>
                                     <strong style={{ color: STATUS_HEX.violet }}>No realizada en su fecha.</strong>{' '}
@@ -1457,14 +1470,9 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
 
                                 <div className="flex gap-2">
                                     {selectedEvent && !isCancelledEvent(selectedEvent) && !isExecutedEvent(selectedEvent) && (
-                                        <>
                                         <ProtectedContent permission={['FI_GEST_ASIG', 'MA_CALENDARIO_CANCELAR']}>
-                                            <Button variant="outline" onClick={() => setShowQuitarAsig(true)} title="Vuelve a dejarlo pendiente de coordinar (sin cancelar)">Quitar asignación</Button>
+                                            <Button variant="outline" onClick={() => setQueHacer('muestreo')}>Quitar asignación o cancelar…</Button>
                                         </ProtectedContent>
-                                        <ProtectedContent permission="MA_CALENDARIO_CANCELAR">
-                                            <Button variant="destructive" onClick={() => setShowCancelConfirm(true)}>Cancelar Muestreo</Button>
-                                        </ProtectedContent>
-                                        </>
                                     )}
                                     <ProtectedContent permission={['MA_CALENDARIO_REAGENDAR', 'MA_CALENDARIO_REASIGNAR']}>
                                         <Button
@@ -1646,12 +1654,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                     <div className="flex flex-wrap justify-end gap-2">
                                         {activos.length > 0 && (
                                             <ProtectedContent permission={['FI_GEST_ASIG', 'MA_CALENDARIO_CANCELAR']}>
-                                                <Button variant="outline" onClick={() => setShowQuitarVisita(true)} title="Vuelve a dejar los puntos que faltan pendientes de coordinar (sin cancelar)">Quitar asignación de la visita</Button>
-                                            </ProtectedContent>
-                                        )}
-                                        {activos.length > 0 && (
-                                            <ProtectedContent permission="MA_CALENDARIO_CANCELAR">
-                                                <Button variant="destructive" onClick={() => { setSoloPunto(null); setShowCancelVisita(true); }}>Cancelar la visita</Button>
+                                                <Button variant="outline" onClick={() => setQueHacer('visita')}>Quitar asignación o cancelar la visita…</Button>
                                             </ProtectedContent>
                                         )}
                                     </div>
@@ -1718,6 +1721,23 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <ElegirQueHacer
+                abierto={queHacer !== null}
+                sujeto={queHacer === 'visita' ? 'lo que falta de la visita' : 'este muestreo'}
+                onCerrar={() => setQueHacer(null)}
+                onReagendar={() => {
+                    if (queHacer === 'visita' && visita) {
+                        const base = visita[0];
+                        setReagFecha(''); setReagMuestreador(base.id_muestreador ? String(base.id_muestreador) : ''); setShowReagendar(true);
+                    } else {
+                        showToast({ type: 'info', message: 'Cambie la fecha o el muestreador en este mismo cuadro y guarde.' });
+                    }
+                    setQueHacer(null);
+                }}
+                onQuitar={() => { if (queHacer === 'visita') setShowQuitarVisita(true); else setShowQuitarAsig(true); setQueHacer(null); }}
+                onCancelar={() => { if (queHacer === 'visita') { setSoloPunto(null); setShowCancelVisita(true); } else setShowCancelConfirm(true); setQueHacer(null); }}
+            />
 
             <Dialog open={showQuitarVisita} onOpenChange={setShowQuitarVisita}>
                 <DialogContent>
@@ -1872,7 +1892,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                         <DialogTitle>Confirmar Cancelación de Muestreo</DialogTitle>
                     </DialogHeader>
                     <div className="flex flex-col gap-4">
-                        <p className="text-[13px]">¿Está seguro que desea cancelar este muestreo? Esta acción es irreversible.</p>
+                        <p className="text-[13px]">Cancelar significa que <strong>no se va a hacer</strong>. Quedará registrado quién canceló y por qué, y se puede reactivar si fue un error.</p>
 
                         {puntosVisita.length > 0 && (
                             <div className="rounded-md border border-border bg-muted/30 p-3">

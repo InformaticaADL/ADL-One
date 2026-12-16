@@ -92,7 +92,9 @@ class UnsService {
 
             // 2. Ejecutar Dispatcher SQL (Architecture 1.0/2.0 compatible)
             // Fallback: use parent event code for dispatch if event is a sub-variant
-            const dispatchCode = codigoEvento === 'FICHA_REMUESTREO_CREADA' ? 'FICHA_CREADA' : codigoEvento;
+            // Las cancelaciones en terreno llegan a las mismas personas que el aviso de anulación de siempre
+            const dispatchCode = codigoEvento === 'FICHA_REMUESTREO_CREADA' ? 'FICHA_CREADA'
+                : ['AVISO_CANCELACION_TERRENO', 'AVISO_CANCELACION_DESHECHA'].includes(codigoEvento) ? 'AVISO_CANCELACION_NUEVA' : codigoEvento;
             const dispatchRes = await pool.request()
                 .input('codigo_evento', sql.VarChar(50), dispatchCode)
                 .input('id_usuario_accion', sql.Numeric(10, 0), context.id_usuario_accion || context.id_usuario || 0)

@@ -235,7 +235,7 @@ class UrsController {
             const solicitud = await ursService.updateStatus(id, estado, idUsuario, observaciones);
             res.json(solicitud);
         } catch (error) {
-            res.status(500).json({ error: 'Error al actualizar estado' });
+            res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'Error al actualizar estado' });
         }
     }
 

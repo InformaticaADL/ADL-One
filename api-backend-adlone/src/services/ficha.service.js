@@ -1,3 +1,5 @@
+import { sqlAnulacionPendiente } from '../utils/detalleAnulacion.js';
+import { registrarCancelacion } from './cancelaciones.service.js';
 import { comoAvisoDePunto } from '../utils/registroDelPunto.js';
 import { detalleDeVisitaCompletada } from '../utils/visitaCompletada.js';
 import { SIN_LABORATORIO_PENDIENTE } from '../utils/informeCompleto.js';
@@ -1738,6 +1740,7 @@ class FichaIngresoService {
                     a.instalacion_completado,
                     a.retiro_completado,
                     a.realizado_por_gem,
+                    ${sqlAnulacionPendiente('a.frecuencia_correlativo')} AS solicitud_anulacion,
                     f.id_validaciontecnica,
                     f.es_remuestreo,
                     f.id_ficha_original,
@@ -3555,7 +3558,8 @@ class FichaIngresoService {
                    ${this._sqlFechaProgramada} AS fecha_programada,
                    CASE WHEN a.id_estadomuestreo = 3 THEN ${this._sqlFechaReal} END AS fecha_ejecucion,
                    NULLIF(LTRIM(RTRIM(COALESCE(m2.nombre_muestreador, m1.nombre_muestreador))), '') AS muestreador,
-                   NULLIF(LTRIM(RTRIM(a.caso_adlab)), '') AS caso_adlab, a.realizado_por_gem, ${SQL_VERSION_OI} AS oi_version
+                   NULLIF(LTRIM(RTRIM(a.caso_adlab)), '') AS caso_adlab, a.realizado_por_gem, ${SQL_VERSION_OI} AS oi_version,
+                   ${sqlAnulacionPendiente('a.frecuencia_correlativo')} AS solicitud_anulacion
             FROM App_Ma_Agenda_MUESTREOS a
             LEFT JOIN mae_estadomuestreo e ON e.id_estadomuestreo = a.id_estadomuestreo
             LEFT JOIN mae_muestreador m1 ON m1.id_muestreador = a.id_muestreador
@@ -3572,6 +3576,7 @@ class FichaIngresoService {
             muestreador: r.muestreador,
             caso_adlab: r.caso_adlab,
             oi_version: r.oi_version,
+            solicitud_anulacion: r.solicitud_anulacion,
             realizado_por_gem: r.realizado_por_gem === true || r.realizado_por_gem === 1 || r.realizado_por_gem === 'S',
         })).sort((x, y) => (x.numero ?? 9999) - (y.numero ?? 9999));
         const vivos = servicios.filter((s) => ![6, 7].includes(s.id_estado));
@@ -3763,6 +3768,10 @@ class FichaIngresoService {
             if (enGrupo) throw this._errorDatos('Esta ficha es un punto de una visita. Cancela el punto desde el calendario o deshaz la visita primero.', 409);
 
             const agendas = await this._exigirSinEjecucion(transaction, [idFicha], 'cancelar la ficha');
+
+            const porCancelar = (await new sql.Request(transaction).input('id', sql.Numeric(10, 0), idFicha).query(
+                "SELECT id_agendamam FROM App_Ma_Agenda_MUESTREOS WHERE id_fichaingresoservicio = @id AND ISNULL(estado_caso, '') NOT LIKE '%CANCELAD%'")).recordset;
+            await registrarCancelacion(transaction, { idsAgenda: porCancelar.map((a) => a.id_agendamam), user, idMotivo, observacion });
 
             const rqAg = new sql.Request(transaction);
             rqAg.input('id', sql.Numeric(10, 0), idFicha);
@@ -4491,6 +4500,11 @@ class FichaIngresoService {
                       )
                 `);
 
+                if (shouldReactivate) {
+                    await new sql.Request(transaction).input('a', sql.Numeric(18, 0), id).input('u', sql.NVarChar(150), user?.usuario || user?.nombre_usuario || 'ADL')
+                        .query('UPDATE App_Ma_Cancelacion SET deshecha_en = SYSUTCDATETIME(), deshecha_por = @u WHERE id_agendamam = @a AND deshecha_en IS NULL');
+                }
+
 
 
                 // 2. CREAR REGISTROS EN App_Ma_Resultados
@@ -5104,6 +5118,9 @@ class FichaIngresoService {
                 await transaction.rollback();
                 throw new Error('No se puede cancelar un muestreo ya ejecutado');
             }
+
+            // Queda registrado quién canceló y cómo estaba antes, para poder deshacerlo
+            await registrarCancelacion(transaction, { idsAgenda: [idAgenda], user, idMotivo: idMotivoCancelacion, observacion: observations });
 
             // 1. Cancelar Item de Agenda (Individual)
             const agendaReq = new sql.Request(transaction);
@@ -6554,21 +6571,37 @@ class FichaIngresoService {
                 const [ag, enm] = await Promise.all([
                     pool.request().input('a', sql.Int, f.id_agendamam).query('SELECT foma_enviado FROM App_Ma_Agenda_MUESTREOS WHERE id_agendamam = @a'),
                     pool.request().input('a', sql.Int, f.id_agendamam).query(`
-                        SELECT e.numero, e.motivo, e.resumen, e.usuario, e.origen, e.fecha, e.cambios
+                        SELECT e.numero, e.tipo, e.enviada_en, e.motivo, e.resumen, e.usuario, e.origen, e.fecha, e.cambios
                         FROM dbo.App_Ma_Enmienda e JOIN dbo.App_Ma_Enmienda_Agenda x ON x.id_enmienda = e.id_enmienda
-                        WHERE x.id_agendamam = @a ORDER BY e.numero`).catch(() => ({ recordset: [] })),
+                        WHERE x.id_agendamam = @a ORDER BY e.fecha, e.id_enmienda`).catch(() => ({ recordset: [] })),
                 ]);
                 const enviado = String(ag.recordset[0]?.foma_enviado || '').trim().toUpperCase() === 'S';
                 documentos = {
                     fomaEnviado: enviado,
                     // Hay dato registrado y el FoMa aún no sale: todavía puede cambiar
                     puedeCambiar: !enviado && f.retiro_completado === 'S',
-                    enmiendas: enm.recordset.map((e) => {
-                        let cambios = [];
-                        try { cambios = e.cambios ? JSON.parse(e.cambios) : []; } catch { /* sin detalle */ }
-                        return { numero: e.numero, motivo: e.motivo, resumen: e.resumen, usuario: e.usuario, origen: e.origen, fecha: e.fecha, cumplimiento: cambios.filter((c) => c.tipo === 'cumplimiento') };
-                    }),
+                    // Enmiendas: cambios hechos con el FoMa ya enviado al cliente (numeradas y enviadas de nuevo al cliente)
+                    enmiendas: [],
+                    // Historial interno: TODO cambio hecho después de subir el muestreo (ediciones antes de enviar el FoMa y enmiendas), con el antes y el ahora
+                    historial: [],
                 };
+                for (const e of enm.recordset) {
+                    let cambios = [];
+                    try { cambios = e.cambios ? JSON.parse(e.cambios) : []; } catch { /* sin detalle */ }
+                    const esEnmienda = String(e.tipo || 'ENMIENDA').toUpperCase() === 'ENMIENDA';
+                    const cumplimiento = cambios.filter((c) => c.tipo === 'cumplimiento');
+                    const base = { numero: e.numero, motivo: e.motivo, resumen: e.resumen, usuario: e.usuario, origen: e.origen, fecha: e.fecha, enviada_en: e.enviada_en || null };
+                    if (esEnmienda) documentos.enmiendas.push({ ...base, cumplimiento });
+                    documentos.historial.push({
+                        ...base,
+                        tipo: esEnmienda ? 'ENMIENDA' : 'EDICION',
+                        // Solo lo que cambió en ESTE punto
+                        cambios: cambios
+                            .filter((c) => c.campo && c.tipo !== 'cumplimiento' && Number(c.id_agendamam) === Number(f.id_agendamam) && !c.automatico)
+                            .map((c) => ({ campo: c.campo, antes: c.antes ?? null, despues: c.despues ?? null })),
+                        cumplimiento,
+                    });
+                }
             } catch (docErr) {
                 logger.warn('No se pudo leer el estado de los documentos / enmiendas: ' + docErr.message);
             }

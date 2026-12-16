@@ -174,7 +174,7 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
                 {(request.origen_solicitud === 'MUESTREADOR' || dj.origen_solicitud === 'MUESTREADOR' || dj.app_version) && (
                     <div className="mb-2.5 flex items-center gap-1 text-xs font-semibold text-primary">📱 Solicitud enviada vía aplicación móvil ADL Sampling</div>
                 )}
-                <h2 className="m-0 mb-3.5 text-xl font-bold tracking-tight text-foreground">{request.titulo || request.nombre_tipo}</h2>
+                <h2 className="m-0 mb-3.5 text-xl font-bold tracking-tight text-foreground">{request.anulacion?.titulo || request.titulo || request.nombre_tipo}</h2>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
                     <div className="flex items-start gap-2">
                         <div>
@@ -312,6 +312,36 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
                                 </div>
                             </div>
                         </>
+                    ) : Number(request.id_tipo) === 12 && request.anulacion ? (
+                        <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                            <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
+                                {([
+                                    ['Empresa', request.anulacion.empresa],
+                                    ['Centro', request.anulacion.centro],
+                                    ['Programa / objetivo', request.anulacion.programa],
+                                    ['Fecha de muestreo', request.anulacion.fecha],
+                                    ['Muestreador', request.anulacion.muestreador],
+                                    [request.anulacion.fichas.length === 1 ? 'Ficha' : 'Fichas', request.anulacion.fichas.join(', ')],
+                                ] as [string, string][]).map(([etiqueta, valor]) => (
+                                    <div key={etiqueta}>
+                                        <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{etiqueta}</div>
+                                        <div className="text-sm font-semibold text-foreground">{valor || 'Sin dato'}</div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div>
+                                <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                                    {request.estado === 'CANCELADA' || request.estado === 'RECHAZADA'
+                                        ? `Se había pedido anular (${request.estado === 'CANCELADA' ? 'retirada' : 'rechazada'}, no se anuló):`
+                                        : `${request.anulacion.completa ? 'Visita completa: ' : ''}${request.anulacion.puntos.length === 1 ? '1 punto a anular' : `${request.anulacion.puntos.length} puntos a anular`}`}
+                                </div>
+                                <ul className="m-0 mt-1 list-disc pl-5 text-sm text-foreground">
+                                    {request.anulacion.puntos.map((p: { ficha: number; punto: string; anulado: boolean }, i: number) => (
+                                        <li key={`${p.ficha}-${i}`}>{p.punto}{p.anulado ? ' (ya anulado)' : ''}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
                     ) : ([10, 11, 12, 13, 14, 15].includes(Number(request.id_tipo))) ? (
                         <>
                             <div className={cn('flex flex-col gap-1 rounded-lg border p-3', Number(request.id_tipo) === 12 ? 'border-destructive/30 bg-destructive/5' : 'border-primary/30 bg-primary/5')}>
@@ -444,7 +474,7 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
             {request.estado === 'REALIZADA' && <AlertBox type="success" message="Solicitud realizada, por ende se cierra esta solicitud." />}
             {request.estado === 'RECHAZADA' && <AlertBox type="error" message="Solicitud rechazada. No se pueden realizar más acciones." />}
             {request.estado === 'EN_REVISION' && <AlertBox type="info" message="Solicitud en revisión. Se está evaluando para proceder." />}
-            {request.estado === 'CANCELADA' && <AlertBox type="warning" message="Solicitud cancelada por el solicitante." />}
+            {request.estado === 'CANCELADA' && <AlertBox type="warning" message={Number(request.id_tipo) === 12 ? 'Solicitud retirada: no se anuló ningún punto. El detalle de arriba es lo que se había pedido.' : 'Solicitud cancelada por el solicitante.'} />}
 
             {/* Management */}
             {!isClosed && (

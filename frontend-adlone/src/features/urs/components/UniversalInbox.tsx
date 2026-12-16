@@ -26,6 +26,7 @@ interface Request {
     id_solicitud: number;
     id_solicitante: number;
     titulo: string;
+    anulacion?: { titulo: string; empresa: string; centro: string } | null;
     nombre_tipo: string;
     estado: string;
     area_destino: string;
@@ -189,7 +190,7 @@ const UniversalInbox: React.FC = () => {
         if (ursInboxMode === 'SENT' && !isMine) return false;
         if (ursInboxMode === 'RECEIVED' && isMine) return false;
         const q = searchTerm.toLowerCase();
-        const matchesSearch = (req.titulo || '').toLowerCase().includes(q) || (req.nombre_solicitante || '').toLowerCase().includes(q) || req.id_solicitud.toString().includes(searchTerm);
+        const matchesSearch = (req.titulo || '').toLowerCase().includes(q) || `${req.anulacion?.empresa || ''} ${req.anulacion?.centro || ''}`.toLowerCase().includes(q) || (req.nombre_solicitante || '').toLowerCase().includes(q) || req.id_solicitud.toString().includes(searchTerm);
         return matchesSearch && (!filter.status || req.estado === filter.status) && (!filter.area || req.area_destino === filter.area) && (!filter.type || req.nombre_tipo === filter.type);
     }), [requests, searchTerm, filter, ursInboxMode, user]);
 
@@ -368,8 +369,11 @@ const UniversalInbox: React.FC = () => {
                                                                 <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(req.fecha_solicitud)}</span>
                                                             </div>
                                                             <div className={cn('truncate text-sm', unread ? 'font-bold text-foreground' : 'text-foreground/90')}>
-                                                                {req.titulo || req.nombre_tipo}
+                                                                {req.anulacion?.titulo || req.titulo || req.nombre_tipo}
                                                             </div>
+                                                            {req.anulacion && (
+                                                                <div className="truncate text-xs text-muted-foreground">{req.anulacion.empresa}, {req.anulacion.centro}</div>
+                                                            )}
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <Badge variant={STATUS_BADGE[req.estado] || 'outline'}>{STATUS_LABEL[req.estado] || req.estado}</Badge>
                                                                 <span className="shrink-0 text-[11px] text-muted-foreground">#{req.id_solicitud}</span>

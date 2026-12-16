@@ -42,12 +42,12 @@ interface Props<TData> {
     /** Identificador estable de cada fila (para que la selección sobreviva a un refresco). */
     getRowId?: (fila: TData) => string;
     /** Buscador de texto libre: `texto` devuelve todo lo que se puede buscar en la fila. */
-    busqueda?: { placeholder: string; texto: (fila: TData) => string };
+    busqueda?: { placeholder: string; texto: (fila: TData) => string; className?: string };
     filtros?: FiltroFaceta[];
     /** Filtros que arrancan aplicados (ej. solo «Activo»). «Limpiar» los quita. */
     filtrosIniciales?: ColumnFiltersState;
     /** Con acciones masivas la tabla gana una columna de casillas y la barra flotante. */
-    entidad?: { singular: string; plural: string };
+    entidad?: { singular: string; plural: string; femenino?: boolean };
     accionesMasivas?: (table: TanTable<TData>) => React.ReactNode;
     /** Botones extra a la derecha de la barra de herramientas (ej. Exportar). */
     barraDerecha?: React.ReactNode;
@@ -143,7 +143,7 @@ export function AdvancedDataTable<TData>({
                             value={globalFilter}
                             onChange={(e) => table.setGlobalFilter(e.target.value)}
                             placeholder={busqueda.placeholder}
-                            className="h-8 w-37.5 lg:w-62.5"
+                            className={cn('h-8 w-37.5 lg:w-62.5', busqueda.className)}
                         />
                     )}
                     <div className="flex flex-wrap gap-2">

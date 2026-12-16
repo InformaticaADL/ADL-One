@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CancelacionesMuestreo } from './CancelacionesMuestreo';
 import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -18,6 +20,7 @@ export interface ServicioProgramado {
     muestreador: string | null;
     caso_adlab: string | null;
     oi_version?: number;
+    solicitud_anulacion?: number | null;
     realizado_por_gem: boolean;
 }
 
@@ -50,6 +53,7 @@ interface Props {
 }
 
 export const ProgramacionEjecucion: React.FC<Props> = ({ programacion, cargando, error, visita, puedeAbrir, onAbrir, onReintentar }) => {
+    const [verCancelacion, setVerCancelacion] = useState<ServicioProgramado | null>(null);
     if (cargando && !programacion) {
         return <p className="py-8 text-center text-sm text-muted-foreground">Cargando la programación…</p>;
     }
@@ -137,7 +141,10 @@ export const ProgramacionEjecucion: React.FC<Props> = ({ programacion, cargando,
                             return (
                                 <TableRow key={s.id_agendamam} className={cn(s.id_estado === 6 || s.id_estado === 7 ? 'opacity-60' : undefined)}>
                                     <TableCell className="font-semibold tabular-nums">{s.numero ?? '—'}<span className="font-normal text-muted-foreground"> / {resumen.total + resumen.cancelados}</span></TableCell>
-                                    <TableCell><Badge variant={varianteDe(s)}>{s.estado}</Badge></TableCell>
+                                    <TableCell>
+                                        <Badge variant={varianteDe(s)}>{s.estado}</Badge>
+                                        {!!s.solicitud_anulacion && s.id_estado !== 6 && s.id_estado !== 7 && <Badge variant="warning" className="ml-1">Anulación pedida</Badge>}
+                                    </TableCell>
                                     <TableCell className={cn(vencido && 'font-medium text-destructive')}>
                                         {s.fecha_programada ? (
                                             <>
@@ -157,6 +164,9 @@ export const ProgramacionEjecucion: React.FC<Props> = ({ programacion, cargando,
                                     <TableCell>{s.muestreador || <span className="text-muted-foreground">—</span>}{s.realizado_por_gem && <span className="block text-[11px] text-muted-foreground">Hecho por GEM</span>}</TableCell>
                                     <TableCell>{oiConSufijo(s.caso_adlab, s.oi_version) || <span className="text-muted-foreground">—</span>}</TableCell>
                                     <TableCell className="text-right">
+                                        {(s.id_estado === 6 || s.id_estado === 7) && (
+                                            <Button variant="outline" size="sm" onClick={() => setVerCancelacion(s)}>Ver cancelación</Button>
+                                        )}
                                         {s.id_estado === 3 && puedeAbrir && (
                                             <Button variant="outline" size="sm" onClick={() => onAbrir(s)} title="Abrir el detalle del muestreo ejecutado">
                                                 <IconExternalLink size={14} /> Ver muestreo
@@ -169,6 +179,12 @@ export const ProgramacionEjecucion: React.FC<Props> = ({ programacion, cargando,
                     </TableBody>
                 </Table>
             </div>
+            <Dialog open={!!verCancelacion} onOpenChange={(o) => { if (!o) setVerCancelacion(null); }}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>Cancelación del servicio {verCancelacion?.numero ?? ''}</DialogTitle></DialogHeader>
+                    {verCancelacion && <CancelacionesMuestreo idAgenda={Number(verCancelacion.id_agendamam)} onReactivado={() => { setVerCancelacion(null); onReintentar(); }} />}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 };

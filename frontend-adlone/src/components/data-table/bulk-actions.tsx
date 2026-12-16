@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 interface Props<TData> {
     table: Table<TData>;
     /** Nombre en singular y plural de lo seleccionado: «usuario» / «usuarios». */
-    entidad: { singular: string; plural: string };
+    entidad: { singular: string; plural: string; femenino?: boolean };
     /** Botones de acción (van a la derecha del contador). */
     children: React.ReactNode;
 }
@@ -25,13 +25,14 @@ export function DataTableBulkActions<TData>({ table, entidad, children }: Props<
     const barra = useRef<HTMLDivElement>(null);
     const [anuncio, setAnuncio] = useState('');
     const nombre = cantidad === 1 ? entidad.singular : entidad.plural;
+    const marcado = `seleccionad${entidad.femenino ? 'a' : 'o'}${cantidad === 1 ? '' : 's'}`;
 
     useEffect(() => {
         if (cantidad === 0) return;
-        queueMicrotask(() => setAnuncio(`${cantidad} ${nombre} seleccionados. La barra de acciones está disponible.`));
+        queueMicrotask(() => setAnuncio(`${cantidad} ${nombre} ${marcado}. La barra de acciones está disponible.`));
         const t = setTimeout(() => setAnuncio(''), 3000);
         return () => clearTimeout(t);
-    }, [cantidad, nombre]);
+    }, [cantidad, nombre, marcado]);
 
     const limpiar = () => table.resetRowSelection();
 
@@ -60,7 +61,7 @@ export function DataTableBulkActions<TData>({ table, entidad, children }: Props<
             <div
                 ref={barra}
                 role="toolbar"
-                aria-label={`Acciones para ${cantidad} ${nombre} seleccionados`}
+                aria-label={`Acciones para ${cantidad} ${nombre} ${marcado}`}
                 tabIndex={-1}
                 onKeyDown={onKeyDown}
                 className={cn(
@@ -82,8 +83,8 @@ export function DataTableBulkActions<TData>({ table, entidad, children }: Props<
                     <span className="h-5 w-px bg-border" aria-hidden="true" />
 
                     <div className="flex items-center gap-x-1 text-sm">
-                        <Badge className="min-w-8 justify-center rounded-lg" aria-label={`${cantidad} seleccionados`}>{cantidad}</Badge>
-                        <span className="hidden sm:inline">{nombre}</span> seleccionados
+                        <Badge className="min-w-8 justify-center rounded-lg" aria-label={`${cantidad} ${marcado}`}>{cantidad}</Badge>
+                        <span className="hidden sm:inline">{nombre}</span> {marcado}
                     </div>
 
                     <span className="h-5 w-px bg-border" aria-hidden="true" />

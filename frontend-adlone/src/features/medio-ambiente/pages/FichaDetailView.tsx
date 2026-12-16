@@ -555,8 +555,29 @@ export const FichaDetailView = () => {
     }
 
     const { ficha, equipos, analisis, media, procesos } = data;
-    const docsEstado = (data as any)?.documentos as { fomaEnviado: boolean; puedeCambiar: boolean; enmiendas: Array<{ numero: number; motivo: string; resumen: string; usuario: string; origen: string; fecha: string; cumplimiento: Array<{ parametro: string; punto: string; antes: string | null; despues: string | null }> }> } | null | undefined;
+    type CumplimientoCambiado = { parametro: string; punto: string; antes: string | null; despues: string | null };
+    type RegistroDeCambio = { numero: number | null; motivo: string; resumen: string; usuario: string; origen: string; fecha: string; enviada_en: string | null };
+    const docsEstado = (data as any)?.documentos as {
+        fomaEnviado: boolean;
+        puedeCambiar: boolean;
+        // Enmiendas: cambios hechos con el FoMa ya enviado al cliente
+        enmiendas: Array<RegistroDeCambio & { cumplimiento: CumplimientoCambiado[] }>;
+        // Historial interno: todo cambio hecho después de subir (ediciones antes de enviar el FoMa, y enmiendas)
+        historial: Array<RegistroDeCambio & { tipo: 'EDICION' | 'ENMIENDA'; cambios: Array<{ campo: string; antes: string | null; despues: string | null }>; cumplimiento: CumplimientoCambiado[] }>;
+    } | null | undefined;
     const enmiendasHechas = docsEstado?.enmiendas || [];
+    const historialDeCambios = docsEstado?.historial || [];
+    // Nombres de los datos que el muestreador puede corregir (los mismos que ve en la app)
+    const ETIQUETA_CAMPO: Record<string, string> = {
+        ma_muestreo_fechai: 'Fecha de muestreo', ma_muestreo_horai: 'Hora de muestreo', ma_muestreo_fechat: 'Fecha de término', ma_muestreo_horat: 'Hora de término',
+        ma_fecha_compuesta: 'Fecha de la muestra compuesta', ma_hora_compuesta: 'Hora de la muestra compuesta',
+        ma_temperaturai: 'Temperatura', ma_temperaturat: 'Temperatura de término', ma_temperatura_compuesta: 'Temperatura compuesta',
+        ma_phi: 'pH', ma_pht: 'pH de término', ma_ph_compuesta: 'pH compuesto', totalizador_inicio: 'Totalizador de inicio', totalizador_final: 'Totalizador final',
+        vdd: 'VDD', id_archivo_terreno: 'ID del archivo de terreno', observaciones_muestreador: 'Observaciones de instalación', observaciones_muestreador2: 'Observaciones de retiro',
+        condicionmedicion_flujolaminar: 'Flujo laminar', condicionmedicion_velocidaduniforme: 'Velocidad uniforme', condicionmedicion_observacion: 'Observaciones de las condiciones de medición',
+        equipos_instalacion: 'Equipos de instalación', equipos_retiro: 'Equipos de retiro', temperatura_fc: 'Termómetro', temperatura_fc_instalacion: 'Termómetro de instalación',
+    };
+    const etiquetaDeCampo = (c: string) => ETIQUETA_CAMPO[c] || (c.startsWith('tecnica_') ? 'Parámetro de terreno' : c);
 
     // ✅ PUNTUAL = un solo proceso, una sola fecha (no se divide en instalación/retiro).
     // El backend duplica los mismos valores en las columnas *i (instalación) y *t (retiro),
@@ -629,10 +650,51 @@ export const FichaDetailView = () => {
                             key={e.numero}
                             type="info"
                             title={`Enmienda - ${e.numero}, por ${e.usuario || 'ADL'}${e.origen === 'ADLONE' ? ' (ADL)' : ''}, ${e.fecha ? new Date(e.fecha).toLocaleString('es-CL') : ''}`}
-                            message={`${e.motivo}${e.resumen ? ' ' + e.resumen : ''}${e.cumplimiento?.length ? ' Cambió el cumplimiento: ' + e.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ') + '.' : ''}`}
+                            message={`${e.motivo}${e.resumen ? ' ' + e.resumen : ''}${e.cumplimiento?.length ? ' Cambió el cumplimiento: ' + e.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ') + '.' : ''} ${e.enviada_en ? `Enviada al cliente el ${new Date(e.enviada_en).toLocaleString('es-CL')}.` : 'Aún no se envía al cliente.'}${docsEstado?.fomaEnviado ? ' Si ya copiaste estos datos a ADL Soft, vuelve a copiarlos.' : ''}`}
                         />
                     ))}
                 </div>
+            )}
+            {historialDeCambios.length > 0 && (
+                <details className="mb-3 rounded-md border bg-card px-3 py-2 text-sm">
+                    <summary className="cursor-pointer font-medium">
+                        Historial de cambios del muestreador ({historialDeCambios.length})
+                    </summary>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                        Todo lo que se corrigió después de subir el muestreo. Antes de enviar el FoMa son ediciones (el cliente no las ve); después son enmiendas.
+                    </p>
+                    <ol className="mt-2 flex flex-col gap-3">
+                        {historialDeCambios.map((h, i) => (
+                            <li key={`${h.fecha}-${i}`} className="rounded border-l-2 border-border pl-3">
+                                <div className="font-medium">
+                                    {h.tipo === 'ENMIENDA' ? `Enmienda - ${h.numero}` : 'Edición'}
+                                    <span className="font-normal text-muted-foreground">
+                                        {` · ${h.usuario || 'ADL'}${h.origen === 'ADLONE' ? ' (ADL)' : ''} · ${h.fecha ? new Date(h.fecha).toLocaleString('es-CL') : ''}`}
+                                    </span>
+                                </div>
+                                {h.motivo && <div className="text-muted-foreground">{h.motivo}</div>}
+                                {h.cambios.length > 0 ? (
+                                    <ul className="mt-1 list-disc pl-5">
+                                        {h.cambios.map((c, j) => (
+                                            <li key={`${c.campo}-${j}`}>
+                                                <span className="font-medium">{etiquetaDeCampo(c.campo)}:</span>{' '}
+                                                <span className="text-muted-foreground line-through">{c.antes ?? 'sin dato'}</span>{' → '}
+                                                <span>{c.despues ?? 'sin dato'}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    h.resumen && <div className="text-muted-foreground">{h.resumen}</div>
+                                )}
+                                {h.cumplimiento?.length > 0 && (
+                                    <div className="mt-1 text-xs text-muted-foreground">
+                                        Cambió el cumplimiento: {h.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ')}.
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </details>
             )}
 
             {/* Cabecera: identidad del muestreo y acciones. El detalle de datos va en el panel "Resumen" */}

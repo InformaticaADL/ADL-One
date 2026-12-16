@@ -1,3 +1,4 @@
+import { avisarCancelaciones } from './avisoCancelaciones.js';
 import { SIN_LABORATORIO_PENDIENTE } from './informeCompleto.js';
 import { equipoService } from '../services/equipo.service.js';
 import { equipoVencimientosService } from '../services/equipo-vencimientos.service.js';
@@ -486,6 +487,9 @@ export const initScheduler = () => {
 
     // Every 20 seconds (Vigilante poll)
     setInterval(pollNewRequests, 20 * 1000);
+
+    // Cancelaciones hechas desde ADL SAMPLING: correo informativo
+    setInterval(avisarCancelaciones, 20 * 1000);
 
     // Every 20 seconds (Muestreo Completado watcher)
     setInterval(pollMuestreosCompletados, 20 * 1000);

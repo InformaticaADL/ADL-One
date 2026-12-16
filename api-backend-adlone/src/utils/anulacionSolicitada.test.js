@@ -14,3 +14,21 @@ test('sin muestreo identificable o sin motivo no se anula nada', () => {
     assert.strictEqual(muestreoAAnular({ correlativo: '1107', id_motivocancelacion: 3 }, 'x'), null);
     assert.strictEqual(muestreoAAnular('no es json', 'x'), null);
 });
+
+import { muestreosAAnular } from './anulacionSolicitada.js';
+
+test('una solicitud de visita completa pide anular todos sus puntos', () => {
+    const datos = { id_motivocancelacion: 3, correlativo: '1107-1-Pendiente-6325', puntos: [{ id_ficha: 1107, correlativo: '1107-1-Pendiente-6325' }, { id_ficha: 1108, correlativo: '1108-1-Pendiente-6326' }] };
+    const r = muestreosAAnular(datos, 'Cliente suspendió');
+    assert.deepStrictEqual(r.map((p) => p.idAgenda), [6325, 6326]);
+    assert.ok(r.every((p) => p.idMotivo === 3 && p.observacion === 'Cliente suspendió'));
+});
+
+test('sin lista de puntos se comporta como una solicitud de un punto', () => {
+    assert.deepStrictEqual(muestreosAAnular({ correlativo: '1107-1-Pendiente-6325', id_motivocancelacion: 3 }, 'x').map((p) => p.idAgenda), [6325]);
+    assert.deepStrictEqual(muestreosAAnular('{}', 'x'), []);
+});
+
+test('si un punto de la visita no se puede identificar, no se anula ninguno', () => {
+    assert.deepStrictEqual(muestreosAAnular({ id_motivocancelacion: 3, puntos: [{ correlativo: '1107-1-Pendiente-6325' }, { correlativo: 'roto' }] }, 'x'), []);
+});

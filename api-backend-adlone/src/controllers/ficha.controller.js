@@ -1,3 +1,6 @@
+import { cancelacionesDeAgenda, rutaDeFoto, reactivarMuestreo } from '../services/cancelaciones.service.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import fichaService from '../services/ficha.service.js';
 import informeLaboratorioService from '../services/informeLaboratorio.service.js';
 import logger from '../utils/logger.js';
@@ -352,6 +355,36 @@ class FichaIngresoController {
         } catch (err) {
             logger.error('Error in cancelarVisita controller:', err);
             return errorResponse(res, err.statusCode ? err.message : 'Error al cancelar la visita', err.statusCode || 500, err.message);
+        }
+    }
+
+    // Cancelaciones de un muestreo: quién, cuándo, por qué y fotos; y deshacerlas
+    async cancelacionesDeAgenda(req, res) {
+        try {
+            return successResponse(res, await cancelacionesDeAgenda(Number(req.params.idAgenda)), 'Cancelaciones del muestreo');
+        } catch (err) {
+            logger.error('Error in cancelacionesDeAgenda:', err);
+            return errorResponse(res, 'Error al obtener las cancelaciones', 500, err.message);
+        }
+    }
+
+    async fotoDeCancelacion(req, res) {
+        try {
+            const ruta = await rutaDeFoto(Number(req.params.idFoto));
+            if (!ruta || !fs.existsSync(ruta)) return errorResponse(res, 'La foto no está disponible en este servidor', 404);
+            return res.sendFile(path.resolve(ruta));
+        } catch (err) {
+            logger.error('Error in fotoDeCancelacion:', err);
+            return errorResponse(res, 'Error al abrir la foto', 500, err.message);
+        }
+    }
+
+    async reactivarMuestreo(req, res) {
+        try {
+            return successResponse(res, await reactivarMuestreo(Number(req.params.idAgenda), req.user || { id: 0 }), 'Muestreo reactivado');
+        } catch (err) {
+            logger.error('Error in reactivarMuestreo:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'Error al reactivar el muestreo', err.statusCode || 500, err.message);
         }
     }
 
