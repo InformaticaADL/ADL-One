@@ -1679,7 +1679,9 @@ class FichaIngresoService {
             // la ficha ya completó TODAS sus visitas agendadas — una Puntual de una sola visita pasa
             // de 5 a 8 el mismo día que se ejecuta. Sin incluirlo acá, la ficha desaparecía del
             // calendario justo el día que se completó, en vez de seguir mostrando esa visita.
-            let whereClause = `WHERE f.id_validaciontecnica IN (5, 8)`;
+            // Las fichas que quedaron totalmente canceladas (7) siguen viéndose en su fecha si la cancelación quedó registrada
+            let whereClause = `WHERE (f.id_validaciontecnica IN (5, 8) OR (f.id_validaciontecnica = 7 AND a.fecha_muestreo IS NOT NULL
+                AND EXISTS (SELECT 1 FROM App_Ma_Cancelacion cx WHERE cx.id_agendamam = a.id_agendamam AND cx.deshecha_en IS NULL)))`;
 
             // C-01 (revisado): según QA, una ficha SIEMPRE debe tener fecha de instalación y de retiro juntas.
             // Una compuesta puede cruzar de mes (instalación 30/09, retiro 01/10) — si solo miráramos

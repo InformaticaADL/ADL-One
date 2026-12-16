@@ -139,10 +139,12 @@ interface UpdateAgendaPayload {
     user: { id: number; usuario: string };
 }
 
-// Estados sobre los colores del tema: pendiente = warning, realizada = success, NO realizada = destructive, cancelada = gris (muted).
+// Estados sobre los colores del tema: pendiente = warning, realizada = success, cancelada = rojo (destructive), NO realizada = morado.
 // (Los nombres de las claves son históricos: 'red' es «cancelada» y 'violet' es «no realizada».)
-const STATUS_HEX: Record<string, string> = { orange: 'var(--sc-warning)', green: 'var(--sc-success)', red: 'var(--sc-muted-foreground)', violet: 'var(--sc-destructive)' };
-const STATUS_VARIANT: Record<string, 'warning' | 'success' | 'destructive' | 'secondary'> = { orange: 'warning', green: 'success', red: 'secondary', violet: 'destructive' };
+const STATUS_HEX: Record<string, string> = { orange: 'var(--sc-warning)', green: 'var(--sc-success)', red: 'var(--sc-destructive)', violet: '#7c3aed' };
+const STATUS_VARIANT: Record<string, 'warning' | 'success' | 'destructive' | 'secondary'> = { orange: 'warning', green: 'success', red: 'destructive', violet: 'secondary' };
+// El morado no existe como variante de la etiqueta: se le pone aparte
+const STATUS_CLASE: Record<string, string> = { violet: 'bg-violet-600 text-white' };
 
 // Estado de un servicio (funciones puras: se usan también para filtrar).
 const evCancelado = (ev: { estado_caso?: string; motivo_cancelacion?: string }) => {
@@ -744,7 +746,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
             >
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-black uppercase tracking-wide text-primary">Visita · {bloque.length} puntos{base.tipo_evento === 'RETIRO' ? ' · retiro' : ''}</span>
-                    <Badge variant={STATUS_VARIANT[color]} className="shrink-0 px-1 py-0 text-[10px] leading-[14px]">
+                    <Badge variant={STATUS_VARIANT[color]} className={cn('shrink-0 px-1 py-0 text-[10px] leading-[14px]', STATUS_CLASE[color])}>
                         {cancelados === bloque.length ? 'CANCEL.' : pendientes === 0 ? 'REALIZADA' : noReal ? 'NO REALIZADA' : ejecutados > 0 ? `${ejecutados} de ${total} REALIZ.` : 'AGENDADA'}
                     </Badge>
                 </div>
@@ -825,7 +827,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                     >
                         {ev.correlativo}
                     </span>
-                    <Badge variant={STATUS_VARIANT[statusColor]} className={cn('shrink-0 px-1 py-0 leading-[14px]', compact ? 'text-[8px]' : 'text-[10px]')}>
+                    <Badge variant={STATUS_VARIANT[statusColor]} className={cn('shrink-0 px-1 py-0 leading-[14px]', compact ? 'text-[8px]' : 'text-[10px]', STATUS_CLASE[statusColor])}>
                         {cancelled ? (compact ? 'C' : 'CANCEL.') : (isPuntualEvent(ev) ? (compact ? 'P' : 'PUNT.') : (compact ? ev.tipo_evento.charAt(0) : ev.tipo_evento))}
                     </Badge>
                 </div>
@@ -984,6 +986,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                 <span className="text-xs font-semibold text-muted-foreground">Leyenda:</span>
                 <Badge variant="warning">Pendiente</Badge>
                 <Badge variant="success">Ejecutado</Badge>
+                <Badge variant="secondary" className={STATUS_CLASE.violet}>No realizado</Badge>
                 <Badge variant="destructive">Cancelado</Badge>
             </div>
 
@@ -1358,7 +1361,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                             <DialogTitle>{selectedEvent?.punto_muestreo ? `Punto «${selectedEvent.punto_muestreo}»` : 'Resumen de Muestreo'} · {selectedEvent?.correlativo}</DialogTitle>
                             <span className="flex items-center gap-2">
                                 {!!selectedEvent?.solicitud_anulacion && !isCancelledEvent(selectedEvent) && <Badge variant="warning" className="text-[13px]">Anulación pedida (solicitud #{selectedEvent.solicitud_anulacion})</Badge>}
-                                {selectedEvent && <Badge variant={STATUS_VARIANT[getStatusColor(selectedEvent)]} className="text-[13px]">{selectedEvent.estado_caso}</Badge>}
+                                {selectedEvent && <Badge variant={STATUS_VARIANT[getStatusColor(selectedEvent)]} className={cn('text-[13px]', STATUS_CLASE[getStatusColor(selectedEvent)])}>{selectedEvent.estado_caso}</Badge>}
                             </span>
                         </div>
                     </DialogHeader>
@@ -1371,7 +1374,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                 />
                             )}
                             {evNoRealizado(selectedEvent) && (
-                                <div className="rounded-lg border p-2 text-[13px]" style={{ borderColor: STATUS_HEX.violet, backgroundColor: 'color-mix(in srgb, var(--sc-destructive) 8%, transparent)' }}>
+                                <div className="rounded-lg border p-2 text-[13px]" style={{ borderColor: STATUS_HEX.violet, backgroundColor: 'color-mix(in srgb, #7c3aed 8%, transparent)' }}>
                                     <strong style={{ color: STATUS_HEX.violet }}>No realizada en su fecha.</strong>{' '}
                                     <span className="text-muted-foreground">Cambia la fecha y el muestreador más abajo para reagendarla, usa «Quitar asignación» para dejarla pendiente de coordinar, o cancélala.</span>
                                 </div>
@@ -1558,7 +1561,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                 </DialogHeader>
                                 <div className="flex flex-col gap-4">
                                     {visitaNoRealizada && (
-                                        <div className="rounded-lg border p-3 text-[13px]" style={{ borderColor: STATUS_HEX.violet, backgroundColor: 'color-mix(in srgb, var(--sc-destructive) 8%, transparent)' }}>
+                                        <div className="rounded-lg border p-3 text-[13px]" style={{ borderColor: STATUS_HEX.violet, backgroundColor: 'color-mix(in srgb, #7c3aed 8%, transparent)' }}>
                                             <p className="m-0 font-semibold" style={{ color: STATUS_HEX.violet }}>
                                                 Esta visita no se realizó en su fecha ({String(base.tipo_evento === 'RETIRO' ? (base.fecha_retiro || base.fecha) : base.fecha || '').slice(0, 10).split('-').reverse().join('-')}).
                                             </p>
@@ -1626,7 +1629,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                                             <td className="px-3 py-1.5 text-muted-foreground">{ev.correlativo}</td>
                                                             <td className="px-3 py-1.5 text-muted-foreground">{textoAnalisis(ev)}</td>
                                                             <td className="px-3 py-1.5">
-                                                                <Badge variant={STATUS_VARIANT[color]}>{etiquetaEstado(ev)}</Badge>
+                                                                <Badge variant={STATUS_VARIANT[color]} className={STATUS_CLASE[color]}>{etiquetaEstado(ev)}</Badge>
                                                                 {isCancelledEvent(ev) && ev.motivo_cancelacion && <span className="mt-0.5 block text-[11px] text-destructive" title={ev.motivo_cancelacion}>{ev.motivo_cancelacion}</span>}
                                                             </td>
                                                             <td className="px-3 py-1.5 text-right">
