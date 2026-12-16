@@ -603,7 +603,7 @@ const puestaMarchaService = {
      * Flores) y recién entonces Gestión de Calidad firma el visto bueno. Aprobada, entra al historial del equipo.
      * Si el equipo ya tiene una puesta en marcha en curso, no se crea otra.
      */
-    async crearPorTraspaso({ idEquipo, idFicha = null, muestreador = null, idMuestreador = null, creador }) {
+    async crearPorTraspaso({ idEquipo, idFicha = null, muestreador = null, idMuestreador = null, creador, detalle = null }) {
         const pool = await getConnection();
         await exigirTablas(pool);
         const eq = (await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo))
@@ -635,7 +635,8 @@ const puestaMarchaService = {
             await registrarEvento(pool, id, 'CREADA', {
                 area: 'TECNICA', usuario: creador,
                 // El estado anterior queda en el registro: si la entrega se anula o se rechaza, el equipo vuelve a él.
-                observacion: `${muestreador ? `${texto(muestreador, 150)} recibió` : 'Recepción'} el equipo${idFicha ? ` (ficha de entrega N° ${idFicha})` : ''}. Pendiente de rellenar.`
+                // `detalle`: de dónde viene (ej. «Préstamo temporal N° 4»), para quien lea el registro.
+                observacion: `${muestreador ? `${texto(muestreador, 150)} recibió` : 'Recepción'} el equipo${idFicha ? ` (ficha de entrega N° ${idFicha})` : ''}${detalle ? ` (${texto(detalle, 200)})` : ''}. Pendiente de rellenar.`
                     + (pendienteAntes ? '' : ` Estado anterior del equipo: ${eq.Estado || 'sin estado'}.`),
             });
             auditar(creador, 'CREACION', { id_puesta_marcha: id, codigo_equipo: eq.codigo }, `Puesta en marcha por traspaso creada, por rellenar${muestreador ? ` (${muestreador})` : ''}`);
@@ -680,6 +681,24 @@ const puestaMarchaService = {
         }
         logger.info(`Puesta en marcha ${p.id_puesta_marcha} anulada: la entrega ${idFicha} no se realizó. Equipo de vuelta a ${previo || 'su estado'}.`);
         return p.id_puesta_marcha;
+    },
+
+    /**
+     * Préstamo temporal terminado antes de que quien recibió el equipo completara su puesta en marcha: se anula si todavía
+     * no está aprobada (queda en su registro con el motivo). No toca el estado del equipo: de eso se encarga el préstamo.
+     * Devuelve true si la anuló.
+     */
+    async anularPorPrestamo(idPuesta, motivo, usuario = null) {
+        const pool = await getConnection();
+        if (!idPuesta || !(await hayTablaEventos(pool))) return false;
+        const m = texto(motivo, 300) || 'El préstamo del equipo terminó antes de completar la puesta en marcha.';
+        const upd = await pool.request().input('id', sql.Int, Number(idPuesta)).input('m', sql.NVarChar(300), m)
+            .query(`UPDATE ${TABLA} SET estado = 'ANULADA', motivo_anulacion = @m, fecha_modificacion = GETDATE()
+                    WHERE id_puesta_marcha = @id AND estado IN ('POR_RELLENAR', 'PENDIENTE_FIRMA', 'RECHAZADA')`);
+        if (!upd.rowsAffected[0]) return false;
+        await registrarEvento(pool, Number(idPuesta), 'ANULACION', { usuario: usuario || { id: null, name: 'ADL One' }, observacion: m });
+        logger.info(`Puesta en marcha ${idPuesta} anulada: ${m}`);
+        return true;
     },
 
     /** Puestas en marcha que este muestreador tiene por rellenar (ADL SAMPLING): las de los equipos que recibió. */

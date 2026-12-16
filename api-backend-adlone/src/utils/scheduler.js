@@ -3,6 +3,7 @@ import { equipoService } from '../services/equipo.service.js';
 import { equipoVencimientosService } from '../services/equipo-vencimientos.service.js';
 import { notificarPlazosQuejasApelaciones } from '../services/quejasApelaciones.alertas.js';
 import calidadArchivoService from '../services/calidadArchivo.service.js';
+import prestamoEquipoService from '../services/prestamoEquipo.service.js';
 import { getConnection } from '../config/database.js';
 import sql from 'mssql';
 import unsService from '../services/uns.service.js';
@@ -445,8 +446,19 @@ export const initScheduler = () => {
         }
     };
 
+    // --- Préstamos temporales de equipos vencidos → devolución automática (cada 15 min) ---
+    const devolverPrestamosVencidos = async () => {
+        try {
+            const n = await prestamoEquipoService.devolverVencidos();
+            if (n) logger.info(`[Préstamos] ${n} préstamo(s) devuelto(s) al vencer`);
+        } catch (error) {
+            logger.error('[Préstamos] Error al devolver los préstamos vencidos:', error);
+        }
+    };
+
     // --- Startup Execution ---
     setTimeout(() => {
+        devolverPrestamosVencidos();
         archivarQuejasCerradas();
         runDailyCheck();
         pollNewRequests();
@@ -483,6 +495,9 @@ export const initScheduler = () => {
 
     // Cada 15 minutos (quejas y apelaciones cerradas en ADLWeb → archivo de ADL-One)
     setInterval(archivarQuejasCerradas, 15 * 60 * 1000);
+
+    // Cada 15 minutos (préstamos temporales de equipos vencidos → devolución automática)
+    setInterval(devolverPrestamosVencidos, 15 * 60 * 1000);
 
     // Every 20 seconds (Vigilante poll)
     setInterval(pollNewRequests, 20 * 1000);

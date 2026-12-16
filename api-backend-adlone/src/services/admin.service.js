@@ -8,6 +8,7 @@ import path from 'path';
 import logger from '../utils/logger.js';
 import ursService from './urs.service.js';
 import { cambiosDeMuestreador } from '../utils/actualizacionMuestreador.js';
+import sedeMuestreadorService, { sqlEquiposPorSede, conSede } from './sedeMuestreador.service.js';
 
 // mae_muestreador_documento.id_competencia llega con una migración: hasta que
 // se ejecute, los documentos se siguen listando (como generales) en vez de
@@ -87,6 +88,8 @@ export const adminService = {
             const pool = await getConnection();
             const request = pool.request();
             const soloHabilitadas = await filtroCompetenciaHabilitada(pool);
+            // Sede: la asignada (mae_muestreador.sede, si existe la columna) o la de sus equipos (ver sedeMuestreador.service).
+            const conColumnaSede = await sedeMuestreadorService.columnaExiste();
 
             let query = `
                 SELECT
@@ -96,6 +99,8 @@ export const adminService = {
                     habilitado,
                     en_entrenamiento,
                     firma_muestreador,
+                    ${conColumnaSede ? 'sede' : 'NULL'} AS sede_asignada,
+                    ${sqlEquiposPorSede()} AS equipos_por_sede_json,
                     (SELECT c.nombre_competencia AS nombre, c.activo AS activo
                      FROM mae_muestreador_competencia mc
                      JOIN mae_competencia c ON c.id_competencia = mc.id_competencia
@@ -123,7 +128,8 @@ export const adminService = {
             query += ' ORDER BY nombre_muestreador ASC';
 
             const result = await request.query(query);
-            return result.recordset;
+            const nombresSede = await sedeMuestreadorService.nombres(pool);
+            return result.recordset.map((m) => conSede(m, nombresSede));
         } catch (error) {
             logger.error('Error fetching muestreadores:', error);
             throw error;

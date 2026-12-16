@@ -136,6 +136,8 @@ router.get('/muestreadores/export-pdf', verifyToken, verifyPermission('MU_EXP'),
 
 // --- ENTRENAMIENTO & DOCUMENTOS ---
 // En entrenamiento / Operativo: quien edita al muestreador, o quien tiene solo este permiso (Gestión de Calidad).
+// Sede del muestreador: asignarla a mano ({ sede: 'PM' }) o volver a la automática según sus equipos ({ sede: null }).
+router.put('/muestreadores/:id/sede', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']), adminController.setSedeMuestreador);
 router.patch('/muestreadores/:id/entrenamiento', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_ENTRENAMIENTO']), adminController.setEntrenamiento);
 // Documentos de muestreador: compartido entre Jefe Técnico (AI_MA_EDITAR_MUESTREADOR,
 // desde el formulario completo) y Calidad (MU_COMPETENCIAS, desde el modal de

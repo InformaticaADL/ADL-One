@@ -283,7 +283,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                 {
                     etiqueta: 'Equipos',
                     destino: 'gc-hub-mam',
-                    pantallas: ['gc-hub-mam', 'admin-equipos-gestion', 'gc-nuevo-equipo', 'gc-traspasos', 'gc-dashboard-equipos', 'gc-calendario-vencimientos',
+                    pantallas: ['gc-hub-mam', 'admin-equipos-gestion', 'gc-nuevo-equipo', 'gc-traspasos', 'gc-prestamos', 'gc-dashboard-equipos', 'gc-calendario-vencimientos',
                         'gc-puesta-marcha', 'gc-verificacion-temperatura', 'gc-verificacion-caudal', 'gc-verif-equipos-campo', 'gc-verif-mau', 'gc-lista-materiales', 'gc-archivo-fichas'],
                 },
                 {

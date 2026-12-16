@@ -5,6 +5,7 @@ import path from 'path';
 import { getConnection } from '../config/database.js';
 import sql from 'mssql';
 import { alcanceDe, exigirEquipoEnAlcance } from '../utils/alcanceEquipos.js';
+import prestamoEquipoService, { esSolicitudPrestamo } from '../services/prestamoEquipo.service.js';
 
 // Returns true if user can act on a request:
 // - Creator of the request
@@ -152,6 +153,16 @@ class UrsController {
                 }
             }
 
+            // Préstamo temporal de equipo: se revisa antes de crearla (equipo prestable, días dentro del máximo, sedes conocidas).
+            if (esSolicitudPrestamo(parsedDatos)) {
+                try {
+                    await prestamoEquipoService.validarSolicitud(parsedDatos);
+                } catch (e) {
+                    if (e.statusCode) return res.status(e.statusCode).json({ error: e.message });
+                    throw e;
+                }
+            }
+
             const solicitud = await ursService.createRequest(id_tipo, id_solicitante, parsedDatos, prioridad, area_actual, observaciones, req.files);
             res.status(201).json(solicitud);
         } catch (error) {
@@ -232,9 +243,27 @@ class UrsController {
                 }
             }
 
+            // Préstamo temporal: al aprobarlo Gestión de Calidad empieza el préstamo (el equipo pasa a quien lo recibe). Si no
+            // se puede (ej. el equipo ya está prestado), la solicitud no cambia de estado y se explica por qué.
+            if (estado === 'ACEPTADA') {
+                const pool = await getConnection();
+                const fila = (await pool.request().input('id', sql.Numeric(10, 0), id).query('SELECT datos_json FROM mae_solicitud WHERE id_solicitud = @id')).recordset[0];
+                let datosSol = {};
+                try { datosSol = JSON.parse(fila?.datos_json || '{}'); } catch { datosSol = {}; }
+                if (esSolicitudPrestamo(datosSol)) {
+                    try {
+                        await prestamoEquipoService.iniciarDesdeSolicitud(id, req.user, observaciones);
+                    } catch (e) {
+                        if (e.statusCode) return res.status(e.statusCode).json({ error: e.message });
+                        throw e;
+                    }
+                }
+            }
+
             const solicitud = await ursService.updateStatus(id, estado, idUsuario, observaciones);
             res.json(solicitud);
         } catch (error) {
+            logger.error('Error en UrsController.updateStatus:', error);
             res.status(500).json({ error: 'Error al actualizar estado' });
         }
     }

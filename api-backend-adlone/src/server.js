@@ -52,6 +52,7 @@ import ursInternaRoutes from './routes/ursInterna.routes.js';
 import informeLaboratorioRoutes from './routes/informeLaboratorio.routes.js';
 import exportacionesRoutes from './routes/exportaciones.routes.js';
 import revisionDocumentalRoutes from './routes/revisionDocumental.routes.js';
+import prestamoEquipoRoutes from './routes/prestamoEquipo.routes.js';
 import puestaMarchaRoutes from './routes/puestaMarcha.routes.js';
 import verificacionCaudalRoutes from './routes/verificacionCaudal.routes.js';
 import quejasApelacionesRoutes from './routes/quejasApelaciones.routes.js';
@@ -263,6 +264,7 @@ app.use('/api/health', healthRoutes);
 app.use('/api/catalogos', catalogosRoutes);
 app.use('/api/verificaciones-caudal', verificacionCaudalRoutes); // verificación intermedia sonda caudal (OI-FoGe-30)
 app.use('/api/puestas-marcha', puestaMarchaRoutes); // puestas en marcha de equipos (OI-FoGe-42)
+app.use('/api/prestamos-equipo', prestamoEquipoRoutes); // préstamos temporales de equipos (registro, devolución, máximo de días)
 app.use('/api/revision-documental', revisionDocumentalRoutes); // fechas de revisión documental de los formularios
 app.use('/api/calidad/quejas-apelaciones', quejasApelacionesRoutes); // G. Calidad → Calidad: quejas y apelaciones (datos en la base de ADLWeb)
 app.use('/api/calidad', calidadRoutes); // G. Calidad → Calidad: archivo de quejas cerradas, listado OI-FoGe-06 y auditorías internas (base ADL-One)

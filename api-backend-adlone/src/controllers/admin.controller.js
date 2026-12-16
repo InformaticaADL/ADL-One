@@ -1,5 +1,6 @@
 import adminService from '../services/admin.service.js';
 import logger from '../utils/logger.js';
+import sedeMuestreadorService from '../services/sedeMuestreador.service.js';
 
 export const adminController = {
     // --- MUESTREADORES ---
@@ -100,6 +101,18 @@ export const adminController = {
     },
 
     // --- ENTRENAMIENTO ---
+    setSedeMuestreador: async (req, res) => {
+        try {
+            if (!/^\d+$/.test(String(req.params.id))) return res.status(400).json({ success: false, message: 'Muestreador no válido' });
+            const data = await sedeMuestreadorService.asignar(req.params.id, req.body?.sede || null);
+            res.json({ success: true, data, message: data.sede_origen === 'ASIGNADA' ? 'Sede asignada' : 'La sede vuelve a calcularse según sus equipos' });
+        } catch (error) {
+            if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+            logger.error('Controller setSedeMuestreador error:', error);
+            res.status(500).json({ success: false, message: 'Error al asignar la sede' });
+        }
+    },
+
     setEntrenamiento: async (req, res) => {
         try {
             const { id } = req.params;

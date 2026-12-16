@@ -10,6 +10,7 @@ import {
     IconSchool,
     IconChartBar,
     IconAward,
+    IconMapPin,
 } from '@tabler/icons-react';
 
 import type { ColumnDef } from '@tanstack/react-table';
@@ -37,6 +38,7 @@ import { useNavStore } from '../../../store/navStore';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { useAuth } from '../../../contexts/AuthContext';
 import { RowActionsMenu, type RowAction } from '@/components/ui/row-actions-menu';
+import { SedeMuestreadorDialog, nombreSede, type SedeDeMuestreador } from '../components/SedeMuestreadorDialog';
 
 interface Props {
     onBack: () => void;
@@ -70,6 +72,8 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
     const [competenciasMuestreador, setCompetenciasMuestreador] = useState<{ id_muestreador: number; nombre_muestreador: string } | null>(null);
 
     const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+    // Muestreador al que se le asigna la sede (o se vuelve a la automática según sus equipos).
+    const [sedeDe, setSedeDe] = useState<SedeDeMuestreador | null>(null);
     const [isExporting, setIsExporting] = useState(false);
 
     const { showToast } = useToast();
@@ -303,6 +307,23 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
             cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.correo_electronico || '—'}</span>,
         },
         {
+            id: 'sede',
+            header: 'Sede',
+            accessorFn: (m) => m.sede_nombre || '~',
+            sortingFn: (a, b) => localeSort(a.getValue('sede'), b.getValue('sede')),
+            cell: ({ row }) => {
+                const m = row.original;
+                const detalle = (m.equipos_por_sede || []).map((e: { sede: string; n: number }) => `${e.n} ${e.sede}`).join(' · ');
+                if (!m.sede) return <span className="text-xs italic text-muted-foreground" title={detalle ? `Equipos: ${detalle}` : 'Sin equipos a cargo'}>Sin sede</span>;
+                return (
+                    <div title={m.sede_origen === 'ASIGNADA' ? 'Asignada a mano' : `Según sus equipos: ${detalle}`}>
+                        <p className="text-sm font-medium text-foreground">{nombreSede(m.sede_nombre)}</p>
+                        <p className="text-xs text-muted-foreground">{m.sede_origen === 'ASIGNADA' ? 'asignada' : 'según sus equipos'}</p>
+                    </div>
+                );
+            },
+        },
+        {
             id: 'estado',
             header: 'Estado',
             accessorFn: (m) => (m.habilitado === 'S' ? 0 : 1),
@@ -355,6 +376,12 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                         icon: <IconAward size={16} />,
                         onClick: () => { setCompetenciasMuestreador(m); setShowCompetenciasModal(true); },
                         hidden: !hasPermission('MU_COMPETENCIAS'),
+                    },
+                    {
+                        label: 'Asignar sede',
+                        icon: <IconMapPin size={16} />,
+                        onClick: () => setSedeDe(m),
+                        hidden: !hasPermission(['AI_MA_EDITAR_MUESTREADOR', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']),
                     },
                     {
                         label: 'Editar información',
@@ -586,6 +613,11 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                 onChanged={fetchData}
                 muestreador={competenciasMuestreador}
             />
+
+            {sedeDe && (
+                <SedeMuestreadorDialog muestreador={sedeDe} onCerrar={() => setSedeDe(null)}
+                    onGuardado={() => { setSedeDe(null); fetchData(); showToast({ type: 'success', message: 'Sede guardada' }); }} />
+            )}
 
             <SamplerDeactivationModal
                 opened={isConfirmModalOpen}

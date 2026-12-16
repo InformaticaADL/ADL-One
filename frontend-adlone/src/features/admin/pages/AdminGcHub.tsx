@@ -1,5 +1,6 @@
 import React from 'react';
-import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange, IconShieldLock, IconUsers } from '@tabler/icons-react';
+import { IconDeviceDesktop, IconSettings, IconChartBar, IconCalendarEvent, IconTemperature, IconArchive, IconCalendarCheck, IconPackageImport, IconPlayerPlay, IconDroplet, IconMessageReport, IconGavel, IconListDetails, IconClipboardCheck, IconClipboardList, IconFlask, IconDeviceAnalytics, IconChecklist, IconArrowsExchange,
+    IconClockShare, IconShieldLock, IconUsers } from '@tabler/icons-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
@@ -110,6 +111,13 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
             label: 'Traspaso de Equipos',
             icon: <IconArrowsExchange size={20} stroke={1.75} />,
             description: 'Fichas de entrega (OI-FoGe-36) de cada traspaso: completados o en proceso de firma. Nuevo traspaso con buscador de equipos.',
+            grupo: 'Equipos',
+        },
+        {
+            id: 'gc-prestamos',
+            label: 'Préstamos',
+            icon: <IconClockShare size={20} stroke={1.75} />,
+            description: 'Préstamos temporales de equipos entre muestreadores: registro, puestas en marcha, devolución y máximo de días.',
             grupo: 'Equipos',
         },
         {

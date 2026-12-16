@@ -17,6 +17,8 @@ import MuestreadorDeactivationForm from '../components/MuestreadorDeactivationFo
 import EquipoActivationForm from '../components/EquipoActivationForm';
 import EquipoBajaForm from '../components/EquipoBajaForm';
 import EquipoTraspasoForm from '../components/EquipoTraspasoForm';
+import PrestamoEquipoForm from '../components/PrestamoEquipoForm';
+import { faltantesPrestamo } from '../utils/prestamoFaltantes';
 import NuevoEquipoForm from '../components/NuevoEquipoForm';
 import ReporteProblemaForm from '../components/ReporteProblemaForm';
 import VigenciaExtensionForm from '../components/VigenciaExtensionForm';
@@ -26,6 +28,7 @@ import { useToast } from '../../../contexts/ToastContext';
 
 // Memoize sub-forms to prevent heavy parent re-renders when local state changes
 const MemoizedEquipoTraspasoForm = React.memo(EquipoTraspasoForm);
+const MemoizedPrestamoEquipoForm = React.memo(PrestamoEquipoForm);
 const MemoizedMuestreadorDeactivationForm = React.memo(MuestreadorDeactivationForm);
 const MemoizedEquipoActivationForm = React.memo(EquipoActivationForm);
 const MemoizedEquipoBajaForm = React.memo(EquipoBajaForm);
@@ -55,6 +58,8 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
     const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null);
     const [priority, setPriority] = useState('MEDIA');
     const [observations, setObservations] = useState('');
+    // Después de intentar enviar se marca lo que falta (en vez de deshabilitar el botón sin decir por qué).
+    const [intentoEnvio, setIntentoEnvio] = useState(false);
     const [files, setFiles] = useState<File[]>([]);
     const [subFormData, setSubFormData] = useState<any>(null);
 
@@ -104,6 +109,12 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
                 if (d.traspaso_de.includes('UBICACION') && !d.id_centro_destino) return 'Selecciona la nueva ubicación destino.';
                 if (d.traspaso_de.includes('RESPONSABLE') && !d.id_muestreador_destino) return 'Selecciona el nuevo responsable destino.';
                 break;
+            case 'PRESTAMO_EQUIPO':
+                if (!d.id_equipo) return 'Selecciona el equipo que se presta.';
+                if (!d.id_muestreador_destino) return 'Selecciona el muestreador que recibe el equipo.';
+                if (!d.dias) return 'Indica los días de préstamo.';
+                if (!String(d.motivo || '').trim()) return 'Escribe el motivo del préstamo.';
+                break;
             case 'NUEVO_EQUIPO':
                 if (!d.nombre_equipo?.trim()) return 'Ingresa el nombre descriptivo del equipo.';
                 if (!d.tipo_equipo) return 'Selecciona la categoría del equipo.';
@@ -152,8 +163,14 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
 
     const handleSubmit = async () => {
         if (!selectedTypeId) return;
-        if (!observations.trim()) {
-            showToast({ type: 'warning', message: 'Las observaciones son obligatorias.' });
+        setIntentoEnvio(true);
+        const esPrestamo = /pr[ée]stamo/i.test(selectedType?.nombre || '');
+        const faltan = [
+            ...(esPrestamo ? faltantesPrestamo(subFormData) : []),
+            ...(observations.trim().length < 15 ? ['observaciones (mínimo 15 letras)'] : []),
+        ];
+        if (faltan.length) {
+            showToast({ type: 'warning', message: `Faltan datos obligatorios: ${faltan.join(', ')}.` });
             return;
         }
 
@@ -186,7 +203,9 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
             }, 1500);
         } catch (error) {
             console.error(error);
-            showToast({ type: 'error', message: 'Error al crear la solicitud' });
+            // El servidor explica por qué no se pudo (ej. el equipo ya está prestado o faltan datos del préstamo).
+            const msg = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+            showToast({ type: 'error', message: msg || 'Error al crear la solicitud' });
             setIsSubmitting(false);
         }
     };
@@ -315,6 +334,11 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
                                     <MemoizedEquipoBajaForm
                                         onDataChange={setSubFormData}
                                     />
+                                ) : /pr[ée]stamo/i.test(selectedType?.nombre || '') ? (
+                                    <MemoizedPrestamoEquipoForm
+                                        intento={intentoEnvio}
+                                        onDataChange={setSubFormData}
+                                    />
                                 ) : selectedType?.id_tipo === 3 || selectedType?.nombre?.includes('Traspaso de Equipo') ? (
                                     <MemoizedEquipoTraspasoForm
                                         onDataChange={setSubFormData}
@@ -351,12 +375,13 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
                     {/* Section 3: Observations & Files */}
                     {!!selectedTypeId && (
                         <div className="flex flex-col gap-4">
-                            <Field label="Observaciones *" hint="Explique brevemente los detalles de su solicitud">
+                            <Field label="Observaciones *" hint="Explique brevemente los detalles de su solicitud" error={intentoEnvio && observations.trim().length < 15 ? 'Escriba al menos 15 letras en las observaciones.' : undefined}>
                                 <Textarea
                                     placeholder="Detalle su solicitud aquí..."
                                     value={observations}
                                     onChange={(e) => setObservations(e.target.value)}
                                     rows={3}
+                                    className={intentoEnvio && observations.trim().length < 15 ? 'border-destructive focus-visible:ring-destructive' : undefined}
                                 />
                             </Field>
 
@@ -412,7 +437,7 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
                             </Button>
                             <Button
                                 onClick={handleSubmit}
-                                disabled={isSubmitting || !selectedTypeId || !observations.trim()}
+                                disabled={isSubmitting || !selectedTypeId}
                             >
                                 {isSubmitting ? (
                                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
@@ -429,11 +454,12 @@ const NewRequestPage: React.FC<NewRequestPageProps> = ({ onBack }) => {
     );
 };
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
     return (
         <div>
             <span className="mb-1 block text-[13px] font-semibold">{label}</span>
             {children}
+            {error && <span className="mt-0.5 block text-[12px] font-medium text-destructive">{error}</span>}
             {hint && <span className="mt-0.5 block text-[11px] text-muted-foreground">{hint}</span>}
         </div>
     );

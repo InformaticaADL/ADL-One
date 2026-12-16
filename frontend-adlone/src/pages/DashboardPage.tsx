@@ -34,6 +34,7 @@ import { areaRutaPorId, esPantallaContrataciones, ID_CONTRATACIONES_MA } from '.
 import { GcNuevoEquipoPage } from '../features/admin/pages/GcNuevoEquipoPage';
 import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
 import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
+import { GcPrestamosPage } from '../features/admin/pages/GcPrestamosPage';
 import { GcVerificacionCaudalPage } from '../features/admin/pages/GcVerificacionCaudalPage';
 import { GcRevisionDocumentalPage } from '../features/admin/pages/GcRevisionDocumentalPage';
 import { GcDocumentosProtegidosPage } from '../features/admin/pages/GcDocumentosProtegidosPage';
@@ -181,6 +182,11 @@ const DashboardPage = () => {
         if (activeSubmodule === 'gc-traspasos') return (
             <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_EQUIPOS']}>
                 <GcTraspasosPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
+            </ProtectedContent>
+        );
+        if (activeSubmodule === 'gc-prestamos') return (
+            <ProtectedContent permission={['MA_A_GEST_EQUIPO', 'GC_ACCESO', 'GC_EQUIPOS', 'GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD', 'AI_MA_SOLICITUDES']}>
+                <GcPrestamosPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
             </ProtectedContent>
         );
         if (activeSubmodule === 'gc-puesta-marcha') return (

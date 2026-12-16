@@ -1,3 +1,4 @@
+import { PrestamoDetalle } from './PrestamoDetalle';
 import { ursService, type VerificacionEquipo } from '../../../services/urs.service';
 import { useAuth } from '../../../contexts/AuthContext';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
@@ -351,6 +352,8 @@ const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request, onRequ
                                 </div>
                             )}
                         </>
+                    ) : dj._form_type === 'PRESTAMO_EQUIPO' ? (
+                        <PrestamoDetalle dj={dj} fechaSolicitud={request.fecha_creacion} observaciones={request.observaciones} />
                     ) : (request.id_tipo === 3 || dj._form_type === 'TRASPASO_EQUIPO') ? (
                         <>
                             <div className="flex flex-col gap-1 rounded-lg border border-success/30 bg-success/5 p-3">
