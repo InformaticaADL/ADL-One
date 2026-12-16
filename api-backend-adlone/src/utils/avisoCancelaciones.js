@@ -34,11 +34,12 @@ export const avisarCancelaciones = async () => {
         // Se marcan antes de enviar: un fallo del correo no debe repetirlo cada 20 segundos.
         const marcadas = (await pool.request().query(`
             UPDATE TOP (50) App_Ma_Cancelacion SET avisada = 1
-            OUTPUT INSERTED.id_cancelacion, INSERTED.lote, CASE WHEN INSERTED.deshecha_en IS NULL THEN 0 ELSE 1 END AS deshecha
+            OUTPUT INSERTED.id_cancelacion, INSERTED.lote, INSERTED.deshecha_por, CASE WHEN INSERTED.deshecha_en IS NULL THEN 0 ELSE 1 END AS deshecha
             WHERE avisada = 0 AND (origen = 'APP' OR deshecha_por = 'Muestreo subido desde terreno')`)).recordset;
         const grupos = new Map();
         for (const m of marcadas) {
-            const clave = `${m.lote}|${m.deshecha}`;
+            // Un correo por cancelación; al deshacer, uno solo por persona aunque los puntos vengan de cancelaciones distintas
+            const clave = m.deshecha ? `deshecha|${m.deshecha_por}` : m.lote;
             if (!grupos.has(clave)) grupos.set(clave, { deshecha: !!m.deshecha, ids: [] });
             grupos.get(clave).ids.push(Number(m.id_cancelacion));
         }
