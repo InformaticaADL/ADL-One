@@ -98,6 +98,8 @@ export interface DocumentoContratacion {
     tamano: number;
     fecha_subida: string;
     subido_por: string | null;
+    /** CARGA = escaneo (solo el documento, sin copia digital); SUBIDO = documento subido; ESCANEO = escaneado con el celular. */
+    origen?: string | null;
 }
 
 /** Una ficha registrada de un formulario Rhu, en cualquier proceso (para «Fichas registradas» en Fichas). */
@@ -175,7 +177,7 @@ export const contratacionesService = {
         const fd = new FormData();
         Object.entries(decision).forEach(([k, v]) => { if (v) fd.append(k, v); });
         fd.append('archivo', archivo);
-        return (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/documento`, fd, { timeout: 0 })).data.data as {
+        return (await apiClient.post(`${BASE}/${id}/formularios/${codigo}/documento`, fd, { timeout: 0, headers: { 'Content-Type': 'multipart/form-data' } })).data.data as {
             proceso: ContratacionDetalle; documentos: DocumentoContratacion[];
         };
     },
@@ -197,7 +199,7 @@ export const contratacionesService = {
         fd.append('paso', String(paso));
         fd.append('codigo', codigo);
         fd.append('archivo', archivo);
-        return (await apiClient.post(`${BASE}/${id}/documentos`, fd, { timeout: 0 })).data.data as DocumentoContratacion[];
+        return (await apiClient.post(`${BASE}/${id}/documentos`, fd, { timeout: 0, headers: { 'Content-Type': 'multipart/form-data' } })).data.data as DocumentoContratacion[];
     },
     /** Escanear el documento firmado con el celular: crea la sesión y entrega el QR. */
     escaneo: async (id: number, paso: number, codigo: string, titulo: string) =>
@@ -229,11 +231,14 @@ export const contratacionesService = {
     crearRegistrado: async (cuerpo: { id_area: string; nombre: string; rut?: string; correo?: string }) =>
         (await apiClient.post(`${BASE}/registrado`, cuerpo)).data.data as ContratacionDetalle,
     importarRegistrados: async () => (await apiClient.post(`${BASE}/importar-registrados`)).data.data as { agregados: number },
+    /** Una hoja de la carga en tamaño grande (blob JPEG). */
+    imagenHojaCarga: async (id: number, token: string, hoja: number) =>
+        (await apiClient.get(`${BASE}/${id}/documentos/carga/${token}/hoja/${hoja}`, { responseType: 'blob' })).data as Blob,
     /** Carga por código: sube varias fotos o PDF y devuelve el token para seguir el avance. */
     iniciarCarga: async (id: number, archivos: File[]) => {
         const fd = new FormData();
         archivos.forEach((a) => fd.append('archivos', a));
-        return (await apiClient.post(`${BASE}/${id}/documentos/carga`, fd, { timeout: 0 })).data.data as { token: string };
+        return (await apiClient.post(`${BASE}/${id}/documentos/carga`, fd, { timeout: 0, headers: { 'Content-Type': 'multipart/form-data' } })).data.data as { token: string };
     },
     estadoCarga: async (id: number, token: string) =>
         (await apiClient.get(`${BASE}/${id}/documentos/carga/${token}`)).data.data as EstadoCarga,

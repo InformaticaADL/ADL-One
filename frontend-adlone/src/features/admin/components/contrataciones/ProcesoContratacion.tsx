@@ -873,6 +873,11 @@ export const ProcesoContratacion: React.FC<{
     const [subiendo, setSubiendo] = useState(false);
     const [verDoc, setVerDoc] = useState<DocumentoContratacion | null>(null);
     const [verExpediente, setVerExpediente] = useState(false);
+    // Documento que se va a eliminar desde el expediente (pide confirmación).
+    const [aEliminarExp, setAEliminarExp] = useState<DocumentoContratacion | null>(null);
+    const [eliminandoExp, setEliminandoExp] = useState(false);
+    // Documentos de un formulario desde su fila de la ruta (Calidad puede eliminarlos desde ahí).
+    const [docsFila, setDocsFila] = useState<{ paso: number; codigo: string } | null>(null);
     const [descargando, setDescargando] = useState(false);
     // Escanear el documento firmado con el celular (QR).
     const [escaneando, setEscaneando] = useState(false);
@@ -1080,7 +1085,8 @@ export const ProcesoContratacion: React.FC<{
     const enMonitoreo = p.estado === 'EN_MONITOREO';
     // Persona que ya trabajaba (registro previo): sin formularios llenados; sus documentos se cargan desde el papel.
     const previo = p.origen === 'REGISTRO_PREVIO';
-    const puedeCargar = previo && p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
+    // Carga por código: solo Gestión de Calidad, en cualquier proceso (una hoja por formulario según el código impreso).
+    const puedeCargar = p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
     const pasoSel = sel ? PASOS_RUTA.find((x) => x.n === sel.paso) : undefined;
     const pasoActual = PASOS_RUTA.find((x) => x.n === p.paso_actual);
     const pasosRuta = PASOS_RUTA.filter((x) => !pasoSaltado(x, area));
@@ -1101,6 +1107,22 @@ export const ProcesoContratacion: React.FC<{
     const formulariosRuta = pasosRuta.flatMap((x) => formulariosDelPaso(x, area).map((c) => ({ paso: x.n, codigo: c })));
     const conDocumento = formulariosRuta.filter((f) => docsDe(f.paso, f.codigo).length > 0).length;
     const abrirFormulario = (paso: number, cod: string) => { abrir(p, paso, cod); setEditor(true); };
+    // Un formulario que vino de un escaneo se guarda solo como documento: no tiene ficha digital.
+    const esEscaneo = (paso: number, cod: string) => docsDe(paso, cod).some((d) => d.origen === 'CARGA');
+    // Ver el documento cargado de un formulario desde su fila (el más reciente), sin abrir la ficha.
+    const verDocumentoFila = (paso: number, cod: string) => {
+        const ultimo = docsDe(paso, cod).sort((a, b) => b.version - a.version)[0];
+        if (!ultimo) return;
+        abrir(p, paso, cod);
+        setVerDoc(ultimo);
+    };
+    // Formulario ya completado: si viene de un escaneo, se abre directo el documento original (no hay ficha digital que ver).
+    const abrirCompletado = (paso: number, cod: string) => {
+        const escaneo = docsDe(paso, cod).filter((d) => d.origen === 'CARGA').sort((a, b) => b.version - a.version)[0];
+        if (!escaneo) return abrirFormulario(paso, cod);
+        abrir(p, paso, cod);
+        setVerDoc(escaneo);
+    };
     const alternarPaso = (n: number) => setPasosAbiertos((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]));
 
     // Paso 7: el cargo tiene evaluaciones teóricas y prácticas y la base guarda la elección.
@@ -1169,7 +1191,18 @@ export const ProcesoContratacion: React.FC<{
                         <IconUpload size={14} /> Subir documento
                     </Button>
                 ) : null}
-                <Button size="sm" variant={editable ? 'default' : 'outline'} onClick={() => abrirFormulario(paso, cod)} className="shrink-0">
+                {nDocs > 0 && (
+                    <Button size="sm" variant="outline" onClick={() => verDocumentoFila(paso, cod)} className="shrink-0" title="Ver el documento cargado">
+                        <IconEye size={14} /> Ver documento
+                    </Button>
+                )}
+                {puedeCargar && nDocs > 0 && (
+                    <Button size="sm" variant="outline" onClick={() => setDocsFila({ paso, codigo: cod })} className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        title="Ver los documentos de este formulario y eliminar el que sobre">
+                        <IconTrash size={14} /> Eliminar documento
+                    </Button>
+                )}
+                <Button size="sm" variant={editable ? 'default' : 'outline'} onClick={() => (editable ? abrirFormulario(paso, cod) : abrirCompletado(paso, cod))} className="shrink-0">
                     {editable ? <><IconEdit size={14} /> {g ? 'Continuar' : 'Llenar'}</> : previo && !g ? <><IconUpload size={14} /> Documento</> : <><IconEye size={14} /> Abrir</>}
                 </Button>
             </li>
@@ -1408,7 +1441,8 @@ export const ProcesoContratacion: React.FC<{
                                     </p>
                                 )}
                                 {/* Un registro previo sin datos va directo a su documento; el formulario vacío no aporta. */}
-                                {!(previo && !guardado && sel.paso !== p.paso_actual) && (
+                                {/* Escaneo completado: solo el documento firmado (abajo), sin la ficha digital vacía. */}
+                                {!(previo && !guardado && sel.paso !== p.paso_actual) && !(guardado?.estado === 'COMPLETO' && esEscaneo(sel.paso, sel.codigo)) && (
                                     <fieldset disabled={bloqueado || ocupado} className="flex flex-col gap-3">
                                         {sel.codigo === 'Rhu-43' ? <FormRhu43 d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
                                             : sel.codigo === 'Rhu-02' ? <FormRhu02 d={datos} set={set} />
@@ -1555,6 +1589,55 @@ export const ProcesoContratacion: React.FC<{
                     onCerrar={() => setCargando(false)} onCambios={recargarProceso} />
             )}
 
+            {/* Documentos de un formulario, desde su fila de la ruta: se puede eliminar cada uno (pide confirmación). */}
+            <Dialog open={!!docsFila} onOpenChange={(o) => { if (!o) setDocsFila(null); }}>
+                <DialogContent className="shadcn-scope sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Documentos · {docsFila ? (NOMBRE_RHU[docsFila.codigo] ?? docsFila.codigo) : ''}</DialogTitle>
+                        <DialogDescription>Estos son los documentos cargados de este formulario. Puede eliminar cualquiera de ellos.</DialogDescription>
+                    </DialogHeader>
+                    <ul className="divide-y divide-border rounded-md border border-border">
+                        {docsFila && docsDe(docsFila.paso, docsFila.codigo).map((d) => (
+                            <li key={d.id_documento} className="flex items-center gap-2 px-3 py-2 text-xs">
+                                <IconFileText size={15} className="shrink-0 text-primary" />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate font-medium">{d.archivo}</span>
+                                    <span className="block text-muted-foreground">{fechaCorta(d.fecha_subida)}{d.subido_por ? ` · ${d.subido_por}` : ''} · {tamanoLegible(d.tamano)}</span>
+                                </span>
+                                <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" aria-label={`Eliminar ${d.archivo}`}
+                                    onClick={() => { setDocsFila(null); setAEliminarExp(d); }}>
+                                    <IconTrash size={14} /> Eliminar
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                </DialogContent>
+            </Dialog>
+
+            {/* Confirmar la eliminación de un documento del expediente. */}
+            <Dialog open={!!aEliminarExp} onOpenChange={(o) => { if (!o && !eliminandoExp) setAEliminarExp(null); }}>
+                <DialogContent className="shadcn-scope sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>¿Eliminar este documento?</DialogTitle>
+                        <DialogDescription>
+                            {aEliminarExp?.archivo} se quita del proceso. El formulario vuelve a quedar sin documento y no se puede deshacer.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-end gap-2">
+                        <Button variant="outline" disabled={eliminandoExp} onClick={() => setAEliminarExp(null)}>Cancelar</Button>
+                        <Button variant="destructive" disabled={eliminandoExp} onClick={async () => {
+                            if (!aEliminarExp) return;
+                            setEliminandoExp(true);
+                            try { await eliminarDocumento(aEliminarExp); setAEliminarExp(null); }
+                            catch { /* el aviso de error ya lo muestra eliminarDocumento; el diálogo queda abierto para reintentar */ }
+                            finally { setEliminandoExp(false); }
+                        }}>
+                            <IconTrash size={15} /> {eliminandoExp ? 'Eliminando…' : 'Eliminar'}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
             {/* Expediente: todos los documentos de la carpeta del proceso, por paso, y la descarga en ZIP. */}
             <Dialog open={verExpediente} onOpenChange={setVerExpediente}>
                 <DialogContent className="shadcn-scope max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -1586,6 +1669,12 @@ export const ProcesoContratacion: React.FC<{
                                                 <Button size="sm" variant="outline" onClick={() => { abrir(p, d.paso, d.codigo); setVerDoc(d); setVerExpediente(false); }}>
                                                     <IconEye size={14} /> Ver
                                                 </Button>
+                                                {puedeCargar && (
+                                                    <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" title="Eliminar este documento" aria-label={`Eliminar ${d.archivo}`}
+                                                        onClick={() => setAEliminarExp(d)}>
+                                                        <IconTrash size={14} />
+                                                    </Button>
+                                                )}
                                             </li>
                                         ))}
                                     </ul>

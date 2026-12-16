@@ -70,7 +70,7 @@ export const codigosEnTexto = (texto) => {
 
 // Línea del encabezado: «CÓDIGO: OI-FoGe/Rhu-16(…)». El cuerpo de algunos formularios cita otros códigos
 // («FoGe/Rhu-08/22/23» en el Rhu-09), por eso solo cuenta el código de la línea que dice CÓDIGO u «OI-FoGe».
-const LINEA_ENCABEZADO = /C\W?[OÓÒ0]\W?D\W?[I1l|]\W?G\W?[O0]|O\s*[I1l|]\s*[-–—]\s*F\s*[o0]\s*G\s*e/i;
+const LINEA_ENCABEZADO = /C\W?[OÓÒ0]\W?D\W?[I1l|]\W?G\W?[O0]|O\s*[I1l|]\s*[-–—]\s*F\s*[o0]\s*G\s*e|F\s*[o0]\s*G\s*e\s*[/-]\s*R\s*[hn]\s*u/i;
 
 /** Código del encabezado de una hoja (16 para «OI-FoGe/Rhu-16»), o null si no se ve. */
 export const codigoEncabezado = (texto) => {
@@ -115,7 +115,20 @@ const ANCHO_HOJA = 2000;
  * llevada a ANCHO_HOJA px de ancho, y las posiciones de `palabras` (centro de cada palabra) están en sus píxeles. La usa la
  * carga por código para saber a qué formulario va la hoja y dónde está cada cosa (firmas, huellas).
  */
-export const leerHoja = async (buffer) => {
+/** Imagen girada `grados` (90 o 270) como PNG. */
+const girarImagen = (img, grados) => {
+    const giroRecto = grados % 180 !== 0;
+    const lienzo = createCanvas(giroRecto ? img.height : img.width, giroRecto ? img.width : img.height);
+    const ctx = lienzo.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+    ctx.translate(lienzo.width / 2, lienzo.height / 2);
+    ctx.rotate((grados * Math.PI) / 180);
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    return lienzo.toBuffer('image/png');
+};
+
+export const leerHoja = async (buffer, { girar = true } = {}) => {
     const w = await lector();
     const original = await loadImage(buffer);
     const escala = Math.min(2.5, ANCHO_HOJA / original.width);
@@ -132,6 +145,14 @@ export const leerHoja = async (buffer) => {
         .map((x) => ({ texto: x.text, x: (x.bbox.x0 + x.bbox.x1) / 2, y: (x.bbox.y0 + x.bbox.y1) / 2, conf: x.confidence }));
     // El código se busca primero en el texto de la hoja entera; si no aparece, en la franja de arriba agrandada.
     const codigo = codigoEncabezado(data.text) ?? await codigoDeImagen(w, original);
+    // Hoja girada (escaneada de lado): sin código, se prueba el encabezado girado. Si aparece, la hoja se endereza.
+    if (codigo === null && girar) {
+        for (const grados of [90, 270, 180]) {
+            const girada = girarImagen(original, grados);
+            const cod = await leerHoja(girada, { girar: false });
+            if (cod.codigo !== null) return { ...cod, enderezada: girada, rotacion: grados };
+        }
+    }
     return { imagen, ancho, alto, codigo, palabras };
 };
 

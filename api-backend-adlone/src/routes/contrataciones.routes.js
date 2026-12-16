@@ -115,6 +115,14 @@ router.get('/:id/documentos/carga/:token', permiso, manejar(async (req, res) => 
     if (!tokenCarga(req.params.token)) return errorResponse(res, 'Carga no válida', 400);
     return successResponse(res, cargaCodigoService.estado(req.params.token, req.params.id, req.user));
 }, 'No se pudo leer la carga'));
+// Una hoja de la carga en tamaño grande (para verla al asignarla).
+router.get('/:id/documentos/carga/:token/hoja/:n', permiso, manejar(async (req, res) => {
+    if (!tokenCarga(req.params.token) || !/^d+$/.test(String(req.params.n))) return errorResponse(res, 'Hoja no válida', 400);
+    const jpeg = await cargaCodigoService.imagenHoja(req.params.token, req.params.id, req.params.n, req.user);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(jpeg);
+}, 'No se pudo abrir la hoja'));
 router.post('/:id/documentos/carga/:token/asignar', permiso, manejar(async (req, res) => {
     if (!tokenCarga(req.params.token) || !codigoValido(req.body?.codigo)) return errorResponse(res, 'Datos no válidos', 400);
     return successResponse(res, await cargaCodigoService.asignar(req.params.token, req.params.id, req.body.hojas, req.body.codigo, req.user), 'Hojas asignadas');

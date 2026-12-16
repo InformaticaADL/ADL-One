@@ -75,7 +75,7 @@ const exigirDocumentos = async (pool) => {
 };
 
 const documentosDe = async (pool, id) => (await pool.request().input('id', sql.Int, Number(id)).query(`
-    SELECT d.id_documento, d.paso, d.codigo, d.instancia, d.version, d.nombre_original, d.tipo_mime, d.tamano, d.ruta,
+    SELECT d.id_documento, d.paso, d.codigo, d.instancia, d.version, d.nombre_original, d.tipo_mime, d.tamano, d.ruta, d.origen,
            CONVERT(VARCHAR(19), d.fecha_subida, 120) AS fecha_subida, u.nombre_usuario AS subido_por
     FROM ${TD} d LEFT JOIN mae_usuario u ON u.id_usuario = d.id_usuario
     WHERE d.id_contratacion = @id ORDER BY d.paso, d.instancia, d.codigo, d.version`)).recordset;

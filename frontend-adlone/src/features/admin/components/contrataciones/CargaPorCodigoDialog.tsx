@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IconFileUpload, IconCheck, IconAlertTriangle, IconTrash, IconX, IconFingerprint } from '@tabler/icons-react';
+import { IconFileUpload, IconCheck, IconAlertTriangle, IconTrash, IconX, IconFingerprint, IconZoomIn } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -33,6 +33,18 @@ export const CargaPorCodigoDialog: React.FC<{
     const [carga, setCarga] = useState<EstadoCarga | null>(null);
     const [enviando, setEnviando] = useState(false);
     const [elegidas, setElegidas] = useState<number[]>([]);
+    // Hoja abierta en grande (para leer su código o sus datos antes de asignarla).
+    const [ampliada, setAmpliada] = useState<{ hoja: number; url: string } | null>(null);
+    const verGrande = async (hoja: number) => {
+        if (!token) return;
+        try {
+            const blob = await api.imagenHojaCarga(idContratacion, token, hoja);
+            setAmpliada({ hoja, url: URL.createObjectURL(blob) });
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e) || 'No se pudo abrir la hoja' });
+        }
+    };
+    const cerrarAmpliada = () => { if (ampliada) URL.revokeObjectURL(ampliada.url); setAmpliada(null); };
     const [destino, setDestino] = useState('');
     const input = useRef<HTMLInputElement>(null);
     const avisados = useRef(0);
@@ -96,14 +108,16 @@ export const CargaPorCodigoDialog: React.FC<{
     const avance = carga?.total ? Math.round((carga.leidas / carga.total) * 100) : 0;
 
     return (
-        <Dialog open onOpenChange={(o) => { if (!o && !enviando) onCerrar(); }}>
-            <DialogContent className="shadcn-scope max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <Dialog open onOpenChange={(o) => { if (!o && !enviando && !leyendo) onCerrar(); }}>
+            {/* Mientras lee y guarda las hojas, la ventana no se cierra: ni con clic afuera, ni con Esc, ni con la X. */}
+            <DialogContent className="shadcn-scope max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={!leyendo}
+                onInteractOutside={(e) => { if (leyendo || enviando) e.preventDefault(); }}
+                onEscapeKeyDown={(e) => { if (leyendo || enviando) e.preventDefault(); }}>
                 <DialogHeader>
                     <DialogTitle>Cargar documentos · {nombre}</DialogTitle>
                     <DialogDescription>
                         Suba las fotos o PDF de sus formularios firmados, en cualquier orden. Cada hoja se reconoce por el código impreso
-                        (OI-FoGe-Rhu-XX) y va a su formulario. Las firmas y huellas se pasan a la copia digital de ese formulario; no se guardan
-                        como firma de nadie.
+                        (OI-FoGe-Rhu-XX) y va a su formulario. Si son escaneos, solo se guarda el documento de sus hojas. Si es un PDF con texto, además se pasan las firmas y huellas a la copia digital; nunca se guardan como firma de nadie.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -136,7 +150,7 @@ export const CargaPorCodigoDialog: React.FC<{
                             </ul>
                         )}
                         <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={onCerrar}>Cancelar</Button>
+                            {!enviando && <Button variant="outline" onClick={onCerrar}>Cancelar</Button>}
                             <Button disabled={!archivos.length || enviando} onClick={iniciar}>
                                 <IconFileUpload size={15} /> {enviando ? 'Subiendo…' : `Leer y repartir (${archivos.length})`}
                             </Button>
@@ -149,10 +163,18 @@ export const CargaPorCodigoDialog: React.FC<{
                         <span className="text-sm font-medium">
                             {carga?.estado === 'GUARDANDO' ? 'Guardando los formularios…' : carga?.total ? `Leyendo hoja ${Math.min(carga.leidas + 1, carga.total)} de ${carga.total}…` : 'Preparando las hojas…'}
                         </span>
-                        <div className="h-2 overflow-hidden rounded-full bg-muted">
-                            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${carga?.estado === 'GUARDANDO' ? 100 : avance}%` }} />
+                        <div className="relative h-2 overflow-hidden rounded-full bg-muted">
+                            {/* Sin total todavía: barra que va y viene. Con el total: avance real, con un brillo que se mueve. */}
+                            {!carga?.total && carga?.estado !== 'GUARDANDO' ? (
+                                <div className="barra-indeterminada absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
+                            ) : (
+                                <div className="relative h-full overflow-hidden rounded-full bg-primary transition-all duration-500"
+                                    style={{ width: `${carga?.estado === 'GUARDANDO' ? 100 : avance}%` }}>
+                                    <div className="barra-indeterminada absolute inset-y-0 left-0 w-1/3 rounded-full bg-white/30" />
+                                </div>
+                            )}
                         </div>
-                        <span className="text-xs text-muted-foreground">Cada hoja toma unos segundos. Puede cerrar esta ventana: la carga sigue y los formularios quedan guardados.</span>
+                        <span className="text-xs text-muted-foreground">{leyendo ? 'Cada hoja toma unos segundos. Espere a que termine: no cierre esta ventana hasta que diga Listo.' : 'Cada hoja toma unos segundos.'}</span>
                     </div>
                 )}
 
@@ -190,7 +212,8 @@ export const CargaPorCodigoDialog: React.FC<{
                                     {carga.sinAsignar.map((s) => {
                                         const marcada = elegidas.includes(s.hoja);
                                         return (
-                                            <button key={s.hoja} type="button" aria-pressed={marcada}
+                                            <div key={s.hoja} className="relative">
+                                            <button type="button" aria-pressed={marcada}
                                                 onClick={() => setElegidas((e) => (marcada ? e.filter((x) => x !== s.hoja) : [...e, s.hoja]))}
                                                 className={cn('flex flex-col gap-1 rounded-md border p-1.5 text-left text-[11px] transition-colors',
                                                     marcada ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:bg-muted/50')}>
@@ -200,6 +223,12 @@ export const CargaPorCodigoDialog: React.FC<{
                                                 <span className="font-medium">Hoja {s.hoja}</span>
                                                 <span className="text-muted-foreground">{s.motivo}</span>
                                             </button>
+                                            <button type="button" title="Ver la hoja en grande" aria-label={`Ver la hoja ${s.hoja} en grande`}
+                                                onClick={() => verGrande(s.hoja)}
+                                                className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background">
+                                                <IconZoomIn size={15} />
+                                            </button>
+                                            </div>
                                         );
                                     })}
                                 </div>
@@ -229,6 +258,17 @@ export const CargaPorCodigoDialog: React.FC<{
                     </div>
                 )}
             </DialogContent>
+            {ampliada && (
+                <Dialog open onOpenChange={(o) => { if (!o) cerrarAmpliada(); }}>
+                    <DialogContent className="shadcn-scope max-w-4xl">
+                        <DialogHeader>
+                            <DialogTitle>Hoja {ampliada.hoja}</DialogTitle>
+                            <DialogDescription>Así se ve la hoja como se va a guardar (ya enderezada si venía girada).</DialogDescription>
+                        </DialogHeader>
+                        <img src={ampliada.url} alt={`Hoja ${ampliada.hoja} en grande`} className="max-h-[75vh] w-full rounded bg-white object-contain" />
+                    </DialogContent>
+                </Dialog>
+            )}
         </Dialog>
     );
 };

@@ -525,6 +525,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
     to { background-position: -200% 0; }
   }
 
+  /* Barra de avance sin total conocido (la carga por código está preparando las hojas): va y viene. */
+  .barra-indeterminada {
+    animation: barrido-indeterminada 1.3s ease-in-out infinite;
+  }
+  @keyframes barrido-indeterminada {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(300%); }
+  }
+
   /* AttachmentGroup: oculta la scrollbar del carril horizontal (queda con
      scroll funcional pero sin la barra nativa, como el resto de carruseles). */
   .scrollbar-none {

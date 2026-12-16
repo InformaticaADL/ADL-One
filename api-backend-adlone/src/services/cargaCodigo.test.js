@@ -20,13 +20,22 @@ test('la ruta del muestreador incluye sus formularios con su paso', () => {
     assert.ok(!ruta.has('Rhu-44')); // plan de Jefe de Terreno
 });
 
-test('cada hoja va al formulario de su código, las hojas sin código siguen al anterior y un formulario separado en la pila se junta', () => {
-    const { grupos, sinAsignar } = agrupar([{ codigo: 16 }, { codigo: 13 }, { codigo: null }, { codigo: 16 }, { codigo: null }], ruta);
+test('cada hoja va al formulario de su código y un formulario separado en la pila se junta', () => {
+    const { grupos, sinAsignar } = agrupar([{ codigo: 16 }, { codigo: 13 }, { codigo: 16 }], ruta);
     assert.deepEqual(grupos, [
-        { codigo: 'Rhu-16', hojas: [0, 3, 4] },
-        { codigo: 'Rhu-13', hojas: [1, 2] },
+        { codigo: 'Rhu-16', hojas: [0, 2] },
+        { codigo: 'Rhu-13', hojas: [1] },
     ]);
     assert.deepEqual(sinAsignar, []);
+});
+
+test('una hoja sin código no se pega a la anterior: queda sin asignar para elegir su formulario', () => {
+    const { grupos, sinAsignar } = agrupar([{ codigo: 16 }, { codigo: null }, { codigo: 13 }, { codigo: null }], ruta);
+    assert.deepEqual(grupos, [
+        { codigo: 'Rhu-16', hojas: [0] },
+        { codigo: 'Rhu-13', hojas: [2] },
+    ]);
+    assert.deepEqual(sinAsignar.map((x) => x.i), [1, 3]);
 });
 
 test('hojas sin código al inicio o de otro cargo quedan sin asignar con su motivo', () => {
@@ -37,8 +46,9 @@ test('hojas sin código al inicio o de otro cargo quedan sin asignar con su moti
 });
 
 test('hojas seguidas del mismo código forman un solo documento', () => {
-    const { grupos } = agrupar([{ codigo: 15 }, { codigo: 15 }, { codigo: null }], ruta);
-    assert.deepEqual(grupos, [{ codigo: 'Rhu-15', hojas: [0, 1, 2] }]);
+    const { grupos, sinAsignar } = agrupar([{ codigo: 15 }, { codigo: 15 }, { codigo: null }], ruta);
+    assert.deepEqual(grupos, [{ codigo: 'Rhu-15', hojas: [0, 1] }]);
+    assert.deepEqual(sinAsignar.map((x) => x.i), [2]);
 });
 
 // ── Ubicar la foto sobre el formato ─────────────────────────────────────────────────────────────────────────────────

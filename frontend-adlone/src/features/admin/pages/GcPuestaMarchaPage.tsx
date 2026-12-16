@@ -863,7 +863,7 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
                                         {p.puede_rellenar && (
                                             <>
                                                 <Button variant="outline" className="mt-1 w-fit gap-1.5" disabled={ocupado} onClick={() => onRellenar?.(p)}><IconEdit size={16} /> Rellenar en lugar del muestreador</Button>
-                                                <p className="text-xs text-muted-foreground">Si el muestreador no puede rellenarla, el Área Técnica la rellena aquí y después la firma.</p>
+                                                <p className="text-xs text-muted-foreground">Solo Informática puede rellenarla desde aquí, en respaldo.</p>
                                             </>
                                         )}
                                     </Ahora>
