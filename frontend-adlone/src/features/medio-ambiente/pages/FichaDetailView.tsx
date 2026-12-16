@@ -165,6 +165,26 @@ export const FichaDetailView = () => {
         setData(response.data.data || response.data);
     };
 
+    // Rehace el FoMa y las cadenas ya generadas con los datos que hay hoy (por ejemplo, tras corregir la temperatura o los equipos)
+    const [rehaciendo, setRehaciendo] = useState(false);
+    const rehacerDocumentos = async () => {
+        const idAgenda = Number(data?.ficha?.id_agendamam);
+        if (!idAgenda || rehaciendo) return;
+        if (!window.confirm('Se volverán a crear el FoMa y las cadenas de custodia ya generados de este muestreo, con los datos guardados hoy. ¿Continuar?')) return;
+        setRehaciendo(true);
+        try {
+            const r = await fichaService.regenerarDocumentos(idAgenda, { foma: true, cadena: true });
+            const fallos = [r?.data?.foma, r?.data?.cadena].filter((x) => x && x.ok === false).map((x) => x?.error || 'error desconocido');
+            if (fallos.length) showToast({ type: 'warning', message: `No se pudieron rehacer todos los documentos: ${fallos.join('; ')}` });
+            else showToast({ type: 'success', message: 'Documentos rehechos con los datos actuales' });
+            await recargarDocumentos();
+        } catch (e: any) {
+            showToast({ type: 'error', message: e?.response?.data?.message || 'No se pudieron rehacer los documentos' });
+        } finally {
+            setRehaciendo(false);
+        }
+    };
+
     useEffect(() => {
         setFomaYaEnviado(null);
         if (!selectedFichaId || !selectedCorrelativo) return;
@@ -1229,6 +1249,18 @@ export const FichaDetailView = () => {
                                         </Button>
                                         <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('visita')}>
                                             {generandoFoma === 'visita' ? 'Generando...' : 'Uno con todos los puntos'}
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {Number(data?.ficha?.id_agendamam) > 0 && (
+                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
+                                    <span className="text-[13px] font-semibold text-foreground">Rehacer los documentos</span>
+                                    <span className="text-xs text-muted-foreground">Vuelve a crear el FoMa y las cadenas de custodia ya generados con los datos guardados hoy. Úselo si se corrigió la temperatura, los equipos u otro dato después de generarlos.</span>
+                                    <div>
+                                        <Button size="sm" variant="outline" disabled={rehaciendo} onClick={rehacerDocumentos}>
+                                            {rehaciendo ? 'Rehaciendo...' : 'Rehacer documentos'}
                                         </Button>
                                     </div>
                                 </div>
