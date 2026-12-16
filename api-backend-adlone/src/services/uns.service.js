@@ -299,6 +299,14 @@ class UnsService {
                     titulo: 'Consulta de Ficha',
                     mensaje: '{{usuario_accion}} realizó una consulta técnica sobre el servicio #{{correlativo}}.'
                 },
+                'AVISO_CANCELACION_TERRENO': {
+                    titulo: 'Cancelado en terreno',
+                    mensaje: '{{PERSONA}} canceló {{CANTIDAD}} en {{CENTRO}}: {{PUNTOS}}'
+                },
+                'AVISO_CANCELACION_DESHECHA': {
+                    titulo: 'Cancelación deshecha',
+                    mensaje: '{{CANTIDAD}} en {{CENTRO}} vuelven a estar activos: {{PUNTOS}}'
+                },
                 'AVISO_CANCELACION_NUEVA': {
                     titulo: 'Cancelación de Muestreo',
                     mensaje: '{{usuario_accion}} ha reportado la anulación del servicio #{{correlativo}}'

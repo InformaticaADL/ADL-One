@@ -167,9 +167,11 @@ export const FICHA_CONFIG = [
         categoria: 'FICHA',
         outcome: 'CANCELADA',
         asunto: 'ADL ONE: {TITULO_CORREO}: {REGISTRO}',
-        titulo: 'Muestreo Cancelado',
-        resumen: 'Un muestreo de la {TIPO_REGISTRO_MIN} {REGISTRO} fue cancelado.',
-        campos: FICHA_CAMPOS_BASE,
+        titulo: (c) => (Number(c.CANTIDAD_CANCELADOS) > 1 ? 'Muestreos Cancelados' : 'Muestreo Cancelado'),
+        resumen: (c) => (Number(c.CANTIDAD_CANCELADOS) > 1
+            ? `Se cancelaron ${c.CANTIDAD_CANCELADOS} puntos de la ${c.TIPO_REGISTRO_MIN} ${c.REGISTRO}.`
+            : `Un muestreo de la ${c.TIPO_REGISTRO_MIN} ${c.REGISTRO} fue cancelado.`),
+        campos: [...FICHA_CAMPOS_BASE.filter((x) => !['{PUNTO_FICHA}', '{LISTA_PUNTOS_VISITA}'].includes(x.variable)), { icono: '📌', label: 'Puntos cancelados', variable: '{PUNTOS_CANCELADOS}' }],
         eventoMeta: EVENTO_META,
         observacion: { etiqueta: 'Motivo de Cancelación', variable: '{OBSERVACION}' },
         cta: CTA_CALENDARIO,

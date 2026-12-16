@@ -3,6 +3,16 @@ import sql from 'mssql';
 import { getConnection } from '../config/database.js';
 import logger from './logger.js';
 
+const escapar = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const nombreDePunto = (f) => String(f.punto || '').trim() || 'Sin nombre';
+
+// Punto y ficha en columnas separadas: escritos juntos se leen como si fueran el nombre del punto. Con tabla porque Outlook no admite otra cosa.
+const tablaDePuntos = (filas) => {
+    const celda = 'padding:6px 10px; border:1px solid #ededec; text-align:left;';
+    const cuerpo = filas.map((f) => `<tr><td style="${celda}">${escapar(nombreDePunto(f))}</td><td style="${celda} width:60px;">${Number(f.ficha)}</td></tr>`).join('');
+    return `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%; border-collapse:collapse; font-size:13px;"><tr><th style="${celda} color:#9b9a97; font-weight:600;">Punto</th><th style="${celda} width:60px; color:#9b9a97; font-weight:600;">Ficha</th></tr>${cuerpo}</table>`;
+};
+
 const distintos = (filas, campo) => [...new Set(filas.map((f) => String(f[campo] ?? '').trim()).filter(Boolean))].join(', ');
 
 /** Datos del correo a partir de las filas (una por punto) de una misma cancelación. */
@@ -16,7 +26,8 @@ export const contextoDeAviso = (filas) => {
         CENTRO: distintos(filas, 'centro') || 'Sin dato',
         PROGRAMA: distintos(filas, 'programa') || 'Sin dato',
         FECHA_MUESTREO: distintos(filas, 'fecha_muestreo') || 'Sin fecha',
-        PUNTOS: filas.map((f) => String(f.punto || '').trim() || `Ficha ${f.ficha}`).join(', '),
+        PUNTOS: filas.map(nombreDePunto).join(', '),
+        PUNTOS_CORREO: tablaDePuntos(filas),
         FICHA: [...new Set(filas.map((f) => Number(f.ficha)))].join(', '),
         PERSONA: distintos(filas, 'persona') || 'Sin dato',
         MOMENTO: fecha.toLocaleString('es-CL', { ...zona, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),

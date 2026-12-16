@@ -609,7 +609,7 @@ class FichaIngresoController {
             const obsPrincipal = extras.length > 0
                 ? `${String(motivo_cancelacion || '').trim()} (se cancelan también los puntos: ${nombresExtras.join(', ')})`
                 : motivo_cancelacion;
-            const result = await fichaService.cancelAgendaSampling(idAgenda, idFicha, userData, obsPrincipal, idMotivoCancelacion);
+            const result = await fichaService.cancelAgendaSampling(idAgenda, idFicha, userData, obsPrincipal, idMotivoCancelacion, { otrosPuntos: nombresExtras });
 
             const cancelados = [Number(idAgenda)];
             const fallidos = [];

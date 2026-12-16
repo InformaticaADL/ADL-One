@@ -6,6 +6,15 @@ const EVENTO_META = { usuario: '{USUARIO}', fecha: '{FECHA}', hora: '{HORA}' };
 // solicitudes todavía), así que la CTA lleva al inicio de ADL ONE.
 const CTA_HOME = { label: 'Ver en ADL ONE', ruta: '/' };
 
+const CAMPOS_CANCELACION = [
+    { icono: '🏢', label: 'Empresa', variable: '{EMPRESA}' },
+    { icono: '📍', label: 'Centro', variable: '{CENTRO}' },
+    { icono: '🎯', label: 'Objetivo del Muestreo', variable: '{PROGRAMA}' },
+    { icono: '📅', label: 'Fecha de muestreo', variable: '{FECHA_MUESTREO}' },
+    { icono: '📌', label: 'Puntos', variable: '{PUNTOS_CORREO}' },
+    { icono: '❓', label: 'Motivo del muestreador', variable: '{MOTIVO}' },
+];
+
 export const AVISO_CONFIG = [
     {
         codigo: 'AVISO_PERDIDO_NUEVO',
@@ -73,6 +82,31 @@ export const AVISO_CONFIG = [
         resumen: '{USUARIO} realizó una consulta técnica sobre el servicio #{CORRELATIVO}.',
         eventoMeta: EVENTO_META,
         observacion: { etiqueta: 'Consulta', variable: '{OBSERVACION}' },
+        cta: CTA_HOME,
+    },
+    // Cancelaciones hechas desde ADL SAMPLING: informativas, sin nada que aprobar y sin correlativo (manda empresa, centro y puntos)
+    {
+        codigo: 'AVISO_CANCELACION_TERRENO',
+        categoria: 'AVISO',
+        outcome: 'CANCELADA',
+        asunto: 'Cancelado en terreno: {CANTIDAD}, {CENTRO}',
+        titulo: 'Cancelado en terreno',
+        resumen: '{PERSONA} canceló {CANTIDAD} en {CENTRO}.',
+        campos: CAMPOS_CANCELACION,
+        eventoMeta: EVENTO_META,
+        observacion: { etiqueta: 'Observación del muestreador', variable: '{OBSERVACION}' },
+        cta: CTA_HOME,
+    },
+    {
+        codigo: 'AVISO_CANCELACION_DESHECHA',
+        categoria: 'AVISO',
+        outcome: 'INFORMATIVA',
+        asunto: 'Cancelación deshecha: {CANTIDAD}, {CENTRO}',
+        titulo: 'Cancelación deshecha',
+        resumen: 'La cancelación de {CANTIDAD} en {CENTRO} quedó sin efecto.',
+        campos: CAMPOS_CANCELACION,
+        eventoMeta: EVENTO_META,
+        observacion: { etiqueta: 'Estado', variable: '{OBSERVACION}' },
         cta: CTA_HOME,
     },
     {

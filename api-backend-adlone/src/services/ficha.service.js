@@ -5233,6 +5233,8 @@ class FichaIngresoService {
                             correlativo: (info.fichaingresoservicio || String(idFicha)).trim(),
                             id_usuario_accion: user ? (user.id || user.id_usuario || 0) : 0,
                             muestreo_correlativo: (info.frecuencia_correlativo || '').trim(),
+                            CANTIDAD_CANCELADOS: 1 + (opciones.otrosPuntos?.length || 0),
+                            PUNTOS_CANCELADOS: [baseContext.PUNTO_PROPIO, ...(opciones.otrosPuntos || [])].filter(Boolean).join(', '),
                             fecha_muestreo: fechaMuestreoStr,
                             muestreador: info.nombre_muestreador || 'No asignado',
                             OBSERVACION: observations || 'No especificado',
