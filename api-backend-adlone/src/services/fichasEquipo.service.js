@@ -6,7 +6,7 @@ import { pdfFichaTecnica, pdfHistorial, pdfEntrega, pdfRecepcion, ITEMS_RECEPCIO
 import firmaDigitalService from './firmaDigital.service.js';
 import equipoService from './equipo.service.js';
 import auditService from './audit.service.js';
-import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { hoyChile } from '../utils/fechaChile.js';
 
 // Datos de los formularios de equipo (OI-FoGe-22 / 24 / 36) y su PDF.
@@ -107,8 +107,8 @@ const historialAnios = async (id) => {
  */
 const historialEliminadas = async (id, usuario = null) => {
     const pool = await getConnection();
-    if (!(await esCalidadOInformatica(pool, usuario?.id))) {
-        throw error('Las observaciones eliminadas solo las ven Informática y Gestión de Calidad.', 403);
+    if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.OBS_ELIMINADAS))) {
+        throw error('No tiene el permiso para ver las observaciones eliminadas (Equipos: observaciones de historial eliminadas).', 403);
     }
     const eq = await cargarEquipo(pool, id);
     return {

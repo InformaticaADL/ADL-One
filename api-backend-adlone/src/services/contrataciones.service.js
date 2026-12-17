@@ -12,7 +12,7 @@ import {
 import { LLENADO } from './contrataciones.pdf.js';
 import { ESQUEMAS, camposDe, confidencialesDeEsquema, faltantesObligatorios } from './formatosRhu/index.js';
 import { cifrarCampos, descifrarCampos } from '../utils/cifrado.js';
-import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { normalizarRut } from '../utils/rut.js';
 
 // Campos confidenciales por formulario (datos personales sensibles): se guardan CIFRADOS en la base y se descifran solo al
@@ -262,7 +262,7 @@ const contratacionesService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         await exigirRegistroPrevio(pool);
-        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede traer a los muestreadores registrados.', 403);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.CONTRAT_PERSONAL))) throw error('No tiene el permiso para traer a los muestreadores registrados (Contrataciones: personal registrado).', 403);
         // Ya no hace falta pulsarlo (la lista se sincroniza sola); queda como «sincronizar ahora».
         const { agregados } = await sincronizarOperativos(pool);
         return { agregados };
@@ -277,7 +277,7 @@ const contratacionesService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         await exigirRegistroPrevio(pool);
-        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede agregar personal ya registrado.', 403);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.CONTRAT_PERSONAL))) throw error('No tiene el permiso para agregar personal ya registrado (Contrataciones: personal registrado).', 403);
         const area = areaPorId(body.id_area);
         if (!area) throw error('Elija un cargo válido.');
         const nombre = texto(body.nombre, 150);
@@ -364,7 +364,7 @@ const contratacionesService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         if (!(await hayEnmiendas(pool))) throw error('Falta ejecutar la migración add_rhu_contratacion_enmienda.sql.', 503);
-        if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede enmendar un formulario completado.', 403);
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.CONTRAT_ENMENDAR))) throw error('No tiene el permiso para enmendar un formulario completado (Contrataciones: enmendar).', 403);
         const porque = texto(motivo, 1000);
         if (porque.length < 10) throw error('Escriba el motivo de la enmienda (al menos 10 caracteres).');
         if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw error('Datos del formulario no válidos.');

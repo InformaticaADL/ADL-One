@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavStore } from '../../store/navStore';
-import { esAreaSistemaCalidad, esAreaCalidad } from '../admin/utils/areasRoles';
+import { VER_CALIDAD, ACCIONES_AREA_CALIDAD } from '../admin/utils/permisosGc';
 import { equipoVisible, PANTALLAS_EQUIPOS } from '../admin/utils/equiposVisibles';
 import fondo from '../../assets/images/fondo-login.png';
 import manual from './manual.json';
@@ -26,9 +26,9 @@ import manual from './manual.json';
  * · pantallas: las pantallas de ADL One que documenta (ids del menú). Se muestra solo si alguna está en el menú del
  *   usuario: así el manual enseña exactamente lo que su menú le deja abrir.
  * · permisos: además (o sin `pantallas`, en su lugar), alguno de estos permisos: lo que pide la pantalla por dentro.
- * · calidad: ver el sistema de calidad (Gestión de Calidad o Informática, sin Calidad MAM), por rol.
- * · areaCalidad: ser de cualquier área de Gestión de Calidad, MAM incluida (o Informática), por rol: la regla de
- *   los botones exclusivos de Calidad, como Enmendar en Contrataciones.
+ * · calidad: ver la subsección Calidad (permisos de quejas, auditorías o documentos protegidos).
+ * · areaCalidad: alguna acción exclusiva de Gestión de Calidad (permisos de Contrataciones u observaciones
+ *   eliminadas), como Enmendar en Contrataciones.
  */
 interface Requiere { pantallas?: string[]; permisos?: string[]; calidad?: boolean; areaCalidad?: boolean }
 /** Una tarea puede pedir su propio permiso (el del botón que usa): si el usuario no lo tiene, no se le muestra. */
@@ -376,7 +376,7 @@ export const ManualUsuarioPage: React.FC = () => {
             if (verTodo || !r) return true;
             if (r.pantallas?.length && hayMenu && !r.pantallas.some((x) => alcance.has(x))) return false;
             if (!r.calidad && !r.areaCalidad && !r.permisos?.length) return true;
-            return (!!r.calidad && esAreaSistemaCalidad(roles)) || (!!r.areaCalidad && esAreaCalidad(roles))
+            return (!!r.calidad && hasPermission(VER_CALIDAD)) || (!!r.areaCalidad && hasPermission(ACCIONES_AREA_CALIDAD))
                 || (!!r.permisos?.length && hasPermission(r.permisos));
         };
         // El módulo alternativo por el que entra, si NO llega por el de la ruta general (ej. Área Técnica abre Puesta en

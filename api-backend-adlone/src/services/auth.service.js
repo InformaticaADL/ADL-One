@@ -1,4 +1,5 @@
 import { getConnection } from '../config/database.js';
+import { permisosGcDeRespaldo } from '../utils/permisosCalidad.js';
 import sql from 'mssql';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
@@ -163,6 +164,14 @@ class AuthService {
                 logger.info(`AuthService: Permissions Query executed in ${Date.now() - startPermQuery}ms`);
 
                 const permissions = permissionsQuery.recordset.map(row => row.codigo);
+                // Acciones de Gestión de Calidad que pasaron a permiso: mientras la migración no las cree, rige la regla
+                // anterior por rol (utils/permisosCalidad.js). Se suman aquí para que la pantalla muestre lo mismo.
+                try {
+                    const roles = user.roles_list ? user.roles_list.split(',').map(r => r.trim()).filter(Boolean) : [];
+                    permissions.push(...await permisosGcDeRespaldo(roles, permissions));
+                } catch (e) {
+                    logger.warn(`AuthService: no se pudieron calcular los permisos de respaldo: ${e.message}`);
+                }
 
                 // --- Section-based Automated Permissions (REMOVED) ---
                 // We now rely solely on DB roles/permissions as per requirements.

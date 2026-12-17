@@ -13,7 +13,7 @@ import axios from 'axios';
 import { getIconComponent } from '../../config/iconRegistry';
 import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
-import { esAreaSistemaCalidad } from '../../features/admin/utils/areasRoles';
+import { VER_CALIDAD } from '../../features/admin/utils/permisosGc';
 import { AREAS_MA, AREAS_SIN_UNIDAD, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA } from '../../features/admin/utils/rutaIngreso';
 import { CommandMenu } from './CommandMenu';
 import { Badge } from '@/components/ui/badge';
@@ -261,7 +261,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
     const subgrupoPlano = (moduleId: string, nombre: string) => soloAlcance && moduleId === 'gestion_calidad' && nombre === 'Medio Ambiente';
     const SUBGRUPOS_POR_MODULO: Record<string, string[]> = {
         // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») ve solo Medio Ambiente y Muestreadores.
-        gestion_calidad: ['Medio Ambiente', ...(esAreaSistemaCalidad(user?.roles) ? ['Calidad'] : []),
+        gestion_calidad: ['Medio Ambiente', ...(hasPermission(VER_CALIDAD) ? ['Calidad'] : []),
             // Contrataciones (ruta de ingreso y capacitación). Las Fichas (formularios OI-FoGe-Rhu) viven dentro de
             // Contrataciones › General, ya no como sección aparte.
             ...(hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']) ? ['Contrataciones'] : [])],

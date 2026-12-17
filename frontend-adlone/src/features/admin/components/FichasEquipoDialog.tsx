@@ -4,7 +4,7 @@ import { IconDownload, IconEye, IconInfoCircle, IconCalendarEvent, IconChecks, I
 import { VistaPreviaPdf } from './VistaPreviaPdf';
 import { PuestasMarchaEquipo } from './PuestasMarchaEquipo';
 import { ObservacionesEliminadasDialog } from './ObservacionesEliminadasDialog';
-import { esAreaCalidad } from '../utils/areasRoles';
+import { PERMISOS_GC } from '../utils/permisosGc';
 import { CampoFirma, type CampoFirmaHandle } from './CampoFirma';
 import { FirmaCelularDialog, type SlotFirma } from './FirmaCelularDialog';
 import { fichaFirmaService } from '../services/fichaFirma.service';
@@ -310,7 +310,7 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
     const [editObs, setEditObs] = useState<{ original: string; fecha: string; cuerpo: string; anio: number } | null>(null);
     // Registro interno de observaciones eliminadas (Informática y Gestión de Calidad).
     const [verEliminadas, setVerEliminadas] = useState(false);
-    const veEliminadas = esAreaCalidad(user?.roles) && !soloLectura;
+    const veEliminadas = hasPermission(PERMISOS_GC.OBS_ELIMINADAS) && !soloLectura;
     // Agregar años y observaciones, corregirlas o eliminarlas: solo quien no está en modo consulta.
     const editable = !!idEquipo && !soloLectura;
     const [guardandoEdit, setGuardandoEdit] = useState(false);

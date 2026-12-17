@@ -2,6 +2,11 @@ import { Router } from 'express';
 import rbacController from '../controllers/rbac.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { verifyPermission } from '../middlewares/verifyPermission.js';
+import { requirePermisoGc } from '../middlewares/requirePermisoGc.js';
+import { PERMISOS_GC } from '../utils/permisosCalidad.js';
+import alcanceUsuarioService from '../services/alcanceUsuario.service.js';
+import { successResponse, errorResponse } from '../utils/response.js';
+import logger from '../utils/logger.js';
 
 const router = Router();
 
@@ -26,6 +31,22 @@ router.get('/permissions', rbacController.getPermissions);
 // === Role-Permission Assignment ===
 router.get('/roles/:roleId/permissions', rbacController.getRolePermissions);
 router.post('/roles/:roleId/permissions', verifyPermission(['RBAC_MANAGE', 'INF_ROLES']), rbacController.assignPermissions);
+
+// === Alcance de equipos por usuario (sedes / responsables) ===
+// Permiso «Usuarios: asignar el alcance de equipos» (GC_ALCANCE_EQUIPOS); sin la migración, el rol de Informática.
+const manejarAlcance = (fn) => async (req, res) => {
+    try {
+        return successResponse(res, await fn(req));
+    } catch (e) {
+        if (e.statusCode && e.statusCode < 500) return errorResponse(res, e.message, e.statusCode);
+        logger.error('Alcance de equipos:', e);
+        return errorResponse(res, 'No se pudo procesar el alcance de equipos', 500);
+    }
+};
+router.get('/users/:userId/alcance-equipos', requirePermisoGc(PERMISOS_GC.ALCANCE),
+    manejarAlcance((req) => alcanceUsuarioService.obtener(req.params.userId)));
+router.put('/users/:userId/alcance-equipos', requirePermisoGc(PERMISOS_GC.ALCANCE),
+    manejarAlcance((req) => alcanceUsuarioService.guardar(req.params.userId, req.body?.filas, req.user)));
 
 // === User-Role Assignment ===
 router.get('/users', rbacController.getUsers);

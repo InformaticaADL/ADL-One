@@ -1,32 +1,23 @@
-import sql from 'mssql';
 import { getConnection } from '../config/database.js';
-import { veSistemaCalidad } from '../utils/areasRoles.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
 /**
- * Solo deja pasar a quien pertenece al área de Gestión de Calidad según sus roles
- * (rol «Área Gestión de Calidad»; Informática también, por soporte y pruebas).
- * Es la misma regla de utils/areasRoles.js que se usa para las firmas de Calidad.
- *
- * Los roles se leen de la base en cada petición (no del token), así un cambio de
- * rol rige de inmediato. Solo lectura sobre la base de ADL-One.
+ * Quejas y apelaciones: pide el permiso «Calidad: quejas y apelaciones» (GC_QUEJAS), que se asigna en Configurar rol /
+ * permisos. Mientras la migración no cree el permiso, rige la regla anterior por rol (Gestión de Calidad, salvo MAM, e
+ * Informática). Se lee de la base en cada petición, así un cambio rige de inmediato.
  * Responde 403 (no 401) para no cerrar la sesión del usuario.
  */
 export const requireCalidad = async (req, res, next) => {
     try {
         if (!req.user?.id) return errorResponse(res, 'No autenticado', 401);
-        const pool = await getConnection();
-        const r = await pool.request()
-            .input('u', sql.Numeric(10, 0), Number(req.user.id))
-            .query('SELECT r.nombre_rol FROM rel_usuario_rol ur JOIN mae_rol r ON r.id_rol = ur.id_rol WHERE ur.id_usuario = @u');
-        // Calidad de Medio Ambiente (rol «Área Gestión de Calidad MAM») no entra: ver utils/areasRoles.js.
-        if (!veSistemaCalidad(r.recordset.map((x) => x.nombre_rol))) {
-            return errorResponse(res, 'Quejas y apelaciones es exclusivo del área de Gestión de Calidad.', 403);
+        if (!(await puedeGc(await getConnection(), req.user.id, PERMISOS_GC.QUEJAS))) {
+            return errorResponse(res, 'No tiene el permiso para Quejas y apelaciones.', 403);
         }
         return next();
     } catch (e) {
-        logger.error('requireCalidad: no se pudieron leer los roles del usuario:', e);
+        logger.error('requireCalidad: no se pudo validar el permiso:', e);
         return errorResponse(res, 'No se pudo validar el acceso', 500);
     }
 };

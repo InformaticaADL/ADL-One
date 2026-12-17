@@ -29,7 +29,7 @@ import {
     PASOS_RUTA, NOMBRE_RHU, TOTAL_PASOS, PASO_EVALUACION, PASO_MONITOREO, PASO_TP, codigoFicha, formulariosDelPaso, pasoSaltado, instanciaDelPaso,
     eligeEvaluacionTp, formulariosRequeridos, type AreaRuta, type CodigoRhu, type PasoRuta, type TipoEvaluacionTp,
 } from '../../utils/rutaIngreso';
-import { esAreaCalidad } from '../../utils/areasRoles';
+import { PERMISOS_GC } from '../../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 // Un proceso de contratación: arriba el resumen (fase y avance); luego «Qué sigue» con los formularios del paso en que va
@@ -861,7 +861,7 @@ export const ProcesoContratacion: React.FC<{
     onBack: () => void;
     migas: { label: string; onClick?: () => void }[];
 }> = ({ id, area, onBack, migas }) => {
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
     const { showToast } = useToast();
     const [p, setP] = useState<ContratacionDetalle | null>(null);
     const [sel, setSel] = useState<Seleccion | null>(null);
@@ -984,7 +984,7 @@ export const ProcesoContratacion: React.FC<{
     const guardado = p && sel ? guardadoDe(p, sel.paso, sel.codigo) : undefined;
     const soloLectura = !p || !sel || sel.paso !== p.paso_actual || !ABIERTOS.includes(p.estado) || guardado?.estado === 'COMPLETO';
     // Enmendar: solo Gestión de Calidad, sobre un formulario completado de un proceso no anulado (el servidor lo vuelve a validar).
-    const puedeEnmendar = !!p && !!guardado && guardado.estado === 'COMPLETO' && p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
+    const puedeEnmendar = !!p && !!guardado && guardado.estado === 'COMPLETO' && p.estado !== 'ANULADO' && hasPermission(PERMISOS_GC.CONTRAT_ENMENDAR);
     // Mientras se enmienda, el formulario completado se puede editar.
     const bloqueado = soloLectura && !enmendando;
     const enmiendasDelFormulario = useMemo(() => (p?.enmiendas ?? []).filter((e) => e.id_formulario === guardado?.id_formulario), [p?.enmiendas, guardado?.id_formulario]);
@@ -1087,7 +1087,7 @@ export const ProcesoContratacion: React.FC<{
     // Persona que ya trabajaba (registro previo): sin formularios llenados; sus documentos se cargan desde el papel.
     const previo = p.origen === 'REGISTRO_PREVIO';
     // Carga por código: solo Gestión de Calidad, en cualquier proceso (una hoja por formulario según el código impreso).
-    const puedeCargar = p.estado !== 'ANULADO' && esAreaCalidad(user?.roles);
+    const puedeCargar = p.estado !== 'ANULADO' && hasPermission(PERMISOS_GC.CONTRAT_CARGA);
     const pasoSel = sel ? PASOS_RUTA.find((x) => x.n === sel.paso) : undefined;
     const pasoActual = PASOS_RUTA.find((x) => x.n === p.paso_actual);
     const pasosRuta = PASOS_RUTA.filter((x) => !pasoSaltado(x, area));

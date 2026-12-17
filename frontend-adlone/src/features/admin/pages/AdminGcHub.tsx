@@ -4,7 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { HubGrid, type HubOption } from '../components/HubGrid';
-import { esAreaSistemaCalidad } from '../utils/areasRoles';
+import { PERMISO_OPCION_CALIDAD } from '../utils/permisosGc';
 import { equipoVisible } from '../utils/equiposVisibles';
 
 interface Props {
@@ -83,7 +83,7 @@ const OPCIONES_CALIDAD: HubOption[] = [
 ];
 
 export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => {
-    const { hasPermission, user } = useAuth();
+    const { hasPermission } = useAuth();
 
     const OPTIONS: HubOption[] = [
         {
@@ -189,9 +189,9 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
                     breadcrumbItems={[{ label: 'Calidad' }]}
                 />
                 <HubGrid
-                    options={esAreaSistemaCalidad(user?.roles) ? OPCIONES_CALIDAD : []}
+                    options={OPCIONES_CALIDAD.filter((o) => hasPermission(PERMISO_OPCION_CALIDAD[o.id] ?? Object.values(PERMISO_OPCION_CALIDAD).flat()))}
                     onNavigate={onNavigate}
-                    emptyText="Esta sección es exclusiva del área de Gestión de Calidad."
+                    emptyText="No tiene permisos para la subsección Calidad (se otorgan en Configurar rol / permisos)."
                 />
             </div>
         );

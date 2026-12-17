@@ -11,7 +11,7 @@ import { equipoService } from './equipo.service.js';
 import { SQL_PUESTA_ABIERTA } from '../utils/puestaMarchaAbierta.js';
 import auditService from './audit.service.js';
 import { areasPorRoles } from '../utils/areasRoles.js';
-import { PERMISOS_GC, permisosGc, puedeGc, esInformatica } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, permisosGc, puedeGc } from '../utils/permisosCalidad.js';
 import { calcularSiguiente, resolverModalidad } from '../utils/reglasControlEquipo.js';
 import { hoyChile } from '../utils/fechaChile.js';
 
@@ -113,6 +113,8 @@ const areasDe = async (pool, usuario) => {
     return { CALIDAD: p[PERMISOS_GC.FIRMA_CALIDAD], TECNICA: p[PERMISOS_GC.FIRMA_TECNICA] };
 };
 const puedeEditar = (pool, usuario) => puedeGc(pool, usuario?.id, PERMISOS_GC.EDITAR_PM);
+// Soporte (antes, solo el rol de Informática): rellenar desde la web, firmar las dos partes, rechazar o corregir ajenas.
+const esInformatica = (pool, idUsuario) => puedeGc(pool, idUsuario, PERMISOS_GC.PM_SOPORTE);
 const exigirCalidad = async (pool, usuario, accion) => {
     if (!(await puedeEditar(pool, usuario))) throw error(`No tiene el permiso para ${accion} (Puesta en Marcha: editar).`, 403);
 };

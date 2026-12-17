@@ -14,6 +14,8 @@ import { getConnection } from '../config/database.js';
 import { getConnectionAdlWeb } from '../config/databaseAdlWeb.js';
 import unsService from './uns.service.js';
 import logger from '../utils/logger.js';
+import { PERMISOS_GC } from '../utils/permisosCalidad.js';
+import { permisoRegistrado } from '../middlewares/permisoConRespaldo.js';
 import { diasHabilesHasta, DIAS_AVISO, TIPOS } from './quejasApelaciones.service.js';
 
 export const AREA_QUEJAS_APELACIONES = 'Quejas y apelaciones';
@@ -31,13 +33,18 @@ const marca = (c) => `${c.folio} · plazo ${dmy(c.plazo)}`;
 
 export async function notificarPlazosQuejasApelaciones() {
     const poolOne = await getConnection();
-    const usuarios = (await poolOne.request().query(`
-        SELECT u.id_usuario, r.nombre_rol
+    // Avisa a quien tiene el permiso «Calidad: quejas y apelaciones». Mientras la migración no lo cree, a los roles de
+    // Gestión de Calidad (la regla anterior).
+    const porPermiso = await permisoRegistrado(PERMISOS_GC.QUEJAS);
+    const usuarios = (await poolOne.request().input('c', sql.VarChar(50), PERMISOS_GC.QUEJAS).query(`
+        SELECT u.id_usuario, r.nombre_rol,
+               CASE WHEN EXISTS (SELECT 1 FROM rel_rol_permiso rp JOIN mae_permiso p ON p.id_permiso = rp.id_permiso
+                                 WHERE rp.id_rol = r.id_rol AND p.codigo = @c) THEN 1 ELSE 0 END AS con_permiso
         FROM mae_usuario u
         JOIN rel_usuario_rol ur ON ur.id_usuario = u.id_usuario
         JOIN mae_rol r ON r.id_rol = ur.id_rol
         WHERE u.habilitado = 'S'`)).recordset
-        .filter((x) => sinTildes(x.nombre_rol).includes('gestion de calidad'))
+        .filter((x) => (porPermiso ? x.con_permiso === 1 : sinTildes(x.nombre_rol).includes('gestion de calidad')))
         .map((x) => Number(x.id_usuario));
     const destinatarios = [...new Set(usuarios)];
     if (!destinatarios.length) return { enviadas: 0 };

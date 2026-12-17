@@ -8,7 +8,9 @@ import {
     IconEyeOff,
 } from '@tabler/icons-react';
 
-import { Download, Ellipsis, Shield, UserCheck, UserPen, UserPlus, UserX } from 'lucide-react';
+import { Download, Ellipsis, MapPin, Shield, UserCheck, UserPen, UserPlus, UserX } from 'lucide-react';
+import { AlcanceEquiposDialog } from '../components/AlcanceEquiposDialog';
+import { PERMISOS_GC } from '../utils/permisosGc';
 import { Radio } from '@/components/ui/radio';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -59,7 +61,9 @@ const iniciales2 = (name: string) => {
 export const UsersManagementPage: React.FC<Props> = ({ onBack }) => {
     useTemaNeutro({ escala: true });
     const { showToast } = useToast();
-    const { user: usuarioActual } = useAuth();
+    const { user: usuarioActual, hasPermission } = useAuth();
+    // Alcance de equipos (qué equipos ve el usuario): permiso «Usuarios: asignar el alcance de equipos».
+    const [alcanceDe, setAlcanceDe] = useState<User | null>(null);
     const { confirmar, dialogo: dialogoConfirmacion } = useConfirmacion();
 
     const [users, setUsers] = useState<User[]>([]);
@@ -584,10 +588,15 @@ export const UsersManagementPage: React.FC<Props> = ({ onBack }) => {
                         <span className="sr-only">Abrir menú de {user.nombre_real || user.nombre_usuario}</span>
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[160px]">
+                <DropdownMenuContent align="end" className="w-[200px]">
                     <DropdownMenuItem onSelect={() => openEdit(user)}>
                         Editar <span className="ms-auto"><UserPen size={16} /></span>
                     </DropdownMenuItem>
+                    {hasPermission(PERMISOS_GC.ALCANCE) && (
+                        <DropdownMenuItem onSelect={() => setAlcanceDe(user)}>
+                            Alcance de equipos <span className="ms-auto"><MapPin size={16} /></span>
+                        </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setConfirmUser(user)} className={activo ? 'text-red-500' : undefined}>
                         {activo ? 'Deshabilitar' : 'Habilitar'} <span className="ms-auto">{activo ? <UserX size={16} /> : <UserCheck size={16} />}</span>
@@ -679,6 +688,7 @@ export const UsersManagementPage: React.FC<Props> = ({ onBack }) => {
                     </div>
                 }
             />
+            <AlcanceEquiposDialog usuario={alcanceDe} onClose={() => setAlcanceDe(null)} />
 
             <div className="mt-6 flex flex-col gap-4">
                 <AdvancedDataTable

@@ -9,7 +9,7 @@ import { firmasDeHojas, formularioPorContenido } from './firmasPapel.js';
 import { pdfDeImagenes } from './escaneoRemoto.service.js';
 import contratacionesService, { CARPETA_TEMPORAL } from './contrataciones.service.js';
 import { areaPorId, formulariosDelPaso, TOTAL_PASOS } from '../utils/rutaIngreso.js';
-import { esCalidadOInformatica } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 import { getConnection } from '../config/database.js';
 
 // Carga por código (Contrataciones · registro previo): se suben varias fotos o PDF a la vez y cada hoja va al
@@ -236,7 +236,7 @@ const guardarConfirmado = async (c, grupos) => {
 
 const exigirCalidad = async (usuario) => {
     const pool = await getConnection();
-    if (!(await esCalidadOInformatica(pool, usuario?.id))) throw error('Solo Gestión de Calidad puede cargar documentos por código.', 403);
+    if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.CONTRAT_CARGA))) throw error('No tiene el permiso para cargar documentos por código (Contrataciones: carga por código).', 403);
 };
 
 const cargaCodigoService = {

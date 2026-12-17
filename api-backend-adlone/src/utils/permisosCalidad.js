@@ -14,6 +14,17 @@ export const PERMISOS_GC = {
     SEGUIMIENTO_FIRMAS: 'GC_SEGUIMIENTO_FIRMAS', // Solicitudes: seguimiento de todas las fichas enviadas a firmar
     AUDITORIAS: 'GC_AUDITORIAS',                  // Calidad: ver auditorías, acciones correctivas y listado de quejas
     AUDITORIAS_EDITAR: 'GC_AUDITORIAS_EDITAR',    // Calidad: crear y editar programa, auditorías, informes y acciones
+    // Antes por nombre de rol; los crea la migración add_permisos_gc_por_rol.sql (migrations/).
+    QUEJAS: 'GC_QUEJAS',                              // Calidad: quejas y apelaciones (registro, tratamiento y listado)
+    DOCUMENTOS: 'GC_DOCUMENTOS_PROTEGIDOS',           // Calidad: ver los documentos protegidos
+    DOCUMENTOS_PUBLICAR: 'GC_DOCUMENTOS_PUBLICAR',    // Calidad: agregar o quitar documentos protegidos
+    CONTRAT_PERSONAL: 'GC_CONTRAT_PERSONAL',          // Contrataciones: traer muestreadores y agregar personal ya registrado
+    CONTRAT_ENMENDAR: 'GC_CONTRAT_ENMENDAR',          // Contrataciones: enmendar un formulario completado
+    CONTRAT_CARGA: 'GC_CONTRAT_CARGA',                // Contrataciones: carga de documentos por código (PDF completo)
+    CONTRAT_ELIMINAR: 'GC_CONTRAT_ELIMINAR',          // Contrataciones: eliminar un proceso completo (sin dejar registro)
+    OBS_ELIMINADAS: 'GC_EQ_OBS_ELIMINADAS',           // Equipos: ver las observaciones de historial eliminadas
+    PM_SOPORTE: 'GC_PM_SOPORTE',                      // Puesta en Marcha: soporte (rellenar desde la web, firmar ambas partes, corregir ajenas)
+    ALCANCE: 'GC_ALCANCE_EQUIPOS',                    // Usuarios: asignar el alcance de equipos (sedes, responsables)
 };
 
 // Mientras la migración no cree un permiso, rige la regla anterior por nombre de rol, para no dejar a nadie afuera.
@@ -29,7 +40,24 @@ const RESPALDO = {
     // Auditorías y acciones son del sistema de calidad: no las ve Calidad de Medio Ambiente.
     [PERMISOS_GC.AUDITORIAS]: (a) => a.SISTEMA,
     [PERMISOS_GC.AUDITORIAS_EDITAR]: (a) => a.SISTEMA,
+    [PERMISOS_GC.QUEJAS]: (a) => a.SISTEMA,
+    [PERMISOS_GC.DOCUMENTOS]: (a) => a.SISTEMA,
+    [PERMISOS_GC.DOCUMENTOS_PUBLICAR]: (a) => a.INFORMATICA,
+    [PERMISOS_GC.CONTRAT_PERSONAL]: (a) => a.CALIDAD,
+    [PERMISOS_GC.CONTRAT_ENMENDAR]: (a) => a.CALIDAD,
+    [PERMISOS_GC.CONTRAT_CARGA]: (a) => a.CALIDAD,
+    [PERMISOS_GC.CONTRAT_ELIMINAR]: (a) => a.INFORMATICA,
+    [PERMISOS_GC.OBS_ELIMINADAS]: (a) => a.CALIDAD,
+    [PERMISOS_GC.PM_SOPORTE]: (a) => a.INFORMATICA,
+    [PERMISOS_GC.ALCANCE]: (a) => a.INFORMATICA,
 };
+
+const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const areasDeRoles = (roles) => ({
+    ...areasPorRoles(roles),
+    SISTEMA: veSistemaCalidad(roles),
+    INFORMATICA: roles.some((r) => sinTildes(r).includes('informatica')),
+});
 
 /**
  * Permisos del usuario leídos de la base (igual que al iniciar sesión), así un cambio en Configurar rol / permisos
@@ -61,13 +89,28 @@ export const permisosGc = async (poolOTx, idUsuario, codigos) => {
     for (const c of codigos) {
         if (propios.has(c)) { out[c] = true; continue; }
         if (await permisoRegistrado(c)) continue;
-        if (!areas) { const roles = await rolesDe(poolOTx, idUsuario); areas = { ...areasPorRoles(roles), SISTEMA: veSistemaCalidad(roles) }; }
+        if (!areas) areas = areasDeRoles(await rolesDe(poolOTx, idUsuario));
         out[c] = !!RESPALDO[c]?.(areas);
     }
     return out;
 };
 
 export const puedeGc = async (poolOTx, idUsuario, codigo) => (await permisosGc(poolOTx, idUsuario, [codigo]))[codigo];
+
+/**
+ * Permisos de Gestión de Calidad que el usuario tiene por la regla de respaldo (su rol), mientras la migración no
+ * los cree. Se suman a los permisos del inicio de sesión para que la pantalla muestre lo mismo que el servidor permite.
+ */
+export const permisosGcDeRespaldo = async (roles = [], propios = []) => {
+    const tiene = new Set(propios);
+    const areas = areasDeRoles(Array.isArray(roles) ? roles : []);
+    const out = [];
+    for (const c of Object.values(PERMISOS_GC)) {
+        if (tiene.has(c) || !RESPALDO[c]?.(areas)) continue;
+        if (!(await permisoRegistrado(c))) out.push(c);
+    }
+    return out;
+};
 
 /** ¿Es de Gestión de Calidad o de Informática? (por el nombre del rol, igual que areasPorRoles: Informática cuenta como Calidad). */
 export const esCalidadOInformatica = async (poolOTx, idUsuario) => {
@@ -84,6 +127,5 @@ export const esSistemaCalidad = async (poolOTx, idUsuario) => {
 /** ¿Es de Informática? Caso excepcional (soporte y pruebas): puede firmar las dos partes de una puesta en marcha. */
 export const esInformatica = async (poolOTx, idUsuario) => {
     if (!idUsuario) return false;
-    const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     return (await rolesDe(poolOTx, idUsuario)).some((r) => sinTildes(r).includes('informatica'));
 };

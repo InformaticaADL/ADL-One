@@ -10,7 +10,7 @@ import multer from 'multer';
 import path from 'path';
 import documentosProtegidosService, { EXTENSIONES as EXT_DOCUMENTOS } from '../services/documentosProtegidos.service.js';
 import { getConnection } from '../config/database.js';
-import { esSistemaCalidad, esInformatica } from '../utils/permisosCalidad.js';
+import { puedeGc } from '../utils/permisosCalidad.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
@@ -155,20 +155,20 @@ router.post('/acciones/:id/vista-previa', editar, manejar(async (req, res) => {
 // recibe una imagen por página y la pinta con una marca de agua (services/documentosProtegidos.service.js).
 const soloCalidad = async (req, res, next) => {
     try {
-        if (await esSistemaCalidad(await getConnection(), req.user?.id)) return next();
-        return errorResponse(res, 'Estos documentos son del área de Gestión de Calidad.', 403);
+        if (await puedeGc(await getConnection(), req.user?.id, PERMISOS_GC.DOCUMENTOS)) return next();
+        return errorResponse(res, 'No tiene el permiso para ver los documentos protegidos (Calidad: documentos protegidos).', 403);
     } catch (e) {
         logger.error('Documentos protegidos: no se pudo validar el área:', e);
         return errorResponse(res, 'No se pudo validar el acceso', 500);
     }
 };
-// Publican y quitan documentos: Informática y los administradores (permiso AI_MA_ADMIN_ACCESO).
+// Publican y quitan documentos: permiso «Calidad: agregar o quitar documentos protegidos» y los administradores (AI_MA_ADMIN_ACCESO).
 const puedePublicar = async (req) => (req.user?.permissions || []).includes('AI_MA_ADMIN_ACCESO')
-    || esInformatica(await getConnection(), req.user?.id);
+    || puedeGc(await getConnection(), req.user?.id, PERMISOS_GC.DOCUMENTOS_PUBLICAR);
 const soloPublicador = async (req, res, next) => {
     try {
         if (await puedePublicar(req)) return next();
-        return errorResponse(res, 'Solo Informática o un administrador puede agregar o quitar documentos.', 403);
+        return errorResponse(res, 'No tiene el permiso para agregar o quitar documentos protegidos.', 403);
     } catch (e) {
         logger.error('Documentos protegidos: no se pudo validar quién publica:', e);
         return errorResponse(res, 'No se pudo validar el acceso', 500);

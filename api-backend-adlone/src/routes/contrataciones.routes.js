@@ -13,6 +13,8 @@ import { verificacionActiva } from '../services/codigoFormulario.js';
 import { crearZip } from '../utils/zip.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
+import { getConnection } from '../config/database.js';
+import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
 
 // Gestión de Calidad › Contrataciones (ruta de ingreso y capacitación). Montada en /api/contrataciones.
 const router = express.Router();
@@ -52,10 +54,8 @@ const subirDocumento = (req, res, next) => subir.single('archivo')(req, res, (er
 });
 const nombreDescarga = (nombre) => `filename*=UTF-8''${encodeURIComponent(nombre)}`;
 
-// Eliminar una contratación solo la puede hacer Informática (no Calidad ni las demás áreas).
-const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const esInformatica = (user) => sinTildes(user?.role).includes('informatica')
-    || (Array.isArray(user?.roles) ? user.roles : []).some((r) => sinTildes(r).includes('informatica'));
+// Eliminar una contratación: permiso «Contrataciones: eliminar un proceso» (antes, solo el rol de Informática).
+const puedeEliminar = async (user) => puedeGc(await getConnection(), user?.id, PERMISOS_GC.CONTRAT_ELIMINAR);
 
 // Esquemas de llenado de los formularios (campos de la pantalla). Sin coordenadas: esas solo las usa el PDF. Antes de /:id.
 router.get('/formatos', permiso, manejar(async (req, res) => {
@@ -146,7 +146,7 @@ router.post('/vista-previa/:codigo', permiso, manejar(async (req, res) => {
 router.get('/:id', permiso, manejar(async (req, res) => successResponse(res, await contratacionesService.obtener(req.params.id)), 'No se pudo leer el proceso'));
 // Eliminar del proceso: borra todo (formularios, documentos, carpeta) sin dejar registro. Solo Informática.
 router.delete('/:id', permiso, manejar(async (req, res) => {
-    if (!esInformatica(req.user)) return errorResponse(res, 'Solo el área de Informática puede eliminar una contratación.', 403);
+    if (!(await puedeEliminar(req.user))) return errorResponse(res, 'No tiene el permiso para eliminar una contratación (Contrataciones: eliminar un proceso).', 403);
     if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);
     return successResponse(res, await contratacionesService.eliminar(req.params.id), 'Proceso eliminado');
 }, 'No se pudo eliminar el proceso'));

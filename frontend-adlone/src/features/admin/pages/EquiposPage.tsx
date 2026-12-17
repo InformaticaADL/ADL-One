@@ -66,7 +66,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { ProtectedContent } from '../../../components/auth/ProtectedContent';
 import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import { ObservacionesEliminadasDialog } from '../components/ObservacionesEliminadasDialog';
-import { esAreaCalidad } from '../utils/areasRoles';
+import { PERMISOS_GC } from '../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
@@ -248,10 +248,10 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     } | null>(null);
 
     const { showToast } = useToast();
-    const { hasPermission, user } = useAuth();
+    const { hasPermission } = useAuth();
     const isMobile = useMediaQuery('(max-width: 768px)');
     // Registro interno de observaciones de historial eliminadas: solo Informática y Gestión de Calidad.
-    const veEliminadas = esAreaCalidad(user?.roles);
+    const veEliminadas = hasPermission(PERMISOS_GC.OBS_ELIMINADAS);
     const [eliminadasEquipo, setEliminadasEquipo] = useState<Equipo | null>(null);
 
     // Permissions — RB-08: AI_MA_ADMIN_ACCESO eliminado

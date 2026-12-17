@@ -11,7 +11,7 @@ import { useToast } from '../../../../contexts/ToastContext';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { contratacionesService as api, ESTADO_CONTRATACION, type Contratacion } from '../../services/contrataciones.service';
 import { PASOS_RUTA, TOTAL_PASOS, formulariosDelPaso, pasoSaltado, type AreaRuta } from '../../utils/rutaIngreso';
-import { esAreaInformatica, esAreaCalidad } from '../../utils/areasRoles';
+import { PERMISOS_GC } from '../../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
 
 const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -53,9 +53,9 @@ const OpcionAgregar: React.FC<{ icono: React.ReactNode; titulo: string; texto: s
 /** Procesos de contratación de un cargo: la lista y el botón para empezar uno nuevo (parte en la entrevista, paso 1). */
 export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => void }> = ({ area, onAbrir }) => {
     const { showToast } = useToast();
-    const { user } = useAuth();
+    const { hasPermission } = useAuth();
     // Eliminar una contratación solo lo puede hacer Informática (el backend también lo valida).
-    const puedeEliminar = esAreaInformatica(user?.roles);
+    const puedeEliminar = hasPermission(PERMISOS_GC.CONTRAT_ELIMINAR);
     const [lista, setLista] = useState<Contratacion[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [nuevo, setNuevo] = useState(false);
@@ -66,7 +66,7 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
         if (tieneDatos(f)) borradores.set(area.id, f); else borradores.delete(area.id);
     };
     const hayBorrador = tieneDatos(form);
-    const esCalidad = esAreaCalidad(user?.roles);
+    const esCalidad = hasPermission(PERMISOS_GC.CONTRAT_PERSONAL);
     // Agregar a alguien que ya trabaja en ADL (registro previo), en cualquier cargo.
     const [registrado, setRegistrado] = useState(false);
     const [formReg, setFormReg] = useState<FormCandidato>(VACIO);
