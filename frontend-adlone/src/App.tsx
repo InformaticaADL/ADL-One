@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import logoAdl from './assets/images/logo-adlone.png';
 import { useNavStore } from './store/navStore';
+import { AvisoCargasTerminadas } from './features/admin/components/contrataciones/AvisoCargasTerminadas';
 
 const AppContent = () => {
   const { isAuthenticated, loading } = useAuth();
@@ -87,7 +88,12 @@ const AppContent = () => {
     return <ResetPasswordPage onDone={() => setResetMode(false)} />;
   }
 
-  return isAuthenticated ? <DashboardPage /> : <LoginPage />;
+  return isAuthenticated ? (
+    <>
+      <DashboardPage />
+      <AvisoCargasTerminadas />
+    </>
+  ) : <LoginPage />;
 };
 
 function App() {

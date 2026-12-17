@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
 import { contratacionesService as api, type EstadoCarga } from '../../services/contrataciones.service';
 import { codigoFicha, NOMBRE_RHU, type CodigoRhu } from '../../utils/rutaIngreso';
+import { cargasEnCurso } from '../../utils/cargasEnCurso';
+import { RevisionReparto } from './RevisionReparto';
 
 const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 const TIPOS = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -29,7 +31,8 @@ export const CargaPorCodigoDialog: React.FC<{
     const { showToast } = useToast();
     const [archivos, setArchivos] = useState<File[]>([]);
     const [arrastrando, setArrastrando] = useState(false);
-    const [token, setToken] = useState<string | null>(null);
+    // Si ya hay una carga de este proceso en el servidor (se cerró la ventana), se retoma su avance.
+    const [token, setToken] = useState<string | null>(() => cargasEnCurso.de(idContratacion)?.token ?? null);
     const [carga, setCarga] = useState<EstadoCarga | null>(null);
     const [enviando, setEnviando] = useState(false);
     const [elegidas, setElegidas] = useState<number[]>([]);
@@ -82,6 +85,7 @@ export const CargaPorCodigoDialog: React.FC<{
         setEnviando(true);
         try {
             const { token: t } = await api.iniciarCarga(idContratacion, archivos);
+            cargasEnCurso.guardar({ idContratacion, token: t, nombre, iniciada: new Date().toISOString() });
             setToken(t);
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo iniciar la carga' });
@@ -108,11 +112,9 @@ export const CargaPorCodigoDialog: React.FC<{
     const avance = carga?.total ? Math.round((carga.leidas / carga.total) * 100) : 0;
 
     return (
-        <Dialog open onOpenChange={(o) => { if (!o && !enviando && !leyendo) onCerrar(); }}>
-            {/* Mientras lee y guarda las hojas, la ventana no se cierra: ni con clic afuera, ni con Esc, ni con la X. */}
-            <DialogContent className="shadcn-scope max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={!leyendo}
-                onInteractOutside={(e) => { if (leyendo || enviando) e.preventDefault(); }}
-                onEscapeKeyDown={(e) => { if (leyendo || enviando) e.preventDefault(); }}>
+        <Dialog open onOpenChange={(o) => { if (!o && !enviando) onCerrar(); }}>
+            {/* Se puede cerrar mientras se lee: la carga sigue en el servidor y su avance se ve en la ficha del proceso. */}
+            <DialogContent className="shadcn-scope max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={!enviando}>
                 <DialogHeader>
                     <DialogTitle>Cargar documentos · {nombre}</DialogTitle>
                     <DialogDescription>
@@ -174,8 +176,14 @@ export const CargaPorCodigoDialog: React.FC<{
                                 </div>
                             )}
                         </div>
-                        <span className="text-xs text-muted-foreground">{leyendo ? 'Cada hoja toma unos segundos. Espere a que termine: no cierre esta ventana hasta que diga Listo.' : 'Cada hoja toma unos segundos.'}</span>
+                        <span className="text-xs text-muted-foreground">{leyendo ? 'Cada hoja toma unos segundos. Puede cerrar esta ventana: la carga sigue en segundo plano y su avance se ve en la ficha del proceso.' : 'Cada hoja toma unos segundos.'}</span>
                     </div>
+                )}
+
+                {carga?.estado === 'REVISION' && carga.propuesta && (
+                    <RevisionReparto propuesta={carga.propuesta} formularios={carga.formularios}
+                        nombre={nombreFormulario} ocupado={enviando} onZoom={verGrande}
+                        onConfirmar={(grupos) => conToken((t) => api.confirmarCarga(idContratacion, t, grupos), 'Reparto confirmado: guardando los formularios…')} />
                 )}
 
                 {carga?.estado === 'ERROR' && (

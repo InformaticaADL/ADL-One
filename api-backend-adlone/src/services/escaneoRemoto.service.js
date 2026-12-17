@@ -37,8 +37,11 @@ const vigente = (token) => {
  */
 export const urlEscaneo = (req, token) => urlPublica(req, token).replace(/\/firma\/([a-f0-9]{64})$/, '/firma/escaneo/$1');
 
-/** PDF con una hoja por imagen, cada página del tamaño proporcional de la foto (ancho carta). */
-export const pdfDeImagenes = (imagenes) => new Promise((resolve, reject) => {
+/**
+ * PDF con una hoja por imagen. Por omisión cada página tiene la proporción de su foto (ancho carta). Con tamanoFijo, todas
+ * las páginas son carta (vertical, u horizontal si la hoja es apaisada) y la hoja entera se ajusta a la página, centrada.
+ */
+export const pdfDeImagenes = (imagenes, { tamanoFijo = false } = {}) => new Promise((resolve, reject) => {
     const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info: { Title: 'Documento escaneado', Author: 'ADL One' } });
     const partes = [];
     doc.on('data', (c) => partes.push(c));
@@ -47,6 +50,12 @@ export const pdfDeImagenes = (imagenes) => new Promise((resolve, reject) => {
     try {
         for (const img of imagenes) {
             const abierta = doc.openImage(img);
+            if (tamanoFijo) {
+                const pagina = abierta.width > abierta.height ? [792, 612] : [612, 792];
+                doc.addPage({ size: pagina, margin: 0 });
+                doc.image(abierta, 0, 0, { fit: pagina, align: 'center', valign: 'center' });
+                continue;
+            }
             const ancho = 612;
             const alto = Math.round(ancho * (abierta.height / abierta.width));
             doc.addPage({ size: [ancho, alto], margin: 0 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CargaEnCurso } from './CargaEnCurso';
 import { IconUserPlus, IconChevronRight, IconTrash, IconUserCheck, IconSearch } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { useConfirmacion } from '@/components/ui/confirm-dialog';
@@ -248,6 +249,7 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                                             <span className="truncate">{detalle}</span>
                                             <IconChevronRight size={14} className="shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
                                         </span>
+                                        <CargaEnCurso idContratacion={c.id_contratacion} compacta onTermina={recargar} />
                                     </span>
                                 </button>
                                 {puedeEliminar && (

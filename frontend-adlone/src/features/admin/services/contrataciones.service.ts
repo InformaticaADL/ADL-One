@@ -40,7 +40,13 @@ export interface Contratacion {
 
 /** Estado de una carga por código (varias hojas que se reparten solas en sus formularios). */
 export interface EstadoCarga {
-    estado: 'LEYENDO' | 'GUARDANDO' | 'LISTO' | 'ERROR';
+    estado: 'LEYENDO' | 'REVISION' | 'GUARDANDO' | 'LISTO' | 'ERROR';
+    /** En revisión: el reparto que propone el sistema y todas las hojas (miniatura y código leído). */
+    propuesta?: {
+        grupos: { codigo: string; hojas: number[] }[];
+        sinAsignar: { hoja: number; codigoLeido: string | null; motivo: string }[];
+        hojas: { hoja: number; miniatura: string | null; codigoLeido: string | null }[];
+    } | null;
     total: number;
     leidas: number;
     mensaje: string | null;
@@ -242,6 +248,9 @@ export const contratacionesService = {
     },
     estadoCarga: async (id: number, token: string) =>
         (await apiClient.get(`${BASE}/${id}/documentos/carga/${token}`)).data.data as EstadoCarga,
+    /** Confirma el reparto (puede venir cambiado): { 'Rhu-35': [1, 2, 5], … }. Guarda en segundo plano. */
+    confirmarCarga: async (id: number, token: string, grupos: Record<string, number[]>) =>
+        (await apiClient.post(`${BASE}/${id}/documentos/carga/${token}/confirmar`, { grupos }, { timeout: 0 })).data.data as EstadoCarga,
     asignarHojas: async (id: number, token: string, hojas: number[], codigo: string) =>
         (await apiClient.post(`${BASE}/${id}/documentos/carga/${token}/asignar`, { hojas, codigo }, { timeout: 0 })).data.data as EstadoCarga,
     descartarHojas: async (id: number, token: string, hojas: number[]) =>

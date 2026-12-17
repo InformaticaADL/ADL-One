@@ -131,47 +131,11 @@ const miniatura = async (buffer) => {
 };
 
 /** Guarda un grupo de hojas en su formulario: el PDF escaneado y el formulario digital con sus firmas y huellas. */
-/**
- * Recorta una hoja escaneada al formulario: quita el fondo y los márgenes del escáner. Busca el marco del formulario (las
- * líneas largas y oscuras) y deja un pequeño margen. Si no se distingue con claridad el formulario, deja la hoja completa.
- */
-export const recortarHoja = async (buffer) => {
-    const img = await loadImage(buffer);
-    const escala = Math.min(1, 1000 / img.width);
-    const w = Math.round(img.width * escala), h = Math.round(img.height * escala);
-    const prueba = createCanvas(w, h);
-    const ctx = prueba.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
-    const { data } = ctx.getImageData(0, 0, w, h);
-    const oscurosPorFila = new Uint32Array(h), oscurosPorColumna = new Uint32Array(w);
-    for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-            const i = (y * w + x) * 4;
-            if ((data[i] + data[i + 1] + data[i + 2]) / 3 < 150) { oscurosPorFila[y]++; oscurosPorColumna[x]++; }
-        }
-    }
-    // Una fila o columna cuenta si tiene un 2 % de píxeles oscuros (las líneas del marco superan eso; el texto suelto no).
-    const minFila = w * 0.02, minColumna = h * 0.02;
-    let arriba = 0; while (arriba < h && oscurosPorFila[arriba] < minFila) arriba++;
-    let abajo = h - 1; while (abajo > arriba && oscurosPorFila[abajo] < minFila) abajo--;
-    let izquierda = 0; while (izquierda < w && oscurosPorColumna[izquierda] < minColumna) izquierda++;
-    let derecha = w - 1; while (derecha > izquierda && oscurosPorColumna[derecha] < minColumna) derecha--;
-    if (abajo - arriba < h * 0.3 || derecha - izquierda < w * 0.3) return buffer;
-    const margen = Math.round(Math.min(w, h) * 0.01);
-    const x0 = Math.max(0, izquierda - margen), y0 = Math.max(0, arriba - margen);
-    const x1 = Math.min(w, derecha + margen + 1), y1 = Math.min(h, abajo + margen + 1);
-    // El recorte se saca de la imagen original (a su resolución), no de la reducida.
-    const k = img.width / w;
-    const lienzo = createCanvas(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
-    lienzo.getContext('2d').drawImage(img, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, 0, 0, lienzo.width, lienzo.height);
-    return lienzo.toBuffer('image/jpeg', 90);
-};
-
 const guardarGrupo = async (carga, codigo, indices, { verificado }) => {
     const paso = carga.ruta.get(codigo);
     const hojas = indices.map((i) => carga.hojas.at(i));
-    // El PDF guardado lleva cada hoja recortada al formulario (sin el fondo del escáner).
-    const pdf = await pdfDeImagenes(await Promise.all(hojas.map((h) => recortarHoja(h.original))));
+    // Cada hoja va completa, sin recortar ni achicar, y todas las páginas del PDF quedan del mismo tamaño (carta).
+    const pdf = await pdfDeImagenes(hojas.map((h) => h.original), { tamanoFijo: true });
     fs.mkdirSync(CARPETA_TEMPORAL, { recursive: true });
     const ruta = path.join(CARPETA_TEMPORAL, `carga-${crypto.randomBytes(8).toString('hex')}.pdf`);
     fs.writeFileSync(ruta, pdf);
@@ -223,13 +187,16 @@ const procesar = async (carga, archivos) => {
             const r = await formularioPorContenido(h.lectura.palabras, codigos);
             if (r) h.lectura.codigoPorContenido = Number(r.codigo.replace(/\D/g, ''));
         }
-        // 4. Agrupar y guardar cada formulario.
+        // 4. Proponer el reparto: la persona lo revisa y lo confirma antes de guardar nada.
         const { grupos, sinAsignar } = agrupar(carga.hojas.map((h) => h.lectura), carga.ruta);
-        carga.estado = 'GUARDANDO';
-        for (const g of grupos) await guardarGrupo(carga, g.codigo, g.hojas, { verificado: true });
-        for (const s of sinAsignar) carga.sinAsignar.push({ ...s, miniatura: await miniatura(carga.hojas.at(s.i).original) });
-        carga.estado = 'LISTO';
-        logger.info(`[CargaCodigo] Proceso ${carga.idContratacion}: ${carga.total} hoja(s), ${grupos.length} formulario(s), ${sinAsignar.length} sin asignar`);
+        carga.propuesta = {
+            grupos: grupos.map((g) => ({ codigo: g.codigo, hojas: g.hojas.map((i) => i + 1) })),
+            sinAsignar: sinAsignar.map((x) => ({ hoja: x.i + 1, codigoLeido: x.codigoLeido, motivo: x.motivo })),
+        };
+        carga.miniaturas = [];
+        for (const h of carga.hojas) carga.miniaturas.push(await miniatura(h.original));
+        carga.estado = 'REVISION';
+        logger.info(`[CargaCodigo] Proceso ${carga.idContratacion}: ${carga.total} hoja(s) leídas, ${grupos.length} formulario(s) propuesto(s), ${sinAsignar.length} sin asignar; esperando confirmación`);
     } catch (e) {
         carga.estado = 'ERROR';
         carga.mensaje = e.statusCode && e.statusCode < 500 ? e.message : 'No se pudo procesar la carga. Intente de nuevo.';
@@ -243,6 +210,28 @@ const vigente = (token, idContratacion, usuario) => {
     if (!c || c.idContratacion !== Number(idContratacion)) throw error('La carga no existe o ya venció.', 404);
     if (c.usuario?.id && Number(c.usuario.id) !== Number(usuario?.id)) throw error('Esta carga es de otro usuario.', 403);
     return c;
+};
+
+/** Guarda los formularios del reparto confirmado. Las hojas que quedaron fuera pasan a «sin asignar». */
+const guardarConfirmado = async (c, grupos) => {
+    try {
+        for (const [codigo, hojas] of Object.entries(grupos)) {
+            const indices = hojas.map((n) => n - 1);
+            const numero = Number(codigo.replace(/\D/g, ''));
+            // Verificado solo si cada hoja trae el código del formulario en el que quedó.
+            const verificado = indices.every((i) => (c.hojas.at(i).lectura.codigo ?? c.hojas.at(i).lectura.codigoPorContenido) === numero);
+            await guardarGrupo(c, codigo, indices, { verificado });
+        }
+        const usadas = new Set(Object.values(grupos).flat().map((n) => n - 1));
+        c.sinAsignar = c.hojas.map((_, i) => i).filter((i) => !usadas.has(i))
+            .map((i) => ({ i, codigoLeido: c.hojas.at(i).lectura.codigo ?? null, motivo: 'Sin asignar: elija el formulario', miniatura: c.miniaturas[i] }));
+        c.estado = 'LISTO';
+        logger.info(`[CargaCodigo] Proceso ${c.idContratacion}: reparto confirmado, ${Object.keys(grupos).length} formulario(s) guardado(s), ${c.sinAsignar.length} sin asignar`);
+    } catch (e) {
+        c.estado = 'ERROR';
+        c.mensaje = e.statusCode && e.statusCode < 500 ? e.message : 'No se pudo guardar el reparto. Intente de nuevo.';
+        if (!e.statusCode) logger.error('[CargaCodigo] guardado', e);
+    }
 };
 
 const exigirCalidad = async (usuario) => {
@@ -289,7 +278,40 @@ const cargaCodigoService = {
             estado: c.estado, total: c.total, leidas: c.leidas, mensaje: c.mensaje, guardados: c.guardados,
             sinAsignar: c.sinAsignar.map(({ i, codigoLeido, motivo, miniatura: m }) => ({ hoja: i + 1, codigoLeido, motivo, miniatura: m })),
             formularios: [...c.ruta.keys()],
+            // En revisión: el reparto propuesto y todas las hojas (para moverlas antes de guardar).
+            propuesta: c.estado === 'REVISION' && c.propuesta ? {
+                grupos: c.propuesta.grupos,
+                sinAsignar: c.propuesta.sinAsignar,
+                hojas: c.hojas.map((h, i) => ({ hoja: i + 1, miniatura: c.miniaturas[i], codigoLeido: h.lectura?.codigo ?? h.lectura?.codigoPorContenido ?? null })),
+            } : null,
         };
+    },
+
+    /**
+     * La persona confirma el reparto (grupos: { Rhu-35: [1, 2, 5], … } con hojas numeradas desde 1). Las hojas que no
+     * van en ningún formulario quedan sin asignar. Se guarda en segundo plano.
+     */
+    async confirmar(token, idContratacion, grupos, usuario) {
+        await exigirCalidad(usuario);
+        const c = vigente(token, idContratacion, usuario);
+        if (c.estado !== 'REVISION') throw error('La carga no está esperando confirmación.', 409);
+        if (!grupos || typeof grupos !== 'object' || Array.isArray(grupos)) throw error('Indique el reparto de las hojas.');
+        const vistas = new Set();
+        const limpio = {};
+        for (const [codigo, lista] of Object.entries(grupos)) {
+            if (!c.ruta.has(codigo)) throw error(`${codigo} no es de la ruta de este cargo.`);
+            const hojas = [...new Set((Array.isArray(lista) ? lista : []).map(Number))];
+            for (const n of hojas) {
+                if (!Number.isInteger(n) || n < 1 || n > c.total) throw error(`La hoja ${n} no existe.`);
+                if (vistas.has(n)) throw error(`La hoja ${n} está en más de un formulario.`);
+                vistas.add(n);
+            }
+            if (hojas.length) limpio[codigo] = hojas.sort((a, b) => a - b);
+        }
+        if (!Object.keys(limpio).length) throw error('No hay hojas para guardar.');
+        c.estado = 'GUARDANDO';
+        guardarConfirmado(c, limpio); // en segundo plano: la pantalla pregunta el estado
+        return this.estado(token, idContratacion, usuario);
     },
 
     /** La persona elige el formulario de hojas sin asignar (numeradas desde 1): se guardan juntas como un documento. */

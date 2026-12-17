@@ -24,6 +24,13 @@ test('arma un PDF con una página por hoja, en orden', async () => {
     assert.equal(paginasDe(pdf), 3);
 });
 
+test('con tamaño fijo todas las páginas son carta, aunque las fotos tengan otro tamaño', async () => {
+    const pdf = await pdfDeImagenes([await hoja('Hoja 1'), await hoja('Hoja 2', 700, 1300), await hoja('Hoja 3', 1500, 1900)], { tamanoFijo: true });
+    const cajas = pdf.toString('latin1').match(/\/MediaBox\s*\[[^\]]*\]/g) || [];
+    assert.equal(cajas.length, 3);
+    for (const c of cajas) assert.match(c, /0 0 612 792/);
+});
+
 test('una hoja que no es imagen se rechaza', async () => {
     await assert.rejects(pdfDeImagenes([Buffer.from('no soy una imagen')]), /no es una imagen válida/);
 });

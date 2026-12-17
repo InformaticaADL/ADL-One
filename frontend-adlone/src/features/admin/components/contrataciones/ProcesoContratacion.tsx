@@ -5,6 +5,7 @@ import {
     IconFileUpload, IconChevronDown, IconPaperclip, IconUserEdit,
 } from '@tabler/icons-react';
 import { CargaPorCodigoDialog } from './CargaPorCodigoDialog';
+import { CargaEnCurso } from './CargaEnCurso';
 import { SubirCompletoDialog } from './SubirCompletoDialog';
 import { DatosBasicosDialog } from './DatosBasicosDialog';
 import { PageHeader } from '../../../../components/layout/PageHeader';
@@ -1302,6 +1303,9 @@ export const ProcesoContratacion: React.FC<{
                     </div>
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-background">
                         <div className="h-full rounded-full bg-success transition-all" style={{ width: `${formulariosRuta.length ? Math.round((conDocumento / formulariosRuta.length) * 100) : 0}%` }} />
+                    </div>
+                    <div className="mt-2">
+                        <CargaEnCurso idContratacion={p.id_contratacion} onTermina={recargarProceso} onAbrir={() => setCargando(true)} onRevision={() => setCargando(true)} />
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">Para un formulario en particular, ábralo en la ruta de abajo y use «Subir documento firmado» o «Escanear con el celular».</p>
                 </section>
