@@ -53,7 +53,7 @@ export function TodosLosPuntos({ puntos, onConLimites }: Props) {
         <div className="flex flex-col gap-3">
             {cargando && <p className="m-0 text-[13px] text-muted-foreground" role="status">Cargando los puntos…</p>}
             {conError > 0 && !cargando && (
-                <p className="m-0 text-[13px] text-red-700 dark:text-red-400" role="alert">
+                <p className="m-0 text-[13px] text-destructive" role="alert">
                     No se pudieron leer {conError === 1 ? '1 punto' : `${conError} puntos`}.{' '}
                     <button type="button" className="font-medium underline" onClick={() => setIntento((n) => n + 1)}>Reintentar</button>
                 </p>
@@ -83,7 +83,7 @@ export function TodosLosPuntos({ puntos, onConLimites }: Props) {
                                     const valor = m ? m.lecturas[m.lecturas.length - 1].valor : null;
                                     return (
                                         <td key={clavePunto(p)} className={cn(TD, 'whitespace-nowrap px-3 py-3.5 text-right text-base font-medium tabular-nums',
-                                            m?.cumplimiento === 'no_cumple' && 'text-red-700 dark:text-red-400')}
+                                            m?.cumplimiento === 'no_cumple' && 'text-destructive')}
                                             title={m?.cumplimiento === 'no_cumple' ? `Fuera de norma${m.limite ? `, límite ${m.limite}` : ''}` : undefined}>
                                             {valor ?? (p.pendiente || datos ? <span className="text-muted-foreground">—</span> : '…')}
                                         </td>

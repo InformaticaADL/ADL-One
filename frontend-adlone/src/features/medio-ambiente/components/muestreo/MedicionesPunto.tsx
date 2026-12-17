@@ -84,7 +84,7 @@ export function MedicionesPunto({ mediciones, onVerFotos, todasLasFotos }: Props
                                         {m.lecturas.map((l, i) => (
                                             <div key={i}>
                                                 {l.fase && <div className="text-xs text-muted-foreground">{l.fase}</div>}
-                                                <span className={cn('text-xl font-semibold tabular-nums', fuera && 'text-red-700 dark:text-red-400')}>{l.valor}</span>
+                                                <span className={cn('text-xl font-semibold tabular-nums', fuera && 'text-destructive')}>{l.valor}</span>
                                                 {m.unidad && <span className="text-xs text-muted-foreground"> {m.unidad}</span>}
                                                 {l.leida && <div className="text-xs tabular-nums text-muted-foreground">Leída {l.leida}, {l.correccion} de corrección</div>}
                                             </div>

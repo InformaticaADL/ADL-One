@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { fichaService } from '../services/ficha.service';
 import { informeLabService, type InformeLaboratorio } from '../services/informeLab.service';
 import { InformeLaboratorioPanel } from '../components/InformeLaboratorioPanel';
@@ -60,7 +60,7 @@ const PESTANAS = ['resultados', 'laboratorio', 'documentos'];
 // «Todos los puntos» vive dentro de Resultados y también se recuerda
 const CLAVE_TODOS = 'ma-muestreo-todos';
 // Pestañas subrayadas, de 44 px de alto
-const PESTANA = '-mb-px h-11 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-1 py-0 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
+const PESTANA = '-mb-px h-11 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-1 py-0 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none';
 /** «a», «a y b», «a, b y c». */
 const conY = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`);
 
@@ -97,6 +97,8 @@ export const FichaDetailView = () => {
     const isGemMamPm = hasPermission('GEM_REALIZADO');
 
     const [loading, setLoading] = useState(true);
+    // Ya hay un punto en pantalla: al pasar a otro no se vuelve a la pantalla de carga
+    const hayDatos = useRef(false);
     const [error, setError] = useState<string | null>(null);
     const [data, setData] = useState<any>(null);
     const [openedImage, setOpenedImage] = useState<string | null>(null);
@@ -254,6 +256,7 @@ export const FichaDetailView = () => {
     };
 
     useEffect(() => {
+        let vigente = true;
         const fetchDetail = async () => {
             if (!selectedFichaId || !selectedCorrelativo) {
                 setError('No se ha seleccionado ninguna ficha');
@@ -262,11 +265,14 @@ export const FichaDetailView = () => {
             }
 
             try {
-                setLoading(true);
+                if (!hayDatos.current) setLoading(true);
                 const response = await apiClient.get(`/api/fichas/${selectedFichaId}/execution-detail`, {
                     params: { correlativo: selectedCorrelativo }
                 });
+                // Si ya se eligió otro punto, esta respuesta llegó tarde y no se muestra
+                if (!vigente) return;
                 const responseData = response.data.data || response.data;
+                hayDatos.current = true;
                 setData(responseData);
                 // Load realizado GEM state from agenda data
                 const agendaData = responseData?.ficha;
@@ -278,17 +284,21 @@ export const FichaDetailView = () => {
                             ? formatFechaHoraServidor(agendaData.fecha_realizado_gem)
                             : ''
                     });
+                } else {
+                    setRealizadoGem(null);
                 }
                 setError(null);
             } catch (err: any) {
+                if (!vigente) return;
                 console.error('Error fetching detail:', err);
                 setError(err.response?.data?.message || 'Error al cargar los detalles de la ficha');
             } finally {
-                setLoading(false);
+                if (vigente) setLoading(false);
             }
         };
 
         fetchDetail();
+        return () => { vigente = false; };
     }, [selectedFichaId, selectedCorrelativo]);
 
     // Se mantiene al día sin recargar la página (por ejemplo, el aviso "Falta registrar la firma" desaparece al registrarla en la app).
@@ -663,6 +673,7 @@ export const FichaDetailView = () => {
     const pendientesCierre = pasosCierre.filter((p) => !p.ok).map((p) => ({ titulo: p.titulo, pendiente: textoPendiente[p.titulo] || p.texto }));
     const esModuloGem = activeModule === 'gem' || activeModule === 'unidades-gem';
     const puedeMarcarGem = esModuloGem && isGemMamPm;
+    const hayMasAcciones = (!esModuloGem && hasPermission('MA_COMERCIAL_REMUESTREAR')) || (puedeMarcarGem && !!realizadoGem?.realizado && hasPermission('GEM_USUARIOS'));
     const oiVisible = (oiInforme && oiInforme.idAgenda === Number(ficha?.id_agendamam) && ficha?.caso_adlab && oiInforme.visible.startsWith(ficha.caso_adlab) ? oiInforme.visible : ficha?.caso_adlab) || '';
     const sinLimites = mediciones.length > 0 && mediciones.every((m) => m.cumplimiento === 'sin_limite');
     const fomas = (media?.documentos || []).filter((d: any) => d.tipo === 'FoMa');
@@ -685,7 +696,7 @@ export const FichaDetailView = () => {
 
     return (
         <div className="shadcn-scope w-full max-w-full overflow-x-hidden">
-        <main className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-6 pb-12 pt-8">
+        <main className="flex w-full flex-col gap-8 p-4">
 
             {/* Visita: no cambia al elegir otro punto */}
             <header className="flex flex-wrap items-start justify-between gap-4">
@@ -709,14 +720,13 @@ export const FichaDetailView = () => {
                     {hasPermission('FI_EXP_MC') && (
                         <button type="button" className={BOTON_PRINCIPAL} onClick={exportarPdf} title={isRechazada ? 'Atención: esta ficha fue rechazada' : undefined}>Exportar PDF</button>
                     )}
-                    <DropdownMenu>
+                    {hayMasAcciones && <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" className={BOTON_ICONO} aria-label="Más acciones: información y remuestreo">
+                            <button type="button" className={BOTON_ICONO} aria-label="Más acciones">
                                 <IconDots size={18} aria-hidden="true" />
                             </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setHelpCenterOpen(true)}>Información</DropdownMenuItem>
                             {!esModuloGem && hasPermission('MA_COMERCIAL_REMUESTREAR') && (
                                 <DropdownMenuItem onSelect={() => setActiveSubmodule('ma-remuestreo')}>Remuestreo</DropdownMenuItem>
                             )}
@@ -724,19 +734,19 @@ export const FichaDetailView = () => {
                                 <DropdownMenuItem onSelect={() => setRevertirAbierto(true)}>Revertir «Realizado por GEM»</DropdownMenuItem>
                             )}
                         </DropdownMenuContent>
-                    </DropdownMenu>
+                    </DropdownMenu>}
                 </div>
             </header>
 
             <div className="flex flex-col gap-4">
                 {/* Qué falta para cerrar la visita */}
                 {pendientesCierre.length > 0 && (
-                    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-amber-50 px-4 py-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning/40 bg-warning/10 px-4 py-3 text-foreground">
                         <div className="text-sm">
                             <strong className="font-semibold">{pendientesCierre.length === 1 ? '1 pendiente' : `${pendientesCierre.length} pendientes`}:</strong> {conY(pendientesCierre.map((p) => p.pendiente))}.
                         </div>
                         {puedeMarcarGem && !realizadoGem?.realizado && (
-                            <button type="button" className={cn(BOTON, 'border-amber-300 text-amber-900 dark:border-amber-700 dark:text-amber-200')} disabled={realizadoLoading} onClick={() => setConfirmModalOpen(true)}>
+                            <button type="button" className={cn(BOTON, 'border-warning/60')} disabled={realizadoLoading} onClick={() => setConfirmModalOpen(true)}>
                                 Asignar caso
                             </button>
                         )}
@@ -994,7 +1004,7 @@ export const FichaDetailView = () => {
                                     <>
                                         {(ficha?.ma_coordenadas || ficha?.latitud) && <span className="tabular-nums">{ficha?.ma_coordenadas || `${ficha.latitud}, ${ficha.longitud}`}</span>}
                                         {ficha?.referencia_googlemaps && (
-                                            <a href={ficha.referencia_googlemaps} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2 hover:text-muted-foreground">Ver en el mapa</a>
+                                            <a href={ficha.referencia_googlemaps} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">Ver en el mapa</a>
                                         )}
                                     </>
                                 )}
@@ -1060,7 +1070,7 @@ export const FichaDetailView = () => {
 
                 <TabsContent value="laboratorio" className="mt-0">
                     {idAgendaInforme > 0 && (
-                        <InformeLaboratorioPanel key={`${idAgendaInforme}-${realizadoGem?.realizado ? 'gem' : ''}`} idAgendamam={idAgendaInforme} puedeEditar={isGemMamPm} onCambio={alCambiarInforme} uf={showUf ? ufLaboratorio : undefined} />
+                        <InformeLaboratorioPanel key={realizadoGem?.realizado ? 'gem' : 'sin-gem'} idAgendamam={idAgendaInforme} puedeEditar={isGemMamPm} onCambio={alCambiarInforme} uf={showUf ? ufLaboratorio : undefined} />
                     )}
                 </TabsContent>
 

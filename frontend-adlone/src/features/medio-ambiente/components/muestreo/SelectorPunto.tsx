@@ -15,7 +15,7 @@ interface Props {
 
 const BASE = 'inline-flex h-11 items-center justify-center rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50';
 const APAGADO = 'border-border bg-background text-foreground hover:bg-muted';
-const ENCENDIDO = 'border-foreground bg-foreground text-background';
+const ENCENDIDO = 'border-primary bg-primary text-primary-foreground';
 
 /** Los puntos de la visita por su nombre, sin numerarlos ni contarlos. Los pendientes no se pueden abrir. */
 export function SelectorPunto({ puntos, actual, onElegir, conTodos, todosActivo, onTodos }: Props) {

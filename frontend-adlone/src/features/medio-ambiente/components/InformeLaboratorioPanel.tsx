@@ -160,7 +160,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                                                 {uf && <td className={cn(TD, 'text-right text-xs tabular-nums text-muted-foreground')}>{valorUf ? valorUf.toFixed(2).replace('.', ',') : '—'}</td>}
                                                 <td className={TD}>
                                                     {puedeEditar ? (
-                                                        <Input className={cn('h-11 w-full rounded-lg', cambiado && 'border-foreground')} maxLength={50} value={borrador[f.k] ?? ''}
+                                                        <Input className={cn('h-11 w-full rounded-lg', cambiado && 'border-primary')} maxLength={50} value={borrador[f.k] ?? ''}
                                                             aria-label={`N° de informe de ${f.parametro}${variosPuntos ? ` en ${f.punto}` : ''}`}
                                                             onChange={(e) => setBorrador((p) => ({ ...p, [f.k]: e.target.value }))} />
                                                     ) : (f.numero || <span className="text-muted-foreground">Sin número</span>)}
