@@ -122,53 +122,58 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                 <p className="text-sm text-muted-foreground">Este informe no tiene parámetros de laboratorio.</p>
             ) : (
                 <>
-                    {puedeEditar && (
-                        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                            <span className="text-xs font-semibold">Usar un mismo número en todos los parámetros de un laboratorio</span>
-                            {laboratorios.map((lab) => (
-                                <div key={lab} className="flex flex-wrap items-center gap-2">
-                                    <span className="w-40 truncate text-sm" title={lab}>{lab}</span>
-                                    <Input className="h-8 w-48" placeholder="N° de informe" maxLength={50} value={porLab[lab] || ''} aria-label={`Número de informe para todos los parámetros de ${lab}`}
-                                        onChange={(e) => setPorLab((p) => ({ ...p, [lab]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') aplicar(lab); }} />
-                                    <Button variant="outline" size="sm" disabled={!(porLab[lab] || '').trim()} onClick={() => aplicar(lab)}>Aplicar</Button>
+                    {laboratorios.map((lab) => {
+                        const deLab = filas.filter((f) => f.laboratorio === lab);
+                        return (
+                            <section key={lab} className="flex flex-col gap-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-baseline gap-2">
+                                        <h3 className="m-0 text-sm font-semibold">{lab}</h3>
+                                        <span className="text-[13px] text-muted-foreground">{deLab.length} {deLab.length === 1 ? 'parámetro' : 'parámetros'}</span>
+                                    </div>
+                                    {puedeEditar && (
+                                        <div className="flex flex-wrap gap-2">
+                                            <Input className="h-9 w-52" placeholder="Mismo N° para todos" maxLength={50} value={porLab[lab] || ''} aria-label={`Número de informe para todo ${lab}`}
+                                                onChange={(e) => setPorLab((p) => ({ ...p, [lab]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') aplicar(lab); }} />
+                                            <Button variant="outline" disabled={!(porLab[lab] || '').trim()} onClick={() => aplicar(lab)}>Aplicar</Button>
+                                        </div>
+                                    )}
                                 </div>
-                            ))}
-                        </div>
-                    )}
-
-                    <div className="overflow-x-auto rounded-lg border border-border">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    {variosPuntos && <TableHead>Punto</TableHead>}
-                                    <TableHead>Parámetro</TableHead>
-                                    <TableHead>Laboratorio</TableHead>
-                                    {uf && <TableHead className="text-right">UF</TableHead>}
-                                    <TableHead className="w-56">N° de informe</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {filas.map((f) => {
-                                    const cambiado = (borrador[f.k] ?? '').trim() !== f.numero;
-                                    return (
-                                        <TableRow key={f.k}>
-                                            {variosPuntos && <TableCell className="text-muted-foreground">{f.punto || '—'}</TableCell>}
-                                            <TableCell className="font-medium">{f.parametro}</TableCell>
-                                            <TableCell>{f.laboratorio}</TableCell>
-                                            {uf && <TableCell className="text-right tabular-nums">{uf[`${f.id_agendamam}|${normalizar(f.parametro)}`] ? uf[`${f.id_agendamam}|${normalizar(f.parametro)}`].toFixed(2).replace(".", ",") : "—"}</TableCell>}
-                                            <TableCell>
-                                                {puedeEditar ? (
-                                                    <Input className={cambiado ? 'h-8 border-primary' : 'h-8'} maxLength={50} value={borrador[f.k] ?? ''}
-                                                        aria-label={`Número de informe de ${f.parametro}${variosPuntos ? ` en ${f.punto}` : ''}`}
-                                                        onChange={(e) => setBorrador((p) => ({ ...p, [f.k]: e.target.value }))} />
-                                                ) : (f.numero || <span className="text-muted-foreground">Sin número</span>)}
-                                            </TableCell>
-                                        </TableRow>
-                                    );
-                                })}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                <div className="overflow-x-auto rounded-xl border border-border">
+                                    <Table className="min-w-[520px]">
+                                        <TableHeader>
+                                            <TableRow>
+                                                {variosPuntos && <TableHead>Punto</TableHead>}
+                                                <TableHead>Parámetro</TableHead>
+                                                {uf && <TableHead className="text-right">UF</TableHead>}
+                                                <TableHead className="w-60">N° de informe</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {deLab.map((f) => {
+                                                const cambiado = (borrador[f.k] ?? '').trim() !== f.numero;
+                                                const valorUf = uf?.[`${f.id_agendamam}|${normalizar(f.parametro)}`];
+                                                return (
+                                                    <TableRow key={f.k}>
+                                                        {variosPuntos && <TableCell className="text-muted-foreground">{f.punto || '—'}</TableCell>}
+                                                        <TableCell className="font-medium">{f.parametro}</TableCell>
+                                                        {uf && <TableCell className="text-right text-xs tabular-nums text-muted-foreground">{valorUf ? valorUf.toFixed(2).replace('.', ',') : '—'}</TableCell>}
+                                                        <TableCell>
+                                                            {puedeEditar ? (
+                                                                <Input className={cambiado ? 'h-9 border-primary' : 'h-9'} maxLength={50} value={borrador[f.k] ?? ''}
+                                                                    aria-label={`Número de informe de ${f.parametro}${variosPuntos ? ` en ${f.punto}` : ''}`}
+                                                                    onChange={(e) => setBorrador((p) => ({ ...p, [f.k]: e.target.value }))} />
+                                                            ) : (f.numero || <span className="text-muted-foreground">Sin número</span>)}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </section>
+                        );
+                    })}
                 </>
             )}
 
