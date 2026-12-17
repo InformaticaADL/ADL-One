@@ -3,8 +3,9 @@ import {
     IconArrowLeft, IconChevronLeft, IconChevronRight,
     IconAlertTriangle,
     IconCalendar, IconSearch, IconX, IconDeviceDesktop,
-    IconUser, IconMapPin, IconCalendarStats, IconClock,
+    IconUser, IconMapPin, IconCalendarStats, IconClock, IconHistory,
 } from '@tabler/icons-react';
+import { HistorialAniosVista } from '../components/HistorialAniosVista';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -129,7 +130,7 @@ const EquipoBadge: React.FC<{ eq: Equipo; selected: boolean; onClick: (eq: Equip
 };
 
 // ─── Panel de detalle del equipo ──────────────────────────────────────────────
-const DetallePanel: React.FC<{ eq: Equipo; onClose: () => void; onEdit?: (eq: Equipo) => void }> = ({ eq, onClose, onEdit }) => {
+const DetallePanel: React.FC<{ eq: Equipo; onClose: () => void; onEdit?: (eq: Equipo) => void; onHistorial?: (eq: Equipo) => void }> = ({ eq, onClose, onEdit, onHistorial }) => {
     const vig = getVigencia(eq);
     const estado = estadoDe(eq);
     const s = ESTADO[estado];
@@ -208,6 +209,16 @@ const DetallePanel: React.FC<{ eq: Equipo; onClose: () => void; onEdit?: (eq: Eq
                     ))}
                 </div>
 
+                {onHistorial && (
+                    <button
+                        type="button"
+                        onClick={() => onHistorial(eq)}
+                        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors hover:bg-muted"
+                    >
+                        <IconHistory size={14} /> Ver historial por año
+                    </button>
+                )}
+
                 {onEdit && (
                     <button
                         type="button"
@@ -240,6 +251,8 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
     const [search, setSearch] = useState('');
     const [filtroEstado, setFiltroEstado] = useState<EstadoVig | 'todos'>('todos');
     const [seleccionado, setSeleccionado] = useState<Equipo | null>(null);
+    // Historial por año (OI-FoGe-24) del equipo elegido, solo para consultar.
+    const [historialDe, setHistorialDe] = useState<Equipo | null>(null);
     const [diaPopup, setDiaPopup] = useState<{ label: string; equipos: Equipo[] } | null>(null);
 
     // También lo usa el botón «Actualizar» de la pantalla propia (la pestaña del inventario usa `recargar`).
@@ -524,7 +537,7 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
 
                     {/* Detalle del equipo seleccionado */}
                     {seleccionado && (
-                        <DetallePanel eq={seleccionado} onClose={() => setSeleccionado(null)} onEdit={onEditEquipo} />
+                        <DetallePanel eq={seleccionado} onClose={() => setSeleccionado(null)} onEdit={onEditEquipo} onHistorial={setHistorialDe} />
                     )}
 
                     {/* Buscador */}
@@ -702,6 +715,8 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
                     </div>
                 </div>
             )}
+
+            <HistorialAniosVista equipo={historialDe} onClose={() => setHistorialDe(null)} />
         </div>
     );
 };
