@@ -1449,11 +1449,11 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
     };
 
     // Solo se ve la sección del paso actual (en la revisión masiva, ninguna del formulario).
-    const ver = (id: PasoEq) => (activeStep === 0 && pasoActual === id ? 'flex flex-col gap-6' : 'hidden');
+    const ver = (id: PasoEq) => (activeStep === 0 && pasoActual === id ? 'flex flex-col gap-4' : 'hidden');
 
     // --- Renders ---
     return (
-        <div ref={topRef} className={cn('shadcn-scope relative w-full scroll-mt-4 p-4', esNuevoTipo && 'tema-tipo-nuevo')}>
+        <div ref={topRef} className={cn('shadcn-scope relative w-full scroll-mt-4 px-4 py-2', esNuevoTipo && 'tema-tipo-nuevo')}>
             {(loading || processingAction) && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -1466,8 +1466,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                 Volver
             </Button>
 
-            <div className={cn('rounded-xl border border-border bg-card p-5 shadow-sm', esNuevoTipo && 'border-t-4 border-t-primary')}>
-                <div className="flex flex-col gap-6">
+            <div className={cn('rounded-xl border border-border bg-card p-4 shadow-sm', esNuevoTipo && 'border-t-4 border-t-primary')}>
+                <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         {esNuevoTipo ? (
                             <div className={cn('flex flex-col', !isMobile && 'flex-1')}>
@@ -1721,6 +1721,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                     )}
                     <PasosLayout
                         className="p-0 md:p-0"
+                        compacto
                         titulo={esNuevoTipo ? 'Tipo nuevo' : esCreacion ? 'Nuevo equipo' : 'Equipo'}
                         libre={!esCreacion}
                         pasos={pasosInfo}
@@ -1755,7 +1756,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                     {/* Solo consulta: un fieldset deshabilitado bloquea todos los campos y botones del formulario. */}
                     <fieldset disabled={soloLectura} className={cn('m-0 min-w-0 border-0 p-0', soloLectura && '[&_:disabled]:!cursor-default [&_:disabled]:!opacity-100 [&_input:disabled]:!bg-muted/30 [&_textarea:disabled]:!bg-muted/30')}>
                     {activeStep === 0 && (
-                        <div className="mt-2 flex flex-col gap-6">
+                        <div className="flex flex-col gap-4">
                             {requisitos.length > 0 && (
                                 <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
                                     <p className="font-semibold">Documentos que exige la norma para este equipo</p>
@@ -1787,7 +1788,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             )}
                             {esNuevoTipo && (
                                 <div className="overflow-hidden rounded-xl border border-primary/30 bg-primary/5">
-                                    <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                                    <div className="grid gap-3 px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                                         <div className="min-w-0">
                                             <p className="text-sm font-semibold text-primary">Definición del tipo</p>
                                             <ol className="mt-1 space-y-0.5 text-xs text-muted-foreground">
@@ -1796,9 +1797,9 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                                 <li><b className="text-foreground">3.</b> Sede: el código del primer equipo queda con el correlativo 01.</li>
                                             </ol>
                                         </div>
-                                        <div className="rounded-lg border border-primary/30 bg-background px-4 py-3 text-center md:min-w-[230px]">
+                                        <div className="rounded-lg border border-primary/30 bg-background px-4 py-1.5 text-center md:min-w-[230px]">
                                             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Código del primer equipo</p>
-                                            <p className={cn('mt-0.5 font-mono text-2xl font-bold tracking-wide', formData.codigo ? 'text-primary' : 'text-muted-foreground/60')}>
+                                            <p className={cn('font-mono text-xl font-bold tracking-wide', formData.codigo ? 'text-primary' : 'text-muted-foreground/60')}>
                                                 {formData.codigo || `${(formData.sigla || '___').padEnd(3, '_')}.01/MA.${formData.ubicacion || '__'}`}
                                             </p>
                                             <p className={cn('mt-0.5 text-[11px]', errorSigla && (String(formData.sigla || '').trim() || mostrarErrores) ? 'text-destructive' : !errorSigla && estadoSigla.disponible && estadoSigla.sigla === String(formData.sigla).trim() ? 'text-success' : 'text-muted-foreground')}>
@@ -1810,7 +1811,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                     </div>
                                 </div>
                             )}
-<div className="grid grid-cols-12 gap-4">
+<div className="grid grid-cols-12 gap-x-4 gap-y-3">
                                 <div className={colSpanClass(4)} data-campo="tipo">
                                     <HybridSelect
                                         label={<FieldLabel label="Tipo de Equipo *" help="Categoría del equipo (ej: Multiparámetro, pH-metro, Termómetro) para agrupar equipos con características similares." />}
@@ -2087,7 +2088,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             </div>
                             <div className={ver('tecnica')}>
 
-                            <div className="grid grid-cols-12 gap-4">
+                            <div className="grid grid-cols-12 gap-x-4 gap-y-3">
                                 <div className={colSpanClass(4)} data-campo="que_mide">
                                     <HybridSelect
                                         label={<FieldLabel label={esCreacion ? '¿Qué Mide? *' : '¿Qué Mide?'} help="Parámetro o variable física/química que mide el equipo (ej: pH, Conductividad, Oxígeno Disuelto, Temperatura)." />}
@@ -2358,7 +2359,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                     {initialData?.pendiente_pm && <p className="mt-1 text-xs text-warning">Pendiente de su primera Puesta en Marcha: la vigencia se fija al aprobarla.</p>}
                                 </div>
                             )}
-                            <div className={cn('grid grid-cols-12 gap-4', (esSinVencimiento || altaNueva) && 'hidden')}>
+                            <div className={cn('grid grid-cols-12 gap-x-4 gap-y-3', (esSinVencimiento || altaNueva) && 'hidden')}>
                                 <div className={colSpanClass(6)} data-campo="siguiente_verificacion">
                                     <div className="mb-1 inline-flex flex-wrap items-center gap-1.5">
                                         <FieldLabel label="Siguiente Revisión (Vigente hasta:) *" help={`Fecha programada para la próxima revisión técnica (${mesesControl ? `${control?.info.nombre}, cada ${mesesControl} meses` : 'por defecto 90 días'} después de la última). Corresponde también a la fecha de vigencia.`} />
@@ -2401,7 +2402,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             </div>
                             <div className={ver('inventario')}>
 <SectionDivider>Datos del Inventario</SectionDivider>
-                            <div className="grid grid-cols-12 gap-4">
+                            <div className="grid grid-cols-12 gap-x-4 gap-y-3">
                                 <div className={colSpanClass(4)}>
                                     <HybridSelect
                                         label={<FieldLabel label="Marca" help="Fabricante del equipo (columna MARCA del inventario OI-FoGe-21). Elija una de la lista o escriba una nueva." />}
@@ -2459,7 +2460,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             </div>
 
                             <SectionDivider>Compra y Baja</SectionDivider>
-                            <div className="grid grid-cols-12 gap-4">
+                            <div className="grid grid-cols-12 gap-x-4 gap-y-3">
                                 <div className={colSpanClass(6)}>
                                     <HybridSelect
                                         label={<FieldLabel label="Proveedor" help="Empresa o distribuidor al que se le compró el equipo. Elija uno de la lista o escriba uno nuevo." />}

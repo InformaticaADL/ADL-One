@@ -41,6 +41,8 @@ interface Props {
     libre?: boolean;
     /** Clases extra para la grilla raíz (por ejemplo «p-0» cuando va dentro de otra tarjeta). */
     className?: string;
+    /** Menos espacio en la lista de pasos, el encabezado, el contenido y el pie (pantallas que deben caber sin scroll). */
+    compacto?: boolean;
     children: React.ReactNode;
 }
 
@@ -57,10 +59,10 @@ const claseNumero: Record<EstadoPaso, string> = {
  */
 export const PasosLayout: React.FC<Props> = ({
     titulo, pasos, actual, ayuda, encabezado, onElegirPaso, onAtras, onBorrador,
-    textoSiguiente, onSiguiente, siguienteDeshabilitado, guardando, totalVisita, pieExtra, libre, className, children,
+    textoSiguiente, onSiguiente, siguienteDeshabilitado, guardando, totalVisita, pieExtra, libre, className, compacto, children,
 }) => (
     <div className={cn('grid items-start gap-4 p-4 md:grid-cols-[250px_minmax(0,1fr)] md:p-6', className)}>
-        <aside className="rounded-xl border border-border bg-card p-4 md:sticky md:top-4" aria-label={`Pasos de ${titulo}`}>
+        <aside className={cn('rounded-xl border border-border bg-card md:sticky md:top-4', compacto ? 'p-3' : 'p-4')} aria-label={`Pasos de ${titulo}`}>
             <h2 className="m-0 text-[15px] font-semibold">{titulo}</h2>
             <div className="mb-2 mt-0.5 text-xs text-muted-foreground">{libre ? `${pasos.length} secciones` : `Paso ${actual + 1} de ${pasos.length}`}</div>
             {!libre && (
@@ -77,7 +79,8 @@ export const PasosLayout: React.FC<Props> = ({
                         aria-current={p.estado === 'actual' ? 'step' : undefined}
                         onClick={() => onElegirPaso(i)}
                         className={cn(
-                            'flex w-full items-start gap-2.5 rounded-lg border border-transparent p-2 text-left transition-colors',
+                            'flex w-full items-start gap-2.5 rounded-lg border border-transparent text-left transition-colors',
+                            compacto ? 'px-2 py-1.5' : 'p-2',
                             p.estado === 'actual' ? 'border-primary bg-primary/10' : 'hover:bg-muted/60',
                             p.bloqueado && 'cursor-default opacity-55 hover:bg-transparent',
                         )}
@@ -94,19 +97,19 @@ export const PasosLayout: React.FC<Props> = ({
                     </button>
                 ))}
             </div>
-            <div className="mt-3 rounded-lg bg-primary/10 p-3 text-[13px]">
+            <div className={cn('mt-3 rounded-lg bg-primary/10', compacto ? 'p-2.5 text-xs' : 'p-3 text-[13px]')}>
                 <b className="mb-0.5 block text-xs text-primary">En este paso</b>
                 {ayuda}
             </div>
         </aside>
 
         <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card">
-            <header className="border-b border-border px-5 pb-3 pt-4">
-                <h2 className="m-0 text-lg font-semibold">{encabezado.titulo}</h2>
+            <header className={cn('border-b border-border px-5', compacto ? 'pb-2 pt-3' : 'pb-3 pt-4')}>
+                <h2 className={cn('m-0 font-semibold', compacto ? 'text-base' : 'text-lg')}>{encabezado.titulo}</h2>
                 <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">{encabezado.subtitulo}</p>
             </header>
-            <div className="min-h-[340px] px-5 py-4">{children}</div>
-            <footer className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2.5 rounded-b-xl border-t border-border bg-muted px-5 py-3">
+            <div className={cn('px-5', compacto ? 'py-3' : 'min-h-[340px] py-4')}>{children}</div>
+            <footer className={cn('sticky bottom-0 z-10 flex flex-wrap items-center gap-2.5 rounded-b-xl border-t border-border bg-muted px-5', compacto ? 'py-2' : 'py-3')}>
                 {onAtras && (
                     <Button type="button" variant="outline" className="rounded-full" onClick={onAtras}>
                         <IconChevronLeft size={16} /> Atrás
