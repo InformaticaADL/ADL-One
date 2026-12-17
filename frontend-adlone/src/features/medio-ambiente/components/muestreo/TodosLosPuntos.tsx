@@ -1,26 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import apiClient from '../../../../config/axios.config';
 import { armarMediciones, type Medicion } from '../../utils/medicionesPunto';
+import { TABLA, TABLA_CAJA, TD, TH, TH_FILA } from './estilos';
 
 export interface PuntoVisita { idFicha: number; correlativo: string; nombre: string; hora: string | null; pendiente: boolean }
 
 interface Props {
     puntos: PuntoVisita[];
-    /** Clave del punto abierto («idFicha|correlativo»). */
-    actual: string;
-    onElegir: (punto: PuntoVisita) => void;
+    /** Avisa si alguna medición de la visita tiene límite, para el texto del encabezado. */
+    onConLimites?: (conLimites: boolean) => void;
 }
 
-type Fila = { mediciones: Medicion[]; fotos: number } | 'error';
+type Fila = { mediciones: Medicion[] } | 'error';
 export const clavePunto = (p: { idFicha: number; correlativo: string }) => `${p.idFicha}|${p.correlativo}`;
-const valorDe = (m: Medicion) => `${m.lecturas[m.lecturas.length - 1].valor}${m.unidad ? ` ${m.unidad}` : ''}`;
 
-/** Toda la visita en una tabla: una fila por medición y una columna por punto (caben 8 puntos, o 20 con desplazamiento). En rojo, lo fuera de norma. */
-export function TodosLosPuntos({ puntos, actual, onElegir }: Props) {
+/** Toda la visita en una tabla: una fila por medición y una columna por punto. En rojo, lo fuera de norma. */
+export function TodosLosPuntos({ puntos, onConLimites }: Props) {
     const [filas, setFilas] = useState<Record<string, Fila>>({});
     const [intento, setIntento] = useState(0);
     const ejecutados = puntos.filter((p) => !p.pendiente);
@@ -32,10 +28,8 @@ export function TodosLosPuntos({ puntos, actual, onElegir }: Props) {
         ejecutados.forEach((p) => {
             apiClient.get(`/api/fichas/${p.idFicha}/execution-detail`, { params: { correlativo: p.correlativo } })
                 .then((r) => {
-                    const datos = r.data.data || r.data;
-                    const { mediciones, otrasFotos } = armarMediciones(datos);
-                    const fotos = mediciones.reduce((n, m) => n + m.fotos.length, otrasFotos.length);
-                    if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: { mediciones, fotos } }));
+                    const { mediciones } = armarMediciones(r.data.data || r.data);
+                    if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: { mediciones } }));
                 })
                 .catch(() => { if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: 'error' })); });
         });
@@ -44,67 +38,61 @@ export function TodosLosPuntos({ puntos, actual, onElegir }: Props) {
 
     // Filas: las mediciones de todos los puntos, en el orden en que aparecen
     const medidas = useMemo(() => {
-        const vistas = new Map<string, string>();
-        Object.values(filas).forEach((f) => { if (f !== 'error') f.mediciones.forEach((m) => { if (!vistas.has(m.clave)) vistas.set(m.clave, m.nombre); }); });
-        return Array.from(vistas, ([clave, nombre]) => ({ clave, nombre }));
+        const vistas = new Map<string, { nombre: string; unidad: string }>();
+        Object.values(filas).forEach((f) => { if (f !== 'error') f.mediciones.forEach((m) => { if (!vistas.has(m.clave)) vistas.set(m.clave, { nombre: m.nombre, unidad: m.unidad }); }); });
+        return Array.from(vistas, ([clave, v]) => ({ clave, ...v }));
     }, [filas]);
+    const conLimites = useMemo(() => Object.values(filas).some((f) => f !== 'error' && f.mediciones.some((m) => m.cumplimiento !== 'sin_limite')), [filas]);
+    useEffect(() => { onConLimites?.(conLimites); }, [conLimites, onConLimites]);
+
     const cargando = ejecutados.some((p) => !filas[clavePunto(p)]);
     const conError = ejecutados.filter((p) => filas[clavePunto(p)] === 'error').length;
-    const vacio = <span className="text-muted-foreground">—</span>;
     const datosDe = (p: PuntoVisita) => { const f = filas[clavePunto(p)]; return f && f !== 'error' ? f : null; };
 
     return (
         <div className="flex flex-col gap-3">
-            <p className="m-0 text-sm text-muted-foreground" role="status">
-                {cargando ? 'Cargando los puntos…' : 'En rojo, lo que está fuera de norma. Toque el nombre de un punto para ver su detalle.'}
-            </p>
+            {cargando && <p className="m-0 text-[13px] text-muted-foreground" role="status">Cargando los puntos…</p>}
             {conError > 0 && !cargando && (
-                <div role="alert" className="text-sm text-destructive">
-                    No se pudieron leer {conError === 1 ? '1 punto' : `${conError} puntos`}. <Button variant="link" className="h-auto p-0" onClick={() => setIntento((n) => n + 1)}>Reintentar</Button>
-                </div>
+                <p className="m-0 text-[13px] text-red-700 dark:text-red-400" role="alert">
+                    No se pudieron leer {conError === 1 ? '1 punto' : `${conError} puntos`}.{' '}
+                    <button type="button" className="font-medium underline" onClick={() => setIntento((n) => n + 1)}>Reintentar</button>
+                </p>
             )}
-            <div className="overflow-x-auto rounded-xl border border-border">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead scope="col" className="sticky left-0 z-[1] min-w-[170px] bg-background">Medición</TableHead>
+            <div className={TABLA_CAJA}>
+                <table className={TABLA}>
+                    <thead>
+                        <tr>
+                            <th scope="col" className={cn(TH, 'sticky left-0 z-[1] min-w-[160px] bg-background')} style={{ width: '20%' }}>Medición</th>
                             {puntos.map((p) => (
-                                <TableHead key={clavePunto(p)} scope="col" className={cn('whitespace-nowrap', clavePunto(p) === actual && 'text-foreground')}>
-                                    {p.pendiente
-                                        ? <span>{p.nombre} <Badge variant="warning">Pendiente</Badge></span>
-                                        : <button type="button" className="font-medium hover:underline" onClick={() => onElegir(p)}>{p.nombre}</button>}
-                                </TableHead>
+                                <th key={clavePunto(p)} scope="col" className={cn(TH, 'whitespace-nowrap text-right')}>
+                                    {p.nombre}{p.pendiente ? ' (pendiente)' : ''}
+                                </th>
                             ))}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        <TableRow>
-                            <TableCell className="sticky left-0 z-[1] bg-background font-medium">Hora</TableCell>
-                            {puntos.map((p) => <TableCell key={clavePunto(p)} className="tabular-nums">{p.hora || vacio}</TableCell>)}
-                        </TableRow>
+                        </tr>
+                    </thead>
+                    <tbody>
                         {medidas.map((c) => (
-                            <TableRow key={c.clave}>
-                                <TableCell className="sticky left-0 z-[1] whitespace-nowrap bg-background font-medium">{c.nombre}</TableCell>
+                            <tr key={c.clave}>
+                                <th scope="row" className={cn(TH_FILA, 'sticky left-0 z-[1] bg-background')}>
+                                    {c.nombre}
+                                    <div className="text-xs font-normal text-muted-foreground">{c.unidad || '\u200b'}</div>
+                                </th>
                                 {puntos.map((p) => {
                                     const datos = datosDe(p);
                                     const m = datos?.mediciones.find((x) => x.clave === c.clave);
+                                    const valor = m ? m.lecturas[m.lecturas.length - 1].valor : null;
                                     return (
-                                        <TableCell key={clavePunto(p)} className={cn('whitespace-nowrap tabular-nums', m?.cumplimiento === 'no_cumple' && 'font-semibold text-destructive')}>
-                                            {m ? valorDe(m) : (p.pendiente || datos ? vacio : '…')}
-                                        </TableCell>
+                                        <td key={clavePunto(p)} className={cn(TD, 'whitespace-nowrap px-3 py-3.5 text-right text-base font-medium tabular-nums',
+                                            m?.cumplimiento === 'no_cumple' && 'text-red-700 dark:text-red-400')}
+                                            title={m?.cumplimiento === 'no_cumple' ? `Fuera de norma${m.limite ? `, límite ${m.limite}` : ''}` : undefined}>
+                                            {valor ?? (p.pendiente || datos ? <span className="text-muted-foreground">—</span> : '…')}
+                                        </td>
                                     );
                                 })}
-                            </TableRow>
+                            </tr>
                         ))}
-                        <TableRow>
-                            <TableCell className="sticky left-0 z-[1] bg-background font-medium">Fotos</TableCell>
-                            {puntos.map((p) => {
-                                const datos = datosDe(p);
-                                return <TableCell key={clavePunto(p)}>{datos ? (datos.fotos > 0 ? <span className="tabular-nums">{datos.fotos}</span> : <Badge variant="warning">Sin fotos</Badge>) : vacio}</TableCell>;
-                            })}
-                        </TableRow>
-                    </TableBody>
-                </Table>
+                    </tbody>
+                </table>
             </div>
         </div>
     );

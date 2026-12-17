@@ -4,7 +4,7 @@ export interface OpcionPunto { clave: string; nombre: string; hora: string | nul
 
 interface Props {
     puntos: OpcionPunto[];
-    /** Clave del punto abierto; vacía cuando se está viendo «Todos». */
+    /** Clave del punto abierto; se ignora mientras se ve «Todos». */
     actual: string;
     onElegir: (clave: string) => void;
     /** «Todos» solo existe en Resultados. */
@@ -13,23 +13,23 @@ interface Props {
     onTodos?: () => void;
 }
 
-const base = 'inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50';
-const apagado = 'border-border bg-background text-foreground hover:bg-muted';
-const encendido = 'border-primary bg-primary text-primary-foreground';
+const BASE = 'inline-flex h-11 items-center justify-center rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50';
+const APAGADO = 'border-border bg-background text-foreground hover:bg-muted';
+const ENCENDIDO = 'border-foreground bg-foreground text-background';
 
 /** Los puntos de la visita por su nombre, sin numerarlos ni contarlos. Los pendientes no se pueden abrir. */
 export function SelectorPunto({ puntos, actual, onElegir, conTodos, todosActivo, onTodos }: Props) {
     return (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Puntos de muestreo">
             {conTodos && (
-                <button type="button" aria-pressed={!!todosActivo} onClick={onTodos} className={cn(base, todosActivo ? encendido : apagado)}>Todos</button>
+                <button type="button" aria-pressed={!!todosActivo} onClick={onTodos} className={cn(BASE, todosActivo ? ENCENDIDO : APAGADO)}>Todos</button>
             )}
             {puntos.map((p) => {
                 const activo = !todosActivo && p.clave === actual;
                 return (
                     <button key={p.clave} type="button" disabled={p.pendiente} aria-pressed={activo} onClick={() => onElegir(p.clave)}
                         title={p.pendiente ? 'Este punto todavía no se ejecuta' : undefined}
-                        className={cn(base, activo ? encendido : apagado)}>
+                        className={cn(BASE, activo ? ENCENDIDO : APAGADO)}>
                         {p.nombre}
                     </button>
                 );

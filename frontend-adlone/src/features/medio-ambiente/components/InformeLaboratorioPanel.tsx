@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconDeviceFloppy, IconPencil } from '@tabler/icons-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext';
 import { normalizar } from '../utils/medicionesPunto';
+import { BOTON, BOTON_PRINCIPAL, LISTA, LISTA_FILA, NOTA, PILL, PILL_BASE, SUBTITULO, TABLA, TABLA_CAJA, TD, TH, TH_FILA, TITULO } from './muestreo/estilos';
 import { informeLabService, type EventoInforme, type InformeLaboratorio } from '../services/informeLab.service';
 
 interface Props {
@@ -102,113 +101,112 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
     if (!informe) return <p role="status" className="p-4 text-sm text-muted-foreground">Cargando el informe de laboratorio…</p>;
 
     return (
-        <div className="flex min-w-0 flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={informe.oi ? 'secondary' : 'outline'} className="text-sm tabular-nums">{informe.oi_visible || 'Sin OI'}</Badge>
-                {!informe.oi && <span className="text-sm text-muted-foreground">El OI se ingresa al marcar «Realizado por GEM»; las modificaciones se cuentan desde entonces.</span>}
-                {variosPuntos && <span className="text-sm text-muted-foreground">Informe de {informe.puntos.length} puntos con el mismo OI</span>}
-                {puedeEditar && informe.oi && (oiEditado === null ? (
-                    <Button variant="ghost" size="sm" onClick={() => setOiEditado(informe.oi.replace(/^OI-/i, ''))}><IconPencil size={14} /> Cambiar OI</Button>
-                ) : (
-                    <span className="flex items-center gap-1.5 text-sm">
-                        OI-
-                        <Input className="h-8 w-28" inputMode="numeric" value={oiEditado} onChange={(e) => setOiEditado(e.target.value.replace(/\D/g, ''))} aria-label="Nuevo número de OI" maxLength={7} />
-                        <Button variant="ghost" size="sm" onClick={() => setOiEditado(null)}>Deshacer</Button>
-                    </span>
-                ))}
+        <div className="flex min-w-0 flex-col gap-6">
+            <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-3">
+                    <h2 className={TITULO}>Informes de laboratorio</h2>
+                    {informe.oi && <span className={cn(PILL_BASE, PILL.neutro, 'tabular-nums')}>{informe.oi_visible}</span>}
+                    {puedeEditar && informe.oi && (oiEditado === null ? (
+                        <button type="button" className="text-[13px] font-medium underline-offset-2 hover:underline" onClick={() => setOiEditado(informe.oi.replace(/^OI-/i, ''))}>Cambiar OI</button>
+                    ) : (
+                        <span className="flex items-center gap-1.5 text-sm">
+                            OI-
+                            <Input className="h-11 w-28" inputMode="numeric" value={oiEditado} onChange={(e) => setOiEditado(e.target.value.replace(/\D/g, ''))} aria-label="Nuevo número de OI" maxLength={7} />
+                            <button type="button" className={BOTON} onClick={() => setOiEditado(null)}>Deshacer</button>
+                        </span>
+                    ))}
+                </div>
+                {!informe.oi && <span className={NOTA}>Sin OI: se ingresa al marcar «Realizado por GEM». Las modificaciones se cuentan desde entonces.</span>}
+                {informe.oi && variosPuntos && <span className={NOTA}>Informe de {informe.puntos.length} puntos con el mismo OI.</span>}
             </div>
 
             {filas.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Este informe no tiene parámetros de laboratorio.</p>
-            ) : (
-                <>
-                    {laboratorios.map((lab) => {
-                        const deLab = filas.filter((f) => f.laboratorio === lab);
-                        return (
-                            <section key={lab} className="flex flex-col gap-3">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="flex items-baseline gap-2">
-                                        <h3 className="m-0 text-sm font-semibold">{lab}</h3>
-                                        <span className="text-[13px] text-muted-foreground">{deLab.length} {deLab.length === 1 ? 'parámetro' : 'parámetros'}</span>
-                                    </div>
-                                    {puedeEditar && (
-                                        <div className="flex flex-wrap gap-2">
-                                            <Input className="h-9 w-52" placeholder="Mismo N° para todos" maxLength={50} value={porLab[lab] || ''} aria-label={`Número de informe para todo ${lab}`}
-                                                onChange={(e) => setPorLab((p) => ({ ...p, [lab]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') aplicar(lab); }} />
-                                            <Button variant="outline" disabled={!(porLab[lab] || '').trim()} onClick={() => aplicar(lab)}>Aplicar</Button>
-                                        </div>
-                                    )}
+                <p className="m-0 text-sm text-muted-foreground">Este informe no tiene parámetros de laboratorio.</p>
+            ) : laboratorios.map((lab) => {
+                const deLab = filas.filter((f) => f.laboratorio === lab);
+                return (
+                    <section key={lab} className="flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-baseline gap-2">
+                                <h3 className={SUBTITULO}>{lab}</h3>
+                                <span className={NOTA}>{deLab.length} {deLab.length === 1 ? 'parámetro' : 'parámetros'}</span>
+                            </div>
+                            {puedeEditar && (
+                                <div className="flex flex-wrap gap-2">
+                                    <Input className="h-11 w-[220px] rounded-lg" placeholder="Mismo N° para todos" maxLength={50} value={porLab[lab] || ''} aria-label={`N° de informe para todo ${lab}`}
+                                        onChange={(e) => setPorLab((p) => ({ ...p, [lab]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') aplicar(lab); }} />
+                                    <button type="button" className={BOTON} disabled={!(porLab[lab] || '').trim()} onClick={() => aplicar(lab)}>Aplicar</button>
                                 </div>
-                                <div className="overflow-x-auto rounded-xl border border-border">
-                                    <Table className="min-w-[520px]">
-                                        <TableHeader>
-                                            <TableRow>
-                                                {variosPuntos && <TableHead>Punto</TableHead>}
-                                                <TableHead>Parámetro</TableHead>
-                                                {uf && <TableHead className="text-right">UF</TableHead>}
-                                                <TableHead className="w-60">N° de informe</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {deLab.map((f) => {
-                                                const cambiado = (borrador[f.k] ?? '').trim() !== f.numero;
-                                                const valorUf = uf?.[`${f.id_agendamam}|${normalizar(f.parametro)}`];
-                                                return (
-                                                    <TableRow key={f.k}>
-                                                        {variosPuntos && <TableCell className="text-muted-foreground">{f.punto || '—'}</TableCell>}
-                                                        <TableCell className="font-medium">{f.parametro}</TableCell>
-                                                        {uf && <TableCell className="text-right text-xs tabular-nums text-muted-foreground">{valorUf ? valorUf.toFixed(2).replace('.', ',') : '—'}</TableCell>}
-                                                        <TableCell>
-                                                            {puedeEditar ? (
-                                                                <Input className={cambiado ? 'h-9 border-primary' : 'h-9'} maxLength={50} value={borrador[f.k] ?? ''}
-                                                                    aria-label={`Número de informe de ${f.parametro}${variosPuntos ? ` en ${f.punto}` : ''}`}
-                                                                    onChange={(e) => setBorrador((p) => ({ ...p, [f.k]: e.target.value }))} />
-                                                            ) : (f.numero || <span className="text-muted-foreground">Sin número</span>)}
-                                                        </TableCell>
-                                                    </TableRow>
-                                                );
-                                            })}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                            </section>
-                        );
-                    })}
-                </>
-            )}
+                            )}
+                        </div>
+                        <div className={TABLA_CAJA}>
+                            <table className={TABLA}>
+                                <thead>
+                                    <tr>
+                                        {variosPuntos && <th scope="col" className={TH}>Punto</th>}
+                                        <th scope="col" className={cn(TH, 'w-[65%]')}>Parámetro</th>
+                                        {uf && <th scope="col" className={cn(TH, 'text-right')}>UF</th>}
+                                        <th scope="col" className={cn(TH, 'w-[35%]')}>N° de informe</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {deLab.map((f) => {
+                                        const cambiado = (borrador[f.k] ?? '').trim() !== f.numero;
+                                        const valorUf = uf?.[`${f.id_agendamam}|${normalizar(f.parametro)}`];
+                                        return (
+                                            <tr key={f.k}>
+                                                {variosPuntos && <td className={cn(TD, 'whitespace-nowrap text-muted-foreground')}>{f.punto || '—'}</td>}
+                                                <th scope="row" className={TH_FILA}>{f.parametro}</th>
+                                                {uf && <td className={cn(TD, 'text-right text-xs tabular-nums text-muted-foreground')}>{valorUf ? valorUf.toFixed(2).replace('.', ',') : '—'}</td>}
+                                                <td className={TD}>
+                                                    {puedeEditar ? (
+                                                        <Input className={cn('h-11 w-full rounded-lg', cambiado && 'border-foreground')} maxLength={50} value={borrador[f.k] ?? ''}
+                                                            aria-label={`N° de informe de ${f.parametro}${variosPuntos ? ` en ${f.punto}` : ''}`}
+                                                            onChange={(e) => setBorrador((p) => ({ ...p, [f.k]: e.target.value }))} />
+                                                    ) : (f.numero || <span className="text-muted-foreground">Sin número</span>)}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                );
+            })}
 
-            {puedeEditar && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm text-muted-foreground" role="status">
+            {puedeEditar && filas.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className={NOTA} role="status">
                         {hayCambios
                             ? (!informe.oi ? 'Se guardan sin OI' : esModificacion ? `Al guardar, el OI pasará a ${cambiaOi ? `OI-${oiEditado!.trim()}` : informe.oi}-${informe.version + 1}` : 'Primera carga de estos números: el OI no cambia')
                             : (sinNumero ? `${sinNumero} ${sinNumero === 1 ? 'parámetro sin número' : 'parámetros sin número'}` : 'Todos los parámetros tienen número')}
                     </span>
                     <span className="flex gap-2">
-                        {hayCambios && <Button variant="outline" disabled={guardando} onClick={() => recibir(informe)}>Descartar</Button>}
-                        <Button disabled={!hayCambios || guardando} onClick={guardar}><IconDeviceFloppy size={16} /> {guardando ? 'Guardando…' : 'Guardar'}</Button>
+                        {hayCambios && <button type="button" className={BOTON} disabled={guardando} onClick={() => recibir(informe)}>Descartar</button>}
+                        <button type="button" className={BOTON_PRINCIPAL} disabled={!hayCambios || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
                     </span>
                 </div>
             )}
 
             {informe.historial.length > 0 && (
-                <div className="flex flex-col gap-2">
-                    <h4 className="m-0 text-sm font-semibold">Historial del informe</h4>
-                    <ol className="m-0 flex list-none flex-col gap-2 p-0">
+                <section className="flex flex-col gap-3">
+                    <h3 className={SUBTITULO}>Historial del informe</h3>
+                    <ol className={LISTA}>
                         {informe.historial.map((e, i) => (
-                            <li key={`${e.fecha}-${i}`} className="rounded-lg border border-border p-3 text-sm">
+                            <li key={`${e.fecha}-${i}`} className={cn(LISTA_FILA, 'flex-col items-start gap-1')}>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant={e.es_modificacion ? 'warning' : 'outline'} className="tabular-nums">{e.oi_visible || 'Sin OI'}</Badge>
+                                    <span className={cn(PILL_BASE, e.es_modificacion ? PILL.alerta : PILL.neutro, 'tabular-nums')}>{e.oi_visible || 'Sin OI'}</span>
                                     <span className="font-medium">{e.usuario || 'Sin nombre'}</span>
                                     <span className="text-muted-foreground">{fechaHora(e.fecha)}</span>
                                 </div>
-                                <ul className="m-0 mt-1.5 list-none p-0 text-muted-foreground">
+                                <ul className="m-0 list-none p-0 text-[13px] text-muted-foreground">
                                     {lineasDe(e).map((l, j) => <li key={j} className="break-words">{l}</li>)}
                                 </ul>
                             </li>
                         ))}
                     </ol>
-                </div>
+                </section>
             )}
         </div>
     );

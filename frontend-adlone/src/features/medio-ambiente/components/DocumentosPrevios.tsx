@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import { IconExternalLink, IconFileText } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { BOTON, LISTA, LISTA_FILA, SUBTITULO } from './muestreo/estilos';
 import { useToast } from '../../../contexts/ToastContext';
 import verificacionTerrenoService, { type TipoFormulario } from '../../admin/services/verificacionTerreno.service';
 
@@ -37,21 +35,20 @@ export default function DocumentosPrevios({ documentos }: { documentos?: Documen
 
     return (
         <div className="flex flex-col gap-2">
-            <h5 className="m-0 text-sm font-semibold text-foreground">Documentos previos a la visita</h5>
-            {documentos.map((d) => (
-                <Card key={`${d.tipo}-${d.id}`} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <IconFileText size={18} className="shrink-0 text-muted-foreground" aria-hidden />
+            <h3 className={SUBTITULO}>Previos a la visita</h3>
+            <ul className={LISTA}>
+                {documentos.map((d) => (
+                    <li key={`${d.tipo}-${d.id}`} className={LISTA_FILA}>
                         <div className="min-w-0">
-                            <span className="block text-[13px] font-semibold">{d.nombre}</span>
-                            <span className="text-xs text-muted-foreground">{d.codigo}</span>
+                            <span className="font-medium">{d.nombre}</span>
+                            <div className="mt-1 text-xs text-muted-foreground">{d.codigo}</div>
                         </div>
-                    </div>
-                    <Button size="sm" variant="outline" disabled={abriendo === `${d.tipo}-${d.id}`} onClick={() => abrir(d)}>
-                        <IconExternalLink size={12} /> {abriendo === `${d.tipo}-${d.id}` ? 'Abriendo…' : 'Abrir'}
-                    </Button>
-                </Card>
-            ))}
+                        <button type="button" className={BOTON} aria-label={`Abrir ${d.nombre}`} disabled={abriendo === `${d.tipo}-${d.id}`} onClick={() => abrir(d)}>
+                            {abriendo === `${d.tipo}-${d.id}` ? 'Abriendo…' : 'Abrir'}
+                        </button>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }
