@@ -44,6 +44,15 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import DocumentosPrevios from '../components/DocumentosPrevios';
 import CadenasGenerar from '../components/CadenasGenerar';
+import { MedicionesPunto } from '../components/muestreo/MedicionesPunto';
+import { SelectorPunto } from '../components/muestreo/SelectorPunto';
+import { TodosLosPuntos, clavePunto, type PuntoVisita } from '../components/muestreo/TodosLosPuntos';
+import { VisorFotos, type FotoVisor } from '../components/muestreo/VisorFotos';
+import { armarMediciones, normalizar } from '../utils/medicionesPunto';
+
+// Pestaña abierta: se recuerda en la sesión, así al recargar o volver al muestreo se sigue donde se estaba
+const CLAVE_PESTANA = 'ma-muestreo-pestana';
+const PESTANAS = ['todos', 'resultados', 'laboratorio', 'documentos', 'firmas'];
 
 // El backend (mssql) devuelve los datetime guardados con GETDATE() (hora local del servidor)
 // como si fueran UTC. Usamos los componentes UTC para evitar que el navegador
@@ -82,6 +91,11 @@ export const FichaDetailView = () => {
     const [data, setData] = useState<any>(null);
     const [openedImage, setOpenedImage] = useState<string | null>(null);
     const [expandedDocs, setExpandedDocs] = useState<string[]>([]);
+    const [pestana, setPestanaEstado] = useState(() => { const g = sessionStorage.getItem(CLAVE_PESTANA) || ''; return PESTANAS.includes(g) ? g : 'resultados'; });
+    const setPestana = (p: string) => { setPestanaEstado(p); sessionStorage.setItem(CLAVE_PESTANA, p); };
+    const [visor, setVisor] = useState<{ fotos: FotoVisor[]; indice: number | null }>({ fotos: [], indice: null });
+    const verFotos = (fotos: FotoVisor[], indice: number) => setVisor({ fotos, indice });
+    const [generarAbierto, setGenerarAbierto] = useState(false);
 
     const [resendModalOpen, setResendModalOpen] = useState(false);
     const [selectedDocument, setSelectedDocument] = useState<any>(null);
@@ -470,66 +484,24 @@ export const FichaDetailView = () => {
         }
     };
 
-    const renderBarraVisita = () => {
-        if (!barraVigente || (barraVigente.ejecutados.length < 2 && barraVigente.pendientes.length === 0)) return null;
-        // Todos los puntos de la visita, ordenados por la hora en que se hicieron (el primero que se hizo es el Punto 1)
-        const puntos = [...barraVigente.ejecutados].sort((a, b) => (a.hora && b.hora ? a.hora.localeCompare(b.hora) : a.hora ? -1 : b.hora ? 1 : a.id_ficha - b.id_ficha));
-        const actual = String(Number(selectedFichaId));
-        const hayObservador = barraVigente.ejecutados.some((p) => p.observador);
-        return (
-            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                <IconMapPin size={16} className="shrink-0 text-primary" />
-                <span className="font-medium text-foreground">
-                    Visita con {puntos.length + puntosPendientesVisita.length} puntos
-                    {puntosPendientesVisita.length > 0 && (
-                        <span className="font-normal text-muted-foreground"> ({puntos.length} ejecutado{puntos.length === 1 ? '' : 's'}, {puntosPendientesVisita.length} pendiente{puntosPendientesVisita.length === 1 ? '' : 's'})</span>
-                    )}
-                </span>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Punto de la visita">
-                    {puntos.map((p, i) => (
-                        <button
-                            key={p.id_ficha}
-                            type="button"
-                            aria-pressed={String(p.id_ficha) === actual}
-                            onClick={() => { if (String(p.id_ficha) !== actual) setSelectedFicha(p.id_ficha, p.correlativo); }}
-                            className={cn(
-                                'flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
-                                String(p.id_ficha) === actual ? 'border-foreground ring-1 ring-foreground' : 'border-border'
-                            )}
-                        >
-                            <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-success text-[10px] font-semibold text-white">✓</span>
-                            <span>
-                                <span className="block font-medium">Punto {i + 1}{p.punto ? `: ${p.punto}` : ''}</span>
-                                {p.hora && <span className="block text-[11.5px] text-muted-foreground">{p.hora.slice(11)}</span>}
-                            </span>
-                        </button>
-                    ))}
-                    {puntosPendientesVisita.map((p, i) => (
-                        <div
-                            key={`pendiente-${p.id_ficha}`}
-                            title="Este punto todavía no se ejecuta: no tiene datos que ver"
-                            className="flex cursor-default items-center gap-2 rounded-lg border border-dashed border-border bg-background px-3 py-1.5 text-left text-[13px] text-muted-foreground"
-                        >
-                            <span className="grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] border-border text-[10px] font-semibold" aria-hidden="true">{puntos.length + i + 1}</span>
-                            <span>
-                                <span className="block font-medium">Punto {puntos.length + i + 1}{p.punto ? `: ${p.punto}` : ''}</span>
-                                <span className="block text-[11.5px]">Pendiente</span>
-                            </span>
-                        </div>
-                    ))}
-                </div>
-                {barraVigente.acompanante && (
-                    <span className="text-[13px] text-muted-foreground">Acompañante: <span className="font-medium text-foreground">{barraVigente.acompanante}</span></span>
-                )}
-                {!hayObservador && (
-                    <span className="flex items-center gap-1.5 text-[13px] font-medium text-amber-700">
-                        <IconAlertTriangle size={15} className="shrink-0" />
-                        Falta registrar la firma del observador: la visita no se puede dar por cerrada.
-                    </span>
-                )}
-            </div>
-        );
-    };
+    // Puntos de la visita en el orden en que se hicieron (el primero que se hizo es el Punto 1); los pendientes, al final
+    const puntosVisita: PuntoVisita[] = barraVigente ? [
+        ...[...barraVigente.ejecutados]
+            .sort((a, b) => (a.hora && b.hora ? a.hora.localeCompare(b.hora) : a.hora ? -1 : b.hora ? 1 : a.id_ficha - b.id_ficha))
+            .map((p) => ({ idFicha: p.id_ficha, correlativo: p.correlativo, nombre: p.punto || `Ficha ${p.id_ficha}`, hora: p.hora ? p.hora.slice(11, 16) : null, pendiente: false })),
+        ...puntosPendientesVisita.map((p) => ({ idFicha: p.id_ficha, correlativo: p.correlativo || `pendiente-${p.id_ficha}`, nombre: p.punto || `Ficha ${p.id_ficha}`, hora: null, pendiente: true })),
+    ] : [];
+    const hayVisita = puntosVisita.length > 1;
+    const puntoAbierto = puntosVisita.find((p) => !p.pendiente && p.idFicha === Number(selectedFichaId) && agendaDe(p.correlativo) === agendaDe(selectedCorrelativo));
+    const claveActual = puntoAbierto ? clavePunto(puntoAbierto) : '';
+    const elegirPunto = (p: PuntoVisita) => { if (!p.pendiente && clavePunto(p) !== claveActual) setSelectedFicha(p.idFicha, p.correlativo); };
+    const renderBarraVisita = () => (hayVisita ? (
+        <SelectorPunto
+            puntos={puntosVisita.map((p) => ({ clave: clavePunto(p), nombre: p.nombre, hora: p.hora, pendiente: p.pendiente }))}
+            actual={claveActual}
+            onElegir={(c) => { const p = puntosVisita.find((x) => clavePunto(x) === c); if (p) elegirPunto(p); }}
+        />
+    ) : null);
 
     if (loading) {
         return (
@@ -628,89 +600,64 @@ export const FichaDetailView = () => {
     // Foto obligatoria de cada medición hecha en terreno; el nombre del archivo trae el parámetro
     const fotosMedicion: { ruta: string; parametro: string; fase: string | null }[] = media?.fotos_medicion || [];
 
+    // Mediciones del punto con su equipo, cumplimiento, fotos y correcciones
+    const { mediciones, otrasFotos } = armarMediciones(data);
+    const fotosGenerales: FotoVisor[] = isPuntual
+        ? (fotosPuntual || []).map((ruta: string) => ({ ruta, etiqueta: 'Foto del punto' }))
+        : [...(fotosInstalacion || []).map((ruta: string) => ({ ruta, etiqueta: 'Instalación' })), ...(fotosRetiro || []).map((ruta: string) => ({ ruta, etiqueta: 'Retiro' }))];
+    const fotosDelPunto: FotoVisor[] = [...fotosGenerales, ...otrasFotos];
+    const todasLasFotos: FotoVisor[] = [...mediciones.flatMap((m) => m.fotos), ...fotosDelPunto];
+    const codigosUsados = new Set(mediciones.map((m) => m.equipo?.codigo).filter(Boolean));
+    const otrosEquipos: string[] = equiposInstUsados.filter((e: any) => !codigosUsados.has(String(e.codigo || '').trim())).map((e: any) => String(e.codigo || e.nombre || '').trim()).filter(Boolean);
+    const ufLaboratorio: Record<string, number> = Object.fromEntries(analisisLaboratorio.map((a: any) => [`${ficha?.id_agendamam}|${normalizar(a.parametro)}`, Number(a.uf_individual) || 0]));
+
+    const horaPunto = isPuntual
+        ? [parseFechaStr(ficha?.ma_muestreo_fechai), fmt(ficha?.ma_muestreo_horai)].join(', ')
+        : `${parseFechaStr(ficha?.ma_muestreo_fechai)} ${fmt(ficha?.ma_muestreo_horai)} hasta ${parseFechaStr(ficha?.ma_muestreo_fechat)} ${fmt(ficha?.ma_muestreo_horat)}`;
+    const horasVisita = (barraVigente?.ejecutados || []).map((p) => p.hora).filter((h): h is string => !!h).sort();
+    const fechaVisita = hayVisita && horasVisita.length
+        ? (horasVisita[0].slice(0, 10) === horasVisita[horasVisita.length - 1].slice(0, 10)
+            ? `${parseFechaStr(horasVisita[0].slice(0, 10))}, ${horasVisita[0].slice(11, 16)} a ${horasVisita[horasVisita.length - 1].slice(11, 16)}`
+            : `${parseFechaStr(horasVisita[0].slice(0, 10))} al ${parseFechaStr(horasVisita[horasVisita.length - 1].slice(0, 10))}`)
+        : isPuntual ? horaPunto : `${parseFechaStr(ficha?.ma_muestreo_fechai)} al ${parseFechaStr(ficha?.ma_muestreo_fechat)}`;
+    const conNombre = (n: any) => !!n && n !== 'S/D';
+    const muestreadorInicio = procesos?.instalacion?.nombreMuestreador;
+    const muestreadorRetiro = procesos?.retiro?.nombreMuestreador;
+    const datosVisita = [
+        { etiqueta: 'Fecha', valor: fechaVisita },
+        { etiqueta: isPuntual ? 'Muestreador' : 'Muestreador de instalación', valor: conNombre(muestreadorInicio) ? muestreadorInicio : '—' },
+        ...(!isPuntual && conNombre(muestreadorRetiro) && muestreadorRetiro !== muestreadorInicio ? [{ etiqueta: 'Muestreador de retiro', valor: muestreadorRetiro }] : []),
+        { etiqueta: 'Observador en terreno', valor: conNombre(procesos?.instalacion?.nombreObservador) ? procesos.instalacion.nombreObservador : conNombre(procesos?.retiro?.nombreObservador) ? procesos.retiro.nombreObservador : 'Sin registrar' },
+        { etiqueta: 'Contacto', valor: ficha?.nombre_contacto || '—' },
+        ...(barraVigente?.acompanante ? [{ etiqueta: 'Acompañante', valor: barraVigente.acompanante }] : []),
+    ];
+    const hayObservador = conNombre(procesos?.instalacion?.nombreObservador) || conNombre(procesos?.retiro?.nombreObservador) || otrosPuntosEjecutados.some((p) => p.observador);
+    const ejecutadosVisita = 1 + otrosPuntosEjecutados.length;
+    const faltanVisita = puntosPendientesVisita.length;
+    const pasosCierre = [
+        { titulo: 'puntos', ok: faltanVisita === 0, texto: hayVisita ? `${ejecutadosVisita} de ${ejecutadosVisita + faltanVisita} puntos ejecutados` : 'Muestreo ejecutado', detalle: '' },
+        { titulo: 'observador', ok: hayObservador, texto: hayObservador ? 'Firma del observador' : 'Falta la firma del observador', detalle: hayObservador ? '' : 'Sin ella la visita no se puede dar por cerrada' },
+        { titulo: 'caso', ok: !!ficha?.caso_adlab, texto: ficha?.caso_adlab ? 'Caso asignado' : 'Sin caso asignado', detalle: ficha?.caso_adlab || '' },
+        { titulo: 'gem', ok: !!realizadoGem?.realizado, texto: realizadoGem?.realizado ? 'Realizado por GEM' : 'Realizado por GEM pendiente', detalle: realizadoGem?.realizado ? `${realizadoGem.userName}, ${realizadoGem.fecha}` : '' },
+    ];
+
     return (
         <div className="shadcn-scope w-full max-w-full overflow-x-hidden p-4">
 
-            {renderBarraVisita()}
-
-            {/* Aviso para quien copia los datos a ADL Soft: mientras el FoMa no se envía al cliente, el muestreador puede enmendar lo que ingresó */}
-            {docsEstado?.puedeCambiar && (
-                <div className="mb-3">
-                    <WorkflowAlert
-                        type="warning"
-                        title="Aún no copies estos datos a ADL Soft"
-                        message="El FoMa todavía no se envía al cliente, así que el muestreador puede corregir lo que ingresó (horas, temperaturas, pH, observaciones). Espera a que el FoMa se envíe y copia entonces. Si ya copiaste algo, revisa las enmiendas de abajo."
-                    />
-                </div>
-            )}
-            {enmiendasHechas.length > 0 && (
-                <div className="mb-3 flex flex-col gap-2">
-                    {enmiendasHechas.map((e) => (
-                        <WorkflowAlert
-                            key={e.numero}
-                            type="info"
-                            title={`Enmienda - ${e.numero}, por ${e.usuario || 'ADL'}${e.origen === 'ADLONE' ? ' (ADL)' : ''}, ${e.fecha ? new Date(e.fecha).toLocaleString('es-CL') : ''}`}
-                            message={`${e.motivo}${e.resumen ? ' ' + e.resumen : ''}${e.cumplimiento?.length ? ' Cambió el cumplimiento: ' + e.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ') + '.' : ''} ${e.enviada_en ? `Enviada al cliente el ${new Date(e.enviada_en).toLocaleString('es-CL')}.` : 'Aún no se envía al cliente.'}${docsEstado?.fomaEnviado ? ' Si ya copiaste estos datos a ADL Soft, vuelve a copiarlos.' : ''}`}
-                        />
-                    ))}
-                </div>
-            )}
-            {historialDeCambios.length > 0 && (
-                <details className="mb-3 rounded-md border bg-card px-3 py-2 text-sm">
-                    <summary className="cursor-pointer font-medium">
-                        Historial de cambios del muestreador ({historialDeCambios.length})
-                    </summary>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                        Todo lo que se corrigió después de subir el muestreo. Antes de enviar el FoMa son ediciones (el cliente no las ve); después son enmiendas.
-                    </p>
-                    <ol className="mt-2 flex flex-col gap-3">
-                        {historialDeCambios.map((h, i) => (
-                            <li key={`${h.fecha}-${i}`} className="rounded border-l-2 border-border pl-3">
-                                <div className="font-medium">
-                                    {h.tipo === 'ENMIENDA' ? `Enmienda - ${h.numero}` : 'Edición'}
-                                    <span className="font-normal text-muted-foreground">
-                                        {` · ${h.usuario || 'ADL'}${h.origen === 'ADLONE' ? ' (ADL)' : ''} · ${h.fecha ? new Date(h.fecha).toLocaleString('es-CL') : ''}`}
-                                    </span>
-                                </div>
-                                {h.motivo && <div className="text-muted-foreground">{h.motivo}</div>}
-                                {h.cambios.length > 0 ? (
-                                    <ul className="mt-1 list-disc pl-5">
-                                        {h.cambios.map((c, j) => (
-                                            <li key={`${c.campo}-${j}`}>
-                                                <span className="font-medium">{etiquetaDeCampo(c.campo)}:</span>{' '}
-                                                <span className="text-muted-foreground line-through">{c.antes ?? 'sin dato'}</span>{' → '}
-                                                <span>{c.despues ?? 'sin dato'}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    h.resumen && <div className="text-muted-foreground">{h.resumen}</div>
-                                )}
-                                {h.cumplimiento?.length > 0 && (
-                                    <div className="mt-1 text-xs text-muted-foreground">
-                                        Cambió el cumplimiento: {h.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ')}.
-                                    </div>
-                                )}
-                            </li>
-                        ))}
-                    </ol>
-                </details>
-            )}
-
-            {/* Cabecera: identidad del muestreo y acciones. El detalle de datos va en el panel "Resumen" */}
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+            {/* Visita: no cambia al elegir otro punto */}
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-4">
                 <div className="flex min-w-0 items-start gap-2">
-                    <Button variant="ghost" size="icon" className="mt-0.5" onClick={handleBack}>
+                    <Button variant="ghost" size="icon" className="mt-0.5" onClick={handleBack} aria-label="Volver">
                         <IconArrowLeft size={20} />
                     </Button>
                     <div className="min-w-0">
-                        <h2 className="m-0 truncate text-2xl font-semibold tracking-tight">{ficha?.nombre_empresa || '—'}</h2>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                        <h2 className="m-0 truncate text-2xl font-semibold tracking-tight">{ficha?.nombre_centro || '—'}</h2>
+                        <div className="text-sm text-muted-foreground">{ficha?.nombre_empresa || '—'}</div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                             <Badge variant="secondary" className="tabular-nums">{(oiInforme && oiInforme.idAgenda === Number(ficha?.id_agendamam) && ficha?.caso_adlab && oiInforme.visible.startsWith(ficha.caso_adlab) ? oiInforme.visible : ficha?.caso_adlab) || 'Sin caso'}</Badge>
-                            <Badge variant="success">EJECUTADO</Badge>
-                            {isRechazada && <Badge variant="destructive">RECHAZADA</Badge>}
-                            <span>{ficha?.nombre_centro || '—'}</span><span>·</span><span>{ficha?.nombre_objetivomuestreo_ma || '—'}</span>
-                            <span>·</span><span className="tabular-nums" title="Correlativo">{ficha?.frecuencia_correlativo || 'Correlativo S/N'}</span>
+                            <Badge variant="success">Ejecutado</Badge>
+                            {isRechazada && <Badge variant="destructive">Rechazada</Badge>}
+                            <span>{[ficha?.nombre_objetivomuestreo_ma, isPuntual ? 'puntual' : 'compuesta'].filter(Boolean).join(', ')}</span>
                         </div>
                     </div>
                 </div>
@@ -779,6 +726,71 @@ export const FichaDetailView = () => {
                         )}
                     </div>
             </div>
+
+            {/* Cierre del muestreo */}
+            <ul className="m-0 mb-4 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-[13px]" aria-label="Cierre del muestreo">
+                {pasosCierre.map((p) => (
+                    <li key={p.titulo} className="flex items-center gap-1.5" title={p.detalle}>
+                        <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded-full text-[9px] font-bold', p.ok ? 'bg-success text-white' : 'border-[1.5px] border-warning text-warning')} aria-hidden="true">{p.ok ? '✓' : '!'}</span>
+                        <span>{p.texto}</span>
+                    </li>
+                ))}
+            </ul>
+
+            {/* Datos de la visita */}
+            <Card className="mb-4 grid gap-x-5 gap-y-3 p-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+                {datosVisita.map((d) => (
+                    <div key={d.etiqueta} className="min-w-0">
+                        <div className="text-xs text-muted-foreground">{d.etiqueta}</div>
+                        <div className="break-words text-sm font-medium tabular-nums">{d.valor}</div>
+                    </div>
+                ))}
+            </Card>
+
+            {docsEstado?.puedeCambiar && (
+                <div className="mb-3">
+                    <WorkflowAlert type="warning" title="Aún no copies estos datos a ADL Soft"
+                        message="El FoMa todavía no se envía al cliente, así que el muestreador puede corregir lo que ingresó. Espera a que el FoMa se envíe y copia entonces." />
+                </div>
+            )}
+            {historialDeCambios.length > 0 && (
+                <details className="mb-4 rounded-md border bg-card px-3 py-2 text-sm">
+                    <summary className="cursor-pointer font-medium">Historial de correcciones ({historialDeCambios.length})</summary>
+                    <p className="mt-2 text-xs text-muted-foreground">Lo que se corrigió después de subir el muestreo. Antes de enviar el FoMa son ediciones (el cliente no las ve); después, enmiendas.</p>
+                    <ol className="mt-2 flex flex-col gap-3">
+                        {historialDeCambios.map((h, i) => (
+                            <li key={`${h.fecha}-${i}`} className="rounded border-l-2 border-border pl-3">
+                                <div className="font-medium">
+                                    {h.tipo === 'ENMIENDA' ? `Enmienda - ${h.numero}` : 'Edición'}
+                                    <span className="font-normal text-muted-foreground">
+                                        {` · ${h.usuario || 'ADL'}${h.origen === 'ADLONE' ? ' (ADL)' : ''} · ${h.fecha ? new Date(h.fecha).toLocaleString('es-CL') : ''}`}
+                                    </span>
+                                </div>
+                                {h.motivo && <div className="text-muted-foreground">{h.motivo}</div>}
+                                {h.tipo === 'ENMIENDA' && <div className="text-xs text-muted-foreground">{h.enviada_en ? `Enviada al cliente el ${new Date(h.enviada_en).toLocaleString('es-CL')}.` : 'Aún no se envía al cliente.'}{docsEstado?.fomaEnviado ? ' Si ya copiaste estos datos a ADL Soft, vuelve a copiarlos.' : ''}</div>}
+                                {h.cambios.length > 0 ? (
+                                    <ul className="mt-1 list-disc pl-5">
+                                        {h.cambios.map((c, j) => (
+                                            <li key={`${c.campo}-${j}`}>
+                                                <span className="font-medium">{etiquetaDeCampo(c.campo)}:</span>{' '}
+                                                <span className="text-muted-foreground line-through">{c.antes ?? 'sin dato'}</span>{' → '}
+                                                <span>{c.despues ?? 'sin dato'}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    h.resumen && <div className="text-muted-foreground">{h.resumen}</div>
+                                )}
+                                {h.cumplimiento?.length > 0 && (
+                                    <div className="mt-1 text-xs text-muted-foreground">
+                                        Cambió el cumplimiento: {h.cumplimiento.map((c) => `${c.parametro} en ${c.punto} pasó de «${c.antes || 'sin dato'}» a «${c.despues || 'sin dato'}»`).join('; ')}.
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </details>
+            )}
 
             {/* Deshacer «Realizado por GEM»: motivo obligatorio */}
             <Dialog open={revertirAbierto} onOpenChange={(abierto) => { if (!abierto && !revirtiendo) { setRevertirAbierto(false); setMotivoRevertir(''); } }}>
@@ -945,395 +957,83 @@ export const FichaDetailView = () => {
                 </DialogContent>
             </Dialog>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-5 max-lg:grid-cols-1">
-            <Tabs defaultValue="resultados" className="w-full min-w-0">
-                <TabsList className="h-auto flex-wrap justify-start">
-                    <TabsTrigger value="resultados" className="gap-1.5">
-                        <IconDatabase size={16} /> Resultados
-                    </TabsTrigger>
-                    <TabsTrigger value="informe" className="gap-1.5">
-                        <IconFlask size={16} /> Informe de laboratorio
-                    </TabsTrigger>
-                    <TabsTrigger value="fotos" className="gap-1.5">
-                        <IconPhoto size={16} /> Fotos
-                    </TabsTrigger>
-                    <TabsTrigger value="firmas" className="gap-1.5">
-                        <IconSignature size={16} /> Firmas
-                    </TabsTrigger>
-                    <TabsTrigger value="documentos" className="gap-1.5">
-                        <IconFileText size={16} /> Documentos
-                    </TabsTrigger>
-                </TabsList>
+            <Tabs value={pestana === 'todos' && !hayVisita ? 'resultados' : pestana} onValueChange={setPestana} className="w-full min-w-0">
+                {/* Barra del punto: queda a la vista al bajar */}
+                <div className="sticky top-0 z-10 mb-5 border-b border-border bg-background pb-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        {renderBarraVisita()}
+                        <TabsList className="h-auto flex-wrap justify-start">
+                            {hayVisita && <TabsTrigger value="todos">Todos los puntos</TabsTrigger>}
+                            <TabsTrigger value="resultados">Resultados</TabsTrigger>
+                            <TabsTrigger value="laboratorio">Laboratorio</TabsTrigger>
+                            <TabsTrigger value="documentos">Documentos</TabsTrigger>
+                            <TabsTrigger value="firmas">Firmas</TabsTrigger>
+                        </TabsList>
+                    </div>
+                    {(pestana === 'resultados' || pestana === 'laboratorio' || (pestana === 'todos' && !hayVisita)) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+                            <span>Punto <span className="font-medium text-foreground">{ficha?.punto_muestreo || '—'}</span></span>
+                            <span>{isPuntual ? 'Hora' : 'Desde'} <span className="font-medium tabular-nums text-foreground">{horaPunto}</span></span>
+                            <span>Coordenadas <span className="font-medium tabular-nums text-foreground">{ficha?.latitud ? `${ficha.latitud}, ${ficha.longitud}` : (ficha?.ma_coordenadas || '—')}</span></span>
+                            {ficha?.referencia_googlemaps && (
+                                <a href={ficha.referencia_googlemaps} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                    <IconMapPin size={14} /> Ver en el mapa
+                                </a>
+                            )}
+                        </div>
+                    )}
+                </div>
 
-                <TabsContent value="informe" className="mt-4">
+                {hayVisita && (
+                    <TabsContent value="todos" className="mt-0">
+                        <TodosLosPuntos puntos={puntosVisita} actual={claveActual} onElegir={(p) => { elegirPunto(p); setPestana('resultados'); }} />
+                    </TabsContent>
+                )}
+
+                <TabsContent value="resultados" className="mt-0 flex flex-col gap-7">
+                    <section className="flex flex-col gap-2.5">
+                        <h3 className="m-0 text-sm font-semibold">Mediciones en terreno</h3>
+                        <MedicionesPunto mediciones={mediciones} todasLasFotos={todasLasFotos} onVerFotos={verFotos} />
+                    </section>
+                    <section className="flex flex-col gap-2.5">
+                        <h3 className="m-0 text-sm font-semibold">Fotos del punto</h3>
+                        {fotosDelPunto.length > 0 ? (
+                            <div className="flex flex-wrap gap-3">
+                                {fotosDelPunto.map((f) => (
+                                    <button key={f.ruta} type="button" onClick={() => verFotos(todasLasFotos, todasLasFotos.findIndex((x) => x.ruta === f.ruta))}
+                                        className="overflow-hidden rounded-lg border border-border text-left transition-opacity hover:opacity-85" aria-label={`Ver foto: ${f.etiqueta}`}>
+                                        <img src={`${apiClient.defaults.baseURL}${f.ruta}`} alt="" className="h-24 w-36 object-cover" loading="lazy" />
+                                        <span className="block max-w-36 truncate px-2 py-1 text-xs text-muted-foreground">{f.etiqueta}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : <p className="m-0 text-sm text-muted-foreground">No hay fotos generales del punto.</p>}
+                    </section>
+                    <section className="flex flex-col gap-2.5">
+                        <h3 className="m-0 text-sm font-semibold">Condiciones</h3>
+                        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                            <span>Flujo laminar <span className="font-medium text-foreground">{procesos?.instalacion?.condiciones?.flujoLaminar === 'S' ? 'Sí' : 'No'}</span></span>
+                            <span>Velocidad uniforme <span className="font-medium text-foreground">{procesos?.instalacion?.condiciones?.velUniforme === 'S' ? 'Sí' : 'No'}</span></span>
+                            {conLectura(ficha?.totalizador_inicio) && <span>Totalizador <span className="font-medium tabular-nums text-foreground">{fmt(ficha?.totalizador_inicio)}{conLectura(ficha?.totalizador_final) ? ` a ${fmt(ficha?.totalizador_final)}` : ''} m³</span></span>}
+                            {!isPuntual && conLectura(ficha?.vdd) && <span>VDD <span className="font-medium tabular-nums text-foreground">{fmt(ficha?.vdd)} m³/h</span></span>}
+                            {otrosEquipos.length > 0 && <span>Otros equipos <span className="font-medium text-foreground">{otrosEquipos.join(', ')}</span></span>}
+                        </div>
+                        {procesos?.instalacion?.condiciones?.observaciones && <p className="m-0 text-sm text-muted-foreground">{procesos.instalacion.condiciones.observaciones}</p>}
+                    </section>
+                </TabsContent>
+
+                <TabsContent value="laboratorio" className="mt-0">
                     {idAgendaInforme > 0 && (
-                        <InformeLaboratorioPanel key={`${idAgendaInforme}-${realizadoGem?.realizado ? 'gem' : ''}`} idAgendamam={idAgendaInforme} puedeEditar={isGemMamPm} onCambio={alCambiarInforme} />
+                        <InformeLaboratorioPanel key={`${idAgendaInforme}-${realizadoGem?.realizado ? 'gem' : ''}`} idAgendamam={idAgendaInforme} puedeEditar={isGemMamPm} onCambio={alCambiarInforme} uf={showUf ? ufLaboratorio : undefined} />
                     )}
                 </TabsContent>
 
-                <TabsContent value="resultados" className="mt-4 flex flex-col gap-4">
-                            <div data-seccion="equipos">
-                                <div className="p-4">
-                                    {isPuntual ? (
-                                        <div>
-                                            <div className="mb-4 flex items-center gap-2">
-                                                <IconTool className="text-accent-orange" size={20} />
-                                                <h5 className="m-0 text-base font-semibold">Equipos Utilizados</h5>
-                                            </div>
-                                            <div className="flex flex-col gap-2">
-                                                {equiposInstUsados.length > 0 ? (
-                                                    equiposInstUsados.map((eq: any, i: number) => (
-                                                        <div key={i} className="rounded-md border border-border p-2">
-                                                            <span className="block text-[13px] font-semibold">{eq.nombre}</span>
-                                                            <span className="text-xs text-muted-foreground">Código: {eq.codigo}</span>
-                                                        </div>
-                                                    ))
-                                                ) : <span className="text-[13px] italic text-muted-foreground">No hay equipos registrados.</span>}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="grid gap-6" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-                                            <div>
-                                                <div className="mb-4 flex items-center gap-2">
-                                                    <IconTool className="text-accent-orange" size={20} />
-                                                    <h5 className="m-0 text-base font-semibold">Equipos Instalación</h5>
-                                                </div>
-                                                <div className="flex flex-col gap-2">
-                                                    {equiposInstalacion.length > 0 ? (
-                                                        equiposInstalacion.map((eq: any, i: number) => (
-                                                            <div key={i} className="rounded-md border border-border p-2">
-                                                                <span className="block text-[13px] font-semibold">{eq.nombre}</span>
-                                                                <span className="text-xs text-muted-foreground">Código: {eq.codigo}</span>
-                                                            </div>
-                                                        ))
-                                                    ) : <span className="text-[13px] italic text-muted-foreground">No hay equipos registrados.</span>}
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <div className="mb-4 flex items-center gap-2">
-                                                    <IconTool className="text-accent-blue" size={20} />
-                                                    <h5 className="m-0 text-base font-semibold">Equipos Retiro</h5>
-                                                </div>
-                                                <div className="flex flex-col gap-2">
-                                                    {equiposRetiro.length > 0 ? (
-                                                        equiposRetiro.map((eq: any, i: number) => (
-                                                            <div key={i} className="rounded-md border border-border p-2">
-                                                                <span className="block text-[13px] font-semibold">{eq.nombre}</span>
-                                                                <span className="text-xs text-muted-foreground">Código: {eq.codigo}</span>
-                                                            </div>
-                                                        ))
-                                                    ) : <span className="text-[13px] italic text-muted-foreground">No hay equipos registrados.</span>}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                    <div className="my-6 flex items-center gap-3">
-                                        <hr className="flex-1 border-t border-border" />
-                                        <span className="text-xs text-muted-foreground">Condiciones de Medición</span>
-                                        <hr className="flex-1 border-t border-border" />
-                                    </div>
-                                    <div className="grid gap-6" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-                                        <div>
-                                            <span className="block text-[11px] font-semibold text-muted-foreground">FLUJO LAMINAR</span>
-                                            <Badge variant={procesos?.instalacion?.condiciones?.flujoLaminar === 'S' ? 'success' : 'outline'}>
-                                                {procesos?.instalacion?.condiciones?.flujoLaminar === 'S' ? 'SÍ' : 'NO'}
-                                            </Badge>
-                                        </div>
-                                        <div>
-                                            <span className="block text-[11px] font-semibold text-muted-foreground">VELOCIDAD UNIFORME</span>
-                                            <Badge variant={procesos?.instalacion?.condiciones?.velUniforme === 'S' ? 'success' : 'outline'}>
-                                                {procesos?.instalacion?.condiciones?.velUniforme === 'S' ? 'SÍ' : 'NO'}
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                    <span className="mt-4 block text-[11px] font-semibold text-muted-foreground">OBSERVACIONES TÉCNICAS</span>
-                                    <span className="text-[13px] italic text-muted-foreground">{procesos?.instalacion?.condiciones?.observaciones || 'Sin observaciones.'}</span>
-                                </div>
-                            </div>
-
-                            <div data-seccion="datos">
-                                <div className="p-4">
-                                    <div className="grid gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-                                        {isPuntual ? (
-                                            <div style={{ maxWidth: 360 }}>
-                                                <h5 className="mb-2 text-base font-semibold text-accent-orange">Muestreo</h5>
-                                                <div className="rounded-lg border border-border p-4">
-                                                    <div className="flex flex-col gap-2">
-                                                        <KV label="Fecha Muestreo" value={parseFechaStr(ficha?.ma_muestreo_fechai)} />
-                                                        <KV label="Hora Muestreo" value={fmt(ficha?.ma_muestreo_horai)} />
-                                                        <KV label="Temperatura" value={`${fmt(ficha?.ma_temperaturai)} °C`} color="var(--sc-warning)" />
-                                                        <KV label="Temperatura corregida" value={`${fmt(ficha?.temperatura_corregidai)} °C`} color="var(--sc-warning)" />
-                                                        <KV label="pH" value={fmt(ficha?.ma_phi)} color="var(--sc-warning)" />
-                                                        {conLectura(ficha?.totalizador_inicio) && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
-                                                        {conLectura(ficha?.totalizador_final) && <KV label="Totalizador Término" value={`${fmt(ficha?.totalizador_final)} m³`} />}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <div>
-                                                    <h5 className="mb-2 text-base font-semibold text-accent-orange">Instalación</h5>
-                                                    <div className="rounded-lg border border-border p-4">
-                                                        <div className="flex flex-col gap-2">
-                                                            <KV label="Fecha Inicio" value={parseFechaStr(ficha?.ma_muestreo_fechai)} />
-                                                            <KV label="Hora Inicio" value={fmt(ficha?.ma_muestreo_horai)} />
-                                                            <KV label="Temp. Inicio" value={`${fmt(ficha?.ma_temperaturai)} °C`} color="var(--sc-warning)" />
-                                                            <KV label="Temp. Inicio corregida" value={`${fmt(ficha?.temperatura_corregidai)} °C`} color="var(--sc-warning)" />
-                                                            <KV label="pH Inicio" value={fmt(ficha?.ma_phi)} color="var(--sc-warning)" />
-                                                            {conLectura(ficha?.totalizador_inicio) && <KV label="Totalizador Inicio" value={`${fmt(ficha?.totalizador_inicio)} m³`} />}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <h5 className="mb-2 text-base font-semibold text-primary">Retiro</h5>
-                                                    <div className="rounded-lg border border-border p-4">
-                                                        <div className="flex flex-col gap-2">
-                                                            <KV label="Fecha Término" value={parseFechaStr(ficha?.ma_muestreo_fechat)} />
-                                                            <KV label="Hora Término" value={fmt(ficha?.ma_muestreo_horat)} />
-                                                            <KV label="Temp. Término" value={`${fmt(ficha?.ma_temperaturat)} °C`} color="var(--sc-primary)" />
-                                                            <KV label="Temp. Término corregida" value={`${fmt(ficha?.temperatura_corregidat)} °C`} color="var(--sc-primary)" />
-                                                            <KV label="pH Término" value={fmt(ficha?.ma_pht)} color="var(--sc-primary)" />
-                                                            {conLectura(ficha?.totalizador_final) && <KV label="Totalizador Final" value={`${fmt(ficha?.totalizador_final)} m³`} />}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {/* Datos Compuestos / VDD */}
-                                        {ficha?.tipo_fichaingresoservicio !== 'Puntual' && (
-                                            <div>
-                                                <h5 className="mb-2 text-base font-semibold text-accent-cyan">Datos Compuestos / VDD</h5>
-                                                <div className="rounded-lg border border-border p-4">
-                                                    <div className="flex flex-col gap-2">
-                                                        <KV label="Fecha Compuesta" value={parseFechaStr(ficha?.ma_fecha_compuesta)} />
-                                                        <KV label="Hora Compuesta" value={fmt(ficha?.ma_hora_compuesta)} />
-                                                        <KV label="Temp. Compuesta" value={`${fmt(ficha?.ma_temperatura_compuesta)} °C`} color="var(--sc-primary)" />
-                                                        <KV label="Temp. Compuesta corregida" value={`${fmt(ficha?.temperatura_corregidacompuesta)} °C`} color="var(--sc-primary)" />
-                                                        <KV label="pH Compuesto" value={fmt(ficha?.ma_ph_compuesta)} color="var(--sc-primary)" />
-                                                        <div className="flex justify-between">
-                                                            <span className="text-[13px] font-semibold text-muted-foreground">VDD</span>
-                                                            <span className="text-[15px] font-semibold text-primary">{conLectura(ficha?.totalizador_inicio) || conLectura(ficha?.totalizador_final) ? `${fmt(ficha?.vdd)} m³/h` : 'No aplica'}</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div data-seccion="analisis">
-                                <div className="p-4">
-                                    <div className="flex flex-col gap-6">
-                                        {/* Análisis de Terreno */}
-                                        <div>
-                                            <div className="mb-4 flex items-center gap-2">
-                                                <IconTool className="text-accent-cyan" size={20} />
-                                                <h5 className="m-0 text-base font-semibold">Análisis de Terreno</h5>
-                                            </div>
-                                            <div className="overflow-auto rounded-lg border border-border">
-                                                <Table>
-                                                    <TableHeader>
-                                                        <TableRow className="bg-primary/5 hover:bg-primary/5">
-                                                            <TableHead>Parámetro</TableHead>
-                                                            <TableHead className="text-center">Valor</TableHead>
-                                                            {hayObservacionesTerreno && <TableHead>Observación</TableHead>}
-                                                            {showUf && <TableHead className="text-center">UF</TableHead>}
-                                                        </TableRow>
-                                                    </TableHeader>
-                                                    <TableBody>
-                                                        {analisisTerreno.map((item: any, i: number) => (
-                                                            <TableRow key={i}>
-                                                                <TableCell className="font-semibold">{item.parametro}</TableCell>
-                                                                <TableCell className="text-center"><Badge variant="outline">{item.valor}</Badge></TableCell>
-                                                                {hayObservacionesTerreno && <TableCell className="max-w-[320px] whitespace-normal text-[13px] text-muted-foreground">{item.observacion ? String(item.observacion) : '—'}</TableCell>}
-                                                                {showUf && (
-                                                                    <TableCell className="text-center font-semibold">{item.uf_individual > 0 ? Number(item.uf_individual).toFixed(2) : '—'}</TableCell>
-                                                                )}
-                                                            </TableRow>
-                                                        ))}
-                                                        {analisisTerreno.length === 0 && (
-                                                            <TableRow>
-                                                                <TableCell colSpan={2 + (showUf ? 1 : 0) + (hayObservacionesTerreno ? 1 : 0)} className="text-center">
-                                                                    <span className="text-[13px] italic text-muted-foreground">No hay parámetros de terreno registrados.</span>
-                                                                </TableCell>
-                                                            </TableRow>
-                                                        )}
-                                                    </TableBody>
-                                                </Table>
-                                            </div>
-                                        </div>
-
-                                        {/* Análisis de Laboratorio */}
-                                        <div>
-                                            <div className="mb-4 flex items-center gap-2">
-                                                <IconFlask className="text-accent-blue" size={20} />
-                                                <h5 className="m-0 text-base font-semibold">Análisis de Laboratorio</h5>
-                                            </div>
-                                            <div className="overflow-auto rounded-lg border border-border">
-                                                <Table>
-                                                    <TableHeader>
-                                                        <TableRow className="bg-primary/5 hover:bg-primary/5">
-                                                            <TableHead>Parámetro</TableHead>
-                                                            <TableHead>Laboratorio Asignado</TableHead>
-                                                            {showUf && <TableHead className="text-center">UF</TableHead>}
-                                                        </TableRow>
-                                                    </TableHeader>
-                                                    <TableBody>
-                                                        {analisisLaboratorio.map((item: any, i: number) => (
-                                                            <TableRow key={i}>
-                                                                <TableCell className="font-semibold">{item.parametro}</TableCell>
-                                                                <TableCell>
-                                                                    <span className="text-xs" style={{ color: item.id_laboratorioensayo_2 > 0 ? 'var(--sc-warning)' : 'var(--sc-primary)' }}>
-                                                                        {item.nombre_laboratorioensayo || '—'}
-                                                                    </span>
-                                                                </TableCell>
-                                                                {showUf && (
-                                                                    <TableCell className="text-center font-semibold">{item.uf_individual > 0 ? Number(item.uf_individual).toFixed(2) : '—'}</TableCell>
-                                                                )}
-                                                            </TableRow>
-                                                        ))}
-                                                        {analisisLaboratorio.length === 0 && (
-                                                            <TableRow>
-                                                                <TableCell colSpan={showUf ? 3 : 2} className="text-center">
-                                                                    <span className="text-[13px] italic text-muted-foreground">No hay parámetros de laboratorio registrados.</span>
-                                                                </TableCell>
-                                                            </TableRow>
-                                                        )}
-                                                    </TableBody>
-                                                </Table>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                </TabsContent>
-
-                            <TabsContent value="fotos" className="mt-4">
-                                <div className="p-4">
-                                    {isPuntual ? (
-                                        <div>
-                                            <div className="mb-4 flex items-center gap-2">
-                                                <IconPhoto className="text-accent-orange" size={20} />
-                                                <h5 className="m-0 text-base font-semibold">Fotos Muestreo</h5>
-                                            </div>
-                                            <div className="rounded-lg border border-border p-4">
-                                                <PhotoGrid
-                                                    photos={fotosPuntual}
-                                                    emptyText="No hay fotos de muestreo."
-                                                    onOpen={setOpenedImage}
-                                                />
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="flex flex-col gap-6">
-                                            <div>
-                                                <div className="mb-4 flex items-center gap-2">
-                                                    <IconPhoto className="text-accent-orange" size={20} />
-                                                    <h5 className="m-0 text-base font-semibold">Fotos Instalación</h5>
-                                                </div>
-                                                <div className="rounded-lg border border-border p-4">
-                                                    <PhotoGrid
-                                                        photos={fotosInstalacion}
-                                                        emptyText="No hay fotos de instalación."
-                                                        onOpen={setOpenedImage}
-                                                    />
-                                                </div>
-                                            </div>
-                                            <hr className="border-t border-border" />
-                                            <div>
-                                                <div className="mb-4 flex items-center gap-2">
-                                                    <IconPhoto className="text-accent-blue" size={20} />
-                                                    <h5 className="m-0 text-base font-semibold">Fotos Retiro</h5>
-                                                </div>
-                                                <div className="rounded-lg border border-border p-4">
-                                                    <PhotoGrid
-                                                        photos={fotosRetiro}
-                                                        emptyText="No hay fotos de retiro."
-                                                        onOpen={setOpenedImage}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                    <div className="mt-6">
-                                        <div className="mb-4 flex items-center gap-2">
-                                            <IconPhoto className="text-primary" size={20} />
-                                            <h5 className="m-0 text-base font-semibold">Fotos de las mediciones</h5>
-                                        </div>
-                                        <div className="rounded-lg border border-border p-4">
-                                            <MedicionPhotoGrid fotos={fotosMedicion} mostrarFase={!isPuntual} onOpen={setOpenedImage} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </TabsContent>
-
-                            <TabsContent value="firmas" className="mt-4">
-                                <div className="p-4">
-                                    {isPuntual ? (
-                                        <FirmasBloque proceso={procesos?.instalacion} nombreOrigen="instalacion" />
-                                    ) : (
-                                        <Tabs defaultValue="instalacion_f" className="w-full">
-                                            <div className="flex justify-center">
-                                                <TabsList>
-                                                    <TabsTrigger value="instalacion_f">Instalación</TabsTrigger>
-                                                    <TabsTrigger value="retiro_f">Retiro</TabsTrigger>
-                                                </TabsList>
-                                            </div>
-                                            <TabsContent value="instalacion_f">
-                                                <FirmasBloque proceso={procesos?.instalacion} nombreOrigen="instalacion" />
-                                            </TabsContent>
-                                            <TabsContent value="retiro_f">
-                                                <FirmasBloque proceso={procesos?.retiro} nombreOrigen="retiro" />
-                                            </TabsContent>
-                                        </Tabs>
-                                    )}
-                                </div>
-                            </TabsContent>
-
-                <TabsContent value="documentos" className="mt-4">
-                    <Card className="w-full p-5">
-                        <div className="flex flex-col gap-6">
-                            <div>
-                                <h4 className="m-0 text-lg font-semibold text-primary">Documentos de Respaldo</h4>
-                                <span className="text-xs text-muted-foreground">Archivos PDF generados para el cliente y laboratorios</span>
-                            </div>
-
-                            {isPuntual && (otrosPuntosEjecutados.length > 0 || puntosPendientesVisita.length > 0) && (
-                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                                    <span className="text-[13px] font-semibold text-foreground">Generar el FoMa de la visita</span>
-                                    <span className="text-xs text-muted-foreground">Según el OI: uno por punto, y uno solo para los puntos que comparten OI (en Certificación ASC, uno para toda la visita mientras no haya OI).</span>
-                                    <div className="flex flex-wrap gap-2">
-                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('oi')}>
-                                            {generandoFoma === 'oi' ? 'Generando...' : 'Según el OI'}
-                                        </Button>
-                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('visita')}>
-                                            {generandoFoma === 'visita' ? 'Generando...' : 'Uno con todos los puntos'}
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {Number(data?.ficha?.id_agendamam) > 0 && (
-                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                                    <span className="text-[13px] font-semibold text-foreground">Rehacer los documentos</span>
-                                    <span className="text-xs text-muted-foreground">Vuelve a crear el FoMa y las cadenas de custodia ya generados con los datos guardados hoy. Úselo si se corrigió la temperatura, los equipos u otro dato después de generarlos.</span>
-                                    <div>
-                                        <Button size="sm" variant="outline" disabled={rehaciendo} onClick={rehacerDocumentos}>
-                                            {rehaciendo ? 'Rehaciendo...' : 'Rehacer documentos'}
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {Number(data?.ficha?.id_agendamam) > 0 && (
-                                <CadenasGenerar idAgendamam={Number(data?.ficha?.id_agendamam)} onGenerada={recargarDocumentos} />
-                            )}
-
-                            <DocumentosPrevios documentos={media?.previos} />
-
+                <TabsContent value="documentos" className="mt-0">
+                    <div className="flex flex-col gap-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h3 className="m-0 text-sm font-semibold">Documentos</h3>
+                            {Number(data?.ficha?.id_agendamam) > 0 && <Button variant="outline" onClick={() => setGenerarAbierto(true)}><IconRefresh size={16} /> Generar o rehacer</Button>}
+                        </div>
                             {media?.documentos && media.documentos.length > 0 ? (
                                 <div className="flex flex-col gap-6">
                                     {/* FoMa Group */}
@@ -1349,6 +1049,7 @@ export const FichaDetailView = () => {
                                                                 <div>
                                                                     <div className="flex items-center gap-2">
                                                                         <span className="text-[13px] font-semibold">{doc.label}</span>
+                                                                        {hayVisita && <Badge variant="secondary">{doc.visita ? 'De la visita' : 'Solo de este punto'}</Badge>}
                                                                         {doc.enmienda && (
                                                                         <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', doc.desactualizado ? 'bg-destructive/10 text-destructive' : 'bg-success/15 text-success')}>
                                                                         {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
@@ -1413,6 +1114,7 @@ export const FichaDetailView = () => {
                                                                         <div>
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[13px] font-semibold">{doc.label}</span>
+                                                                        {hayVisita && <Badge variant="secondary">{doc.visita ? 'De la visita' : 'Solo de este punto'}</Badge>}
                                                                                 {doc.enmienda && (
                                                                                 <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', doc.desactualizado ? 'bg-destructive/10 text-destructive' : 'bg-success/15 text-success')}>
                                                                                 {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
@@ -1507,81 +1209,82 @@ export const FichaDetailView = () => {
                                     </ul>
                                 </details>
                             )}
-                        </div>
-                    </Card>
+                        <DocumentosPrevios documentos={media?.previos} />
+                    </div>
                 </TabsContent>
+
+                            <TabsContent value="firmas" className="mt-0">
+                                <div className="p-4">
+                                    {isPuntual ? (
+                                        <FirmasBloque proceso={procesos?.instalacion} nombreOrigen="instalacion" />
+                                    ) : (
+                                        <Tabs defaultValue="instalacion_f" className="w-full">
+                                            <div className="flex justify-center">
+                                                <TabsList>
+                                                    <TabsTrigger value="instalacion_f">Instalación</TabsTrigger>
+                                                    <TabsTrigger value="retiro_f">Retiro</TabsTrigger>
+                                                </TabsList>
+                                            </div>
+                                            <TabsContent value="instalacion_f">
+                                                <FirmasBloque proceso={procesos?.instalacion} nombreOrigen="instalacion" />
+                                            </TabsContent>
+                                            <TabsContent value="retiro_f">
+                                                <FirmasBloque proceso={procesos?.retiro} nombreOrigen="retiro" />
+                                            </TabsContent>
+                                        </Tabs>
+                                    )}
+                                </div>
+                            </TabsContent>
             </Tabs>
 
-            <aside className="flex flex-col gap-4 lg:sticky lg:top-3">
-                <Card className="p-4">
-                    <h4 className="m-0 mb-3 text-sm font-semibold tracking-tight">Resumen</h4>
-                    <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
-                        <dt className="text-muted-foreground">Empresa</dt><dd className="m-0 break-words font-medium">{ficha?.nombre_empresa || '—'}</dd>
-                        <dt className="text-muted-foreground">Contacto</dt><dd className="m-0 break-words font-medium">{ficha?.nombre_contacto || '—'}</dd>
-                        <dt className="text-muted-foreground">Centro</dt><dd className="m-0 break-words font-medium">{ficha?.nombre_centro || '—'}</dd>
-                        <dt className="text-muted-foreground">Objetivo</dt><dd className="m-0 break-words font-medium">{ficha?.nombre_objetivomuestreo_ma || '—'}</dd>
-                        <dt className="text-muted-foreground">Ubicación</dt>
-                        <dd className="m-0 flex items-start gap-1 break-words font-medium tabular-nums">
-                            <span>{ficha?.latitud ? `${ficha.latitud}, ${ficha.longitud}` : (ficha?.ma_coordenadas || '—')}</span>
-                            {ficha?.referencia_googlemaps && (
-                                <a href={ficha.referencia_googlemaps} target="_blank" rel="noopener noreferrer" className="text-primary" title="Abrir en el mapa"><IconMapPin size={14} /></a>
-                            )}
-                        </dd>
-                        {isPuntual ? (
-                            <>
-                                <dt className="text-muted-foreground">Fecha</dt><dd className="m-0 font-medium tabular-nums">{parseFechaStr(ficha?.ma_muestreo_fechai)}</dd>
-                                <dt className="text-muted-foreground">Muestreador</dt><dd className="m-0 font-medium">{procesos?.instalacion?.nombreMuestreador || '—'}</dd>
-                            </>
-                        ) : (
-                            <>
-                                <dt className="text-muted-foreground">Inicio</dt><dd className="m-0 font-medium tabular-nums">{parseFechaStr(ficha?.ma_muestreo_fechai)}<span className="block font-normal text-muted-foreground">{procesos?.instalacion?.nombreMuestreador || '—'}</span></dd>
-                                <dt className="text-muted-foreground">Término</dt><dd className="m-0 font-medium tabular-nums">{parseFechaStr(ficha?.ma_muestreo_fechat)}<span className="block font-normal text-muted-foreground">{procesos?.retiro?.nombreMuestreador || '—'}</span></dd>
-                            </>
-                        )}
-                    </dl>
-                </Card>
-                {(() => {
-                    const nombreObs = (n: any) => !!n && n !== 'S/D';
-                    const hayObs = nombreObs(procesos?.instalacion?.nombreObservador) || nombreObs(procesos?.retiro?.nombreObservador) || otrosPuntosEjecutados.some((p) => p.observador);
-                    const ejecutados = 1 + otrosPuntosEjecutados.length;
-                    const faltan = puntosPendientesVisita.length;
-                    const pasos: { titulo: string; ok: boolean; detalle: string }[] = [
-                        { titulo: 'Puntos ejecutados', ok: faltan === 0, detalle: faltan > 0 ? `${ejecutados} de ${ejecutados + faltan} puntos` : `${ejecutados} ${ejecutados === 1 ? 'punto' : 'puntos'}` },
-                        { titulo: 'Firma del observador', ok: hayObs, detalle: hayObs ? 'Registrada' : 'Falta registrarla' },
-                        { titulo: 'Caso asignado', ok: !!ficha?.caso_adlab, detalle: ficha?.caso_adlab || 'Sin asignar' },
-                        { titulo: 'Realizado por GEM', ok: !!realizadoGem?.realizado, detalle: realizadoGem?.realizado ? realizadoGem.userName : 'Pendiente' },
-                    ];
-                    return (
-                        <Card className="p-4">
-                            <h4 className="m-0 mb-2 text-sm font-semibold tracking-tight">Cierre del muestreo</h4>
-                            <div className="divide-y divide-border">
-                                {pasos.map((p) => (
-                                    <div key={p.titulo} className="flex items-start gap-2.5 py-2 text-[13px]">
-                                        <span className={cn('mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] text-[10px] font-semibold', p.ok ? 'border-success bg-success text-white' : 'border-warning text-warning')}>{p.ok ? '✓' : '!'}</span>
-                                        <div>
-                                            <div className="font-medium">{p.titulo}</div>
-                                            <div className="text-xs text-muted-foreground">{p.detalle}</div>
-                                        </div>
+            {/* Generar o rehacer documentos: solo si un documento está mal o hace falta otro */}
+            <Dialog open={generarAbierto} onOpenChange={setGenerarAbierto}>
+                <DialogContent className="max-h-[90vh] max-w-[640px] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Generar o rehacer documentos</DialogTitle>
+                    </DialogHeader>
+                    <p className="m-0 text-sm text-muted-foreground">Úselo solo si un documento está mal o necesita otro. Los generados aparecen en la lista al terminar.</p>
+                    <div className="flex flex-col gap-4">
+                            {isPuntual && (otrosPuntosEjecutados.length > 0 || puntosPendientesVisita.length > 0) && (
+                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
+                                    <span className="text-[13px] font-semibold text-foreground">Generar el FoMa de la visita</span>
+                                    <span className="text-xs text-muted-foreground">Según el OI: uno por punto, y uno solo para los puntos que comparten OI (en Certificación ASC, uno para toda la visita mientras no haya OI).</span>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('oi')}>
+                                            {generandoFoma === 'oi' ? 'Generando...' : 'Según el OI'}
+                                        </Button>
+                                        <Button size="sm" variant="outline" disabled={!!generandoFoma} onClick={() => generarFomaDeVisita('visita')}>
+                                            {generandoFoma === 'visita' ? 'Generando...' : 'Uno con todos los puntos'}
+                                        </Button>
                                     </div>
-                                ))}
-                            </div>
-                        </Card>
-                    );
-                })()}
-            </aside>
-            </div>
+                                </div>
+                            )}
 
-            <Dialog open={!!openedImage} onOpenChange={(open) => { if (!open) setOpenedImage(null); }}>
-                <DialogContent className="max-w-[80vw] p-0">
-                    {openedImage && (
-                        <img
-                            src={openedImage}
-                            className="max-h-[90vh] w-full object-contain"
-                            alt=""
-                        />
-                    )}
+                            {Number(data?.ficha?.id_agendamam) > 0 && (
+                                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
+                                    <span className="text-[13px] font-semibold text-foreground">Rehacer los documentos</span>
+                                    <span className="text-xs text-muted-foreground">Vuelve a crear el FoMa y las cadenas de custodia ya generados con los datos guardados hoy. Úselo si se corrigió la temperatura, los equipos u otro dato después de generarlos.</span>
+                                    <div>
+                                        <Button size="sm" variant="outline" disabled={rehaciendo} onClick={rehacerDocumentos}>
+                                            {rehaciendo ? 'Rehaciendo...' : 'Rehacer documentos'}
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {Number(data?.ficha?.id_agendamam) > 0 && (
+                                <CadenasGenerar idAgendamam={Number(data?.ficha?.id_agendamam)} onGenerada={recargarDocumentos} />
+                            )}
+
+
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setGenerarAbierto(false)}>Cerrar</Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <VisorFotos fotos={visor.fotos} indice={visor.indice} onCambiar={(i) => setVisor((v) => ({ ...v, indice: i }))} />
 
             <Dialog open={resendModalOpen} onOpenChange={setResendModalOpen}>
                 <DialogContent className="max-w-[520px]">

@@ -6377,7 +6377,7 @@ class FichaIngresoService {
                 .query(`
                     SELECT 
                         t.nombre_tecnica AS parametro, 
-                        r.uf_individual, r.limitemax_d, r.limitemax_h,
+                        r.uf_individual, r.limitemax_d, r.limitemax_h, r.id_tecnica, LTRIM(RTRIM(ISNULL(r.cumplimiento, ''))) AS cumplimiento,
                         CASE 
                             WHEN r.tipo_analisis = 'Laboratorio' THEN 'Lab'
                             ELSE ISNULL(r.estado, '')
@@ -6411,7 +6411,8 @@ class FichaIngresoService {
                 .input('frecuencia', sql.VarChar, frecuenciaReal)
                 .query(`
                     SELECT
-                        eq.nombre, eq.codigo, e.usado_instalacion, e.usado_retiro
+                        eq.nombre, eq.codigo, e.usado_instalacion, e.usado_retiro,
+                        e.id_equipo, LTRIM(RTRIM(ISNULL(eq.que_mide, ''))) AS que_mide, LTRIM(RTRIM(ISNULL(eq.tipoequipo, ''))) AS tipoequipo
                     FROM App_Ma_Equipos_MUESTREOS e
                     INNER JOIN mae_equipo eq ON (e.codigo_equipo IS NOT NULL AND eq.codigo = e.codigo_equipo)
                                             OR (e.codigo_equipo IS NULL AND eq.id_equipo = e.id_equipo)

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '../../../contexts/ToastContext';
+import { normalizar } from '../utils/medicionesPunto';
 import { informeLabService, type EventoInforme, type InformeLaboratorio } from '../services/informeLab.service';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
     /** Solo GEM escribe; el resto lo ve. */
     puedeEditar: boolean;
     onCambio?: (informe: InformeLaboratorio) => void;
+    /** UF de cada análisis («id_agendamam|parámetro»), solo para quien puede verla. */
+    uf?: Record<string, number>;
 }
 
 const claveDe = (idAgenda: number, idRef: number) => `${idAgenda}|${idRef}`;
@@ -32,7 +35,7 @@ const lineasDe = (e: EventoInforme) => [
     }),
 ];
 
-export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEditar, onCambio }) => {
+export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEditar, onCambio, uf }) => {
     const { showToast } = useToast();
     const [informe, setInforme] = useState<InformeLaboratorio | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -140,6 +143,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                                     {variosPuntos && <TableHead>Punto</TableHead>}
                                     <TableHead>Parámetro</TableHead>
                                     <TableHead>Laboratorio</TableHead>
+                                    {uf && <TableHead className="text-right">UF</TableHead>}
                                     <TableHead className="w-56">N° de informe</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -151,6 +155,7 @@ export const InformeLaboratorioPanel: React.FC<Props> = ({ idAgendamam, puedeEdi
                                             {variosPuntos && <TableCell className="text-muted-foreground">{f.punto || '—'}</TableCell>}
                                             <TableCell className="font-medium">{f.parametro}</TableCell>
                                             <TableCell>{f.laboratorio}</TableCell>
+                                            {uf && <TableCell className="text-right tabular-nums">{uf[`${f.id_agendamam}|${normalizar(f.parametro)}`] ? uf[`${f.id_agendamam}|${normalizar(f.parametro)}`].toFixed(2).replace(".", ",") : "—"}</TableCell>}
                                             <TableCell>
                                                 {puedeEditar ? (
                                                     <Input className={cambiado ? 'h-8 border-primary' : 'h-8'} maxLength={50} value={borrador[f.k] ?? ''}
