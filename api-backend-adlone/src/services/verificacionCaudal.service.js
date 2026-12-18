@@ -124,7 +124,11 @@ const COLUMNAS = `v.id_verificacion, v.id_equipo, v.codigo_equipo, v.nombre_equi
     v.indice, v.grado, v.cumple, v.observacion, v.estado, v.firma_vobo, v.nombre_vobo, v.id_usuario_vobo, v.fecha_firma,
     v.motivo_anulacion, v.id_usuario_crea, v.nombre_crea, v.fecha_creacion`;
 
-const leerLecturas = (j) => { try { return lecturasValidas(JSON.parse(j || '[]')); } catch { return []; } };
+// Para la lista: la firma del V°B° (imagen en base64) no viaja, solo si existe (la lista usa solo `firmada`).
+// `cargar` sigue trayendo la imagen completa porque el PDF la dibuja.
+const COLUMNAS_LISTA = COLUMNAS.replace('v.firma_vobo,', 'CAST(CASE WHEN DATALENGTH(v.firma_vobo) > 0 THEN 1 ELSE 0 END AS BIT) AS firma_vobo,');
+
+const leerLecturas =(j) => { try { return lecturasValidas(JSON.parse(j || '[]')); } catch { return []; } };
 
 const publica = (v) => ({
     id_verificacion: v.id_verificacion,
@@ -211,7 +215,7 @@ const verificacionCaudalService = {
         if (estado) { req.input('est', sql.VarChar(15), String(estado)); where.push('v.estado = @est'); }
         if (id_equipo) { req.input('eq', sql.Numeric(10, 0), Number(id_equipo)); where.push('v.id_equipo = @eq'); }
         if (q) { req.input('q', sql.NVarChar(200), `%${String(q).trim()}%`); where.push('(v.codigo_equipo LIKE @q OR v.nombre_equipo LIKE @q OR v.equipo_referencia LIKE @q)'); }
-        const r = await req.query(`SELECT ${COLUMNAS} FROM ${TABLA} v WHERE ${where.join(' AND ')} ORDER BY v.fecha_verificacion DESC, v.id_verificacion DESC`);
+        const r = await req.query(`SELECT ${COLUMNAS_LISTA} FROM ${TABLA} v WHERE ${where.join(' AND ')} ORDER BY v.fecha_verificacion DESC, v.id_verificacion DESC`);
         return r.recordset.map(publica);
     },
 

@@ -385,7 +385,13 @@ const hayColumnaMuestreador = async (pool) => {
 const MUESTREADOR_EQUIPO = `(SELECT TOP 1 mu.nombre_muestreador FROM mae_equipo e JOIN mae_muestreador mu ON mu.id_muestreador = e.id_muestreador
     WHERE e.id_equipo = p.id_equipo) AS muestreador_equipo`;
 
-const columnas = async (pool) => `${COLUMNAS}, ${MUESTREADOR_EQUIPO}${(await hayColumnaMuestreador(pool)) ? ', p.nombre_muestreador, p.id_muestreador, p.id_ficha_firma' : ''}${(await hayColumnasItems(pool)) ? ', p.items, p.otros' : ''}${(await hayColumnaFechaCalibracion(pool)) ? ', CONVERT(VARCHAR(10), p.fecha_calibracion, 23) AS fecha_calibracion' : ''}`;
+// En el listado las firmas van solo como «firmada sí/no»: la imagen (base64, cientos de KB cada una) no se muestra en la
+// tabla y traerla de cada fila hacía lento el listado y el botón «Actualizar».
+const COLUMNAS_LISTA = COLUMNAS
+    .replace('p.firma_tecnica,', 'CAST(CASE WHEN DATALENGTH(p.firma_tecnica) > 0 THEN 1 ELSE 0 END AS BIT) AS firma_tecnica,')
+    .replace('p.firma_calidad,', 'CAST(CASE WHEN DATALENGTH(p.firma_calidad) > 0 THEN 1 ELSE 0 END AS BIT) AS firma_calidad,');
+
+const columnas = async (pool, base = COLUMNAS) => `${base}, ${MUESTREADOR_EQUIPO}${(await hayColumnaMuestreador(pool)) ? ', p.nombre_muestreador, p.id_muestreador, p.id_ficha_firma' : ''}${(await hayColumnasItems(pool)) ? ', p.items, p.otros' : ''}${(await hayColumnaFechaCalibracion(pool)) ? ', CONVERT(VARCHAR(10), p.fecha_calibracion, 23) AS fecha_calibracion' : ''}`;
 
 const cargar = async (pool, id) => {
     const r = await pool.request().input('id', sql.Int, Number(id)).query(`SELECT ${await columnas(pool)} FROM ${TABLA} p WHERE p.id_puesta_marcha = @id`);
@@ -454,7 +460,7 @@ const puestaMarchaService = {
         if (estado) { req.input('est', sql.VarChar(15), String(estado)); where.push('p.estado = @est'); }
         if (q) { req.input('q', sql.NVarChar(200), `%${String(q).trim()}%`); where.push('(p.codigo_equipo LIKE @q OR p.nombre_equipo LIKE @q OR p.observacion LIKE @q)'); }
         const r = await req.query(`
-            SELECT ${await columnas(pool)}, (SELECT COUNT(*) FROM ${TABLA_ADJ} a WHERE a.id_puesta_marcha = p.id_puesta_marcha) AS n_adjuntos
+            SELECT ${await columnas(pool, COLUMNAS_LISTA)}, (SELECT COUNT(*) FROM ${TABLA_ADJ} a WHERE a.id_puesta_marcha = p.id_puesta_marcha) AS n_adjuntos
             FROM ${TABLA} p WHERE ${where.join(' AND ')} ORDER BY p.fecha DESC, p.id_puesta_marcha DESC`);
         return r.recordset.map(filaPublica);
     },
