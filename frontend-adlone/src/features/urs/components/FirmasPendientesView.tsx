@@ -14,6 +14,8 @@ import { fichaFirmaService, type DetalleFichaFirma, type FichaFirmaEnviada, type
 import { firmaUsuarioService } from '../../../services/firmaUsuario.service';
 import { useAuth } from '../../../contexts/AuthContext';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { filaAnimada, useRecargaSeccion } from '../../../components/common/useRecargaSeccion';
 
 // "Firmas pendientes" de Solicitudes: las fichas de equipo que le enviaron a firmar a esta persona (Para firmar) y las
 // que ella envió (Enviadas). Al elegir una se ve la ficha sin opción de guardarla ni imprimirla y se firma dibujando,
@@ -49,11 +51,14 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
     const [error, setError] = useState<string | null>(null);
     const [elegida, setElegida] = useState<number | null>(null);
 
-    const cargar = useCallback(async () => {
+    // Devuelve false si algo no se pudo leer (el botón «Actualizar» entonces no dice «Actualizado»).
+    const cargar = useCallback(async (): Promise<boolean> => {
+        let ok = true;
         try {
             const [p, e] = await Promise.all([fichaFirmaService.pendientes(), fichaFirmaService.enviadas()]);
             setPendientes(p); setEnviadas(e); setError(null);
         } catch (err) {
+            ok = false;
             setError(mensajeError(err) || 'No se pudieron cargar las firmas pendientes.');
         } finally {
             setCargando(false);
@@ -61,8 +66,9 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
         // Aparte: si el seguimiento falla, lo propio (Para firmar / Enviadas) se sigue viendo.
         if (calidad) {
             try { setTodas(await fichaFirmaService.seguimiento()); setErrorSeg(null); }
-            catch (err) { setErrorSeg(mensajeError(err) || 'No se pudo cargar el seguimiento de firmas.'); }
+            catch (err) { ok = false; setErrorSeg(mensajeError(err) || 'No se pudo cargar el seguimiento de firmas.'); }
         }
+        return ok;
     }, [calidad]);
     useEffect(() => { cargar(); }, [cargar]);
     // La lista se mantiene al día sola (firmas nuevas, firmas que hicieron otros).
@@ -81,6 +87,10 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
     // Mismo orden de la lista: la que está elegida debe seguir existiendo.
     const refrescar = async () => { await cargar(); onCambio?.(); };
 
+    // Botón «Actualizar»: la lista se atenúa y vuelve a entrar animada, sin vaciarse.
+    const recargarLista = useCallback(async () => { const ok = await cargar(); onCambio?.(); return ok; }, [cargar, onCambio]);
+    const { recargando, version, recargar } = useRecargaSeccion(recargarLista);
+
     return (
         <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Lista */}
@@ -97,20 +107,21 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                         </button>
                     ))}
                     {/* La lista ya se actualiza sola cada 8 s; esto es para no esperar. La ficha abierta no se toca (puede haber una firma a medio hacer). */}
-                    <BotonRecargar soloIcono className="h-8 w-8" onRecargar={async () => { await cargar(); onCambio?.(); }} />
+                    <BotonRecargar soloIcono className="h-8 w-8" onRecargar={recargar} />
                 </div>
                 {pestana === 'seguimiento' ? (
-                    <ListaSeguimiento fichas={todas} error={errorSeg} cargando={cargando} elegida={elegida} onElegir={setElegida} />
+                    <ListaSeguimiento fichas={todas} error={errorSeg} cargando={cargando} recargando={recargando} version={version} elegida={elegida} onElegir={setElegida} />
                 ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <SeccionRecargable recargando={recargando} className="min-h-0 flex-1 overflow-y-auto p-2">
+                    <React.Fragment key={version}>
                     {cargando ? (
                         <div className="flex justify-center p-6"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
                     ) : error ? (
                         <p className="px-3 py-6 text-center text-sm text-destructive">{error}</p>
                     ) : pestana === 'firmar' ? (
-                        pendientes.length ? pendientes.map((f) => (
-                            <button key={f.id_ficha_firma} type="button" onClick={() => setElegida(f.id_ficha_firma)}
-                                className={cn('mb-1 flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
+                        pendientes.length ? pendientes.map((f, i) => (
+                            <button key={f.id_ficha_firma} type="button" onClick={() => setElegida(f.id_ficha_firma)} style={filaAnimada(i).style}
+                                className={cn('mb-1 flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', filaAnimada(i).className, elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
                                 <span className="flex items-center justify-between gap-2">
                                     <span className="text-sm font-semibold">Ficha de entrega · {f.codigo_equipo}</span>
                                     <span className="h-2 w-2 shrink-0 rounded-full bg-destructive" />
@@ -123,9 +134,9 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                             </button>
                         )) : <p className="px-4 py-12 text-center text-sm text-muted-foreground">No tiene firmas pendientes.</p>
                     ) : (
-                        enviadas.length ? enviadas.map((f) => (
-                            <button key={f.id_ficha_firma} type="button" onClick={() => setElegida(f.id_ficha_firma)}
-                                className={cn('mb-1 flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
+                        enviadas.length ? enviadas.map((f, i) => (
+                            <button key={f.id_ficha_firma} type="button" onClick={() => setElegida(f.id_ficha_firma)} style={filaAnimada(i).style}
+                                className={cn('mb-1 flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', filaAnimada(i).className, elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
                                 <span className="text-sm font-semibold">Ficha de entrega · {f.codigo_equipo}</span>
                                 <span className="truncate text-xs text-muted-foreground">{f.nombre_equipo}</span>
                                 {/* Qué hizo quien mira: la preparó, la firmó o ambas. */}
@@ -147,7 +158,8 @@ export const FirmasPendientesView: React.FC<Props> = ({ abrirId, onAbierta, onCa
                             </button>
                         )) : <p className="px-4 py-12 text-center text-sm text-muted-foreground">No ha preparado ni firmado fichas todavía.</p>
                     )}
-                </div>
+                    </React.Fragment>
+                </SeccionRecargable>
                 )}
             </div>
 
@@ -179,9 +191,11 @@ const ListaSeguimiento: React.FC<{
     fichas: FichaFirmaSeguimiento[];
     error: string | null;
     cargando: boolean;
+    recargando: boolean;
+    version: number;
     elegida: number | null;
     onElegir: (id: number) => void;
-}> = ({ fichas, error, cargando, elegida, onElegir }) => {
+}> = ({ fichas, error, cargando, recargando, version, elegida, onElegir }) => {
     const [filtro, setFiltro] = useState<FiltroEstado>('PENDIENTE');
     const [texto, setTexto] = useState('');
     const cuenta = useMemo(() => ({
@@ -222,17 +236,18 @@ const ListaSeguimiento: React.FC<{
                     <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar equipo o persona" className="h-8 pl-8 text-sm" />
                 </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <SeccionRecargable recargando={recargando} className="min-h-0 flex-1 overflow-y-auto p-2">
+                <React.Fragment key={version}>
                 {cargando ? (
                     <div className="flex justify-center p-6"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
                 ) : error ? (
                     <p className="px-3 py-6 text-center text-sm text-destructive">{error}</p>
-                ) : visibles.length ? visibles.map((f) => {
+                ) : visibles.length ? visibles.map((f, i) => {
                     const hechas = firmadasDe(f);
                     const faltan = f.firmantes.filter((x) => x.estado === 'PENDIENTE');
                     return (
-                        <button key={f.id_ficha_firma} type="button" onClick={() => onElegir(f.id_ficha_firma)}
-                            className={cn('mb-1 flex w-full flex-col gap-1 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
+                        <button key={f.id_ficha_firma} type="button" onClick={() => onElegir(f.id_ficha_firma)} style={filaAnimada(i).style}
+                            className={cn('mb-1 flex w-full flex-col gap-1 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted', filaAnimada(i).className, elegida === f.id_ficha_firma && 'border-primary/40 bg-primary/10')}>
                             <span className="flex items-center justify-between gap-2">
                                 <span className="truncate text-sm font-semibold">Ficha de entrega · {f.codigo_equipo}</span>
                                 <Badge variant={f.estado === 'COMPLETA' ? 'success' : f.estado === 'CANCELADA' ? 'destructive' : 'warning'} className="shrink-0">
@@ -254,7 +269,8 @@ const ListaSeguimiento: React.FC<{
                         {fichas.length ? 'Ninguna solicitud coincide con el filtro.' : 'Todavía no se han enviado fichas a firmar.'}
                     </p>
                 )}
-            </div>
+                </React.Fragment>
+            </SeccionRecargable>
         </>
     );
 };

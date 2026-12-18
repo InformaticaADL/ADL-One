@@ -3,6 +3,8 @@ import { formatearFechaHoraCorta } from '@/lib/fechas';
 import { IconPlus, IconSearch, IconFileTypePdf, IconPaperclip, IconTrash, IconDownload, IconBan, IconCircleCheck, IconEdit, IconSend, IconDeviceMobile, IconArrowBackUp, IconX, IconHistory, IconPlayerPlay, IconUser, IconCalendarEvent, IconMapPin, IconSignature, IconCheck, IconClipboardList, IconLock, IconArrowsMaximize } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '../../../components/common/useRecargaSeccion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -95,15 +97,20 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [puestaMarchaPendienteId]);
 
+    // → true si leyó la lista (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = useCallback(async () => {
         try {
             setFilas(await api.listar({ q: busqueda.trim() || undefined, estado: estado || undefined }));
+            return true;
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron leer las puestas en marcha' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [busqueda, estado, showToast]);
+    // «Actualizar» recarga solo esta lista: se atenúa con una barra arriba y las filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(cargar);
     useEffect(() => {
         const t = setTimeout(cargar, 250);
         return () => clearTimeout(t);
@@ -124,7 +131,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Recepción, puesta en marcha y verificación de equipos (OI-FoGe-42)."
                 onBack={onBack}
                 breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Puesta en Marcha' }]}
-                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonRecargar onRecargar={cargar} cargando={cargando} /><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonRecargar onRecargar={recargar} cargando={cargando} /><BotonFormatoFicha codigos={['OI-FoGe-42']} /><Button onClick={() => setNueva({})}><IconPlus size={16} /> Nueva puesta en marcha</Button></div>}
             />
 
 
@@ -149,14 +156,14 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
             </div>
 
             {/* Celular: una tarjeta por puesta en marcha */}
-            <div className="flex flex-col gap-2 md:hidden">
+            <SeccionRecargable recargando={recargando} className="md:hidden"><div key={version} className="flex flex-col gap-2">
                 {cargando ? (
                     <p className="rounded-xl border border-border py-10 text-center text-sm text-muted-foreground">Cargando…</p>
                 ) : filas.length === 0 ? (
                     <p className="rounded-xl border border-border py-10 text-center text-sm text-muted-foreground">No hay puestas en marcha con estos filtros.</p>
-                ) : filas.map((p) => (
+                ) : filas.map((p, i) => (
                     <div key={p.id_puesta_marcha} role="button" tabIndex={0} onClick={() => setAbierta(p.id_puesta_marcha)} onKeyDown={(e) => { if (e.key === 'Enter') setAbierta(p.id_puesta_marcha); }}
-                        className="rounded-xl border border-border bg-card p-3 active:bg-muted/50">
+                        className={cn('rounded-xl border border-border bg-card p-3 active:bg-muted/50', filaAnimada(i).className)} style={filaAnimada(i).style}>
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                                 <p className="font-semibold">{p.codigo_equipo}</p>
@@ -175,10 +182,10 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                         </div>
                     </div>
                 ))}
-            </div>
+            </div></SeccionRecargable>
 
             {/* Tablet y escritorio: tabla */}
-            <div className="hidden overflow-hidden rounded-xl border border-border md:block">
+            <SeccionRecargable recargando={recargando} className="hidden overflow-hidden rounded-xl border border-border md:block">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -190,13 +197,13 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                             <TableHead className="w-24 text-right" />
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody key={version}>
                         {cargando ? (
                             <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">Cargando…</TableCell></TableRow>
                         ) : filas.length === 0 ? (
                             <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">No hay puestas en marcha con estos filtros.</TableCell></TableRow>
-                        ) : filas.map((p) => (
-                            <TableRow key={p.id_puesta_marcha} className="cursor-pointer" onClick={() => setAbierta(p.id_puesta_marcha)}>
+                        ) : filas.map((p, i) => (
+                            <TableRow key={p.id_puesta_marcha} className={cn('cursor-pointer', filaAnimada(i).className)} style={filaAnimada(i).style} onClick={() => setAbierta(p.id_puesta_marcha)}>
                                 <TableCell className="whitespace-nowrap">{dmy(p.fecha)}</TableCell>
                                 <TableCell>
                                     <span className="font-semibold">{p.codigo_equipo}</span>
@@ -214,7 +221,7 @@ export const GcPuestaMarchaPage: React.FC<Props> = ({ onBack }) => {
                         ))}
                     </TableBody>
                 </Table>
-            </div>
+            </SeccionRecargable>
 
             {nueva && <NuevaPuestaDialog idEquipoInicial={nueva.idEquipo} tipoInicial={nueva.tipo} fechaInicial={nueva.fecha} observacionInicial={nueva.observacion} rellenar={nueva.rellenar} onClose={() => setNueva(null)} onCreada={(id) => { setNueva(null); cargar(); setAbierta(id); }} />}
             {abierta !== null && <DetalleDialog key={abierta} id={abierta} onClose={() => { setAbierta(null); cargar(); }} onCambio={cargar} verPdf={verPdf}

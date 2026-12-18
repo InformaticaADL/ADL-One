@@ -19,6 +19,8 @@ import { hoyYmd, nombrePeriodo } from '../utils/verificacionTemperatura';
 import { useNavStore } from '../../../store/navStore';
 import { useAuth } from '../../../contexts/AuthContext';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion } from '@/components/common/useRecargaSeccion';
 
 interface Props {
     onBack: () => void;
@@ -86,11 +88,11 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Todos los indicadores; lo usa también el botón «Actualizar».
-    const cargarTodo = () => Promise.all([
+    // Todos los indicadores; lo usa también el botón «Actualizar». → true si leyó los equipos (el resto es opcional).
+    const cargarTodo = async () => (await Promise.all([
         equipoService.getResumenCalidad()
-            .then((r) => { setResumen(r); setError(null); })
-            .catch(() => setError('Error al cargar los equipos.'))
+            .then((r) => { setResumen(r); setError(null); return true; })
+            .catch(() => { setError('Error al cargar los equipos.'); return false; })
             .finally(() => setLoading(false)),
         // Datos del resumen general: si alguno falla (o no hay permiso), esa sección simplemente no se muestra.
         puestaMarchaService.listar().then(setPuestas).catch(() => setPuestas(null)),
@@ -99,7 +101,9 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
             tempApi.listar({ periodo: periodoActual }).then(setFichasTemp).catch(() => setFichasTemp(null)),
             tempApi.periodos().then(setPeriodos).catch(() => setPeriodos([])),
         ] : []),
-    ]);
+    ]))[0];
+    // «Actualizar» recarga solo los indicadores: se atenúan con una barra arriba y vuelven a entrar con una animación corta.
+    const { recargando, version, recargar } = useRecargaSeccion(cargarTodo);
     useEffect(() => {
         cargarTodo();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,7 +166,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                     subtitle="Indicadores de equipos, verificaciones, puestas en marcha, traspasos y documentación de Gestión de Calidad Medio Ambiente."
                     onBack={onBack}
                     breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Dashboard' }]}
-                    rightSection={<BotonRecargar onRecargar={cargarTodo} cargando={loading} />}
+                    rightSection={<BotonRecargar onRecargar={recargar} cargando={loading} />}
                 />
                 <div className="mb-2 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                     {pestanas.map(({ k, label, icon: Icono }) => (
@@ -180,6 +184,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                 </div>
             </div>
 
+            <SeccionRecargable recargando={recargando}>
             {loading && (
                 <div className="flex h-64 items-center justify-center">
                     <span className="text-sm text-muted-foreground">Cargando dashboard...</span>
@@ -192,7 +197,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
             )}
 
             {!loading && resumen && pestana === 'general' && (
-                <div className="flex flex-col gap-6 px-4 pb-6 pt-2 md:px-6">
+                <div key={version} className="flex flex-col gap-6 px-4 pb-6 pt-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 md:px-6">
                     <Seccion titulo="Equipos" icono={<IconDevices size={16} />} accion={{ label: 'Ver dashboard de equipos', onClick: () => setPestana('equipos') }}>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                             <Kpi label="Total" valor={resumen.kpis.total} />
@@ -259,6 +264,7 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
 
             {!loading && resumen && pestana === 'equipos' && (
                 <EquiposDashboard
+                    key={version}
                     onKpiClick={(filtro) => { useNavStore.getState().setEquiposKpiPendiente(filtro); setActiveSubmodule('admin-equipos-gestion'); }}
                     equipos={resumen.equipos}
                     expiringCount={resumen.kpis.porVencer}
@@ -268,9 +274,9 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                 />
             )}
 
-            {!loading && pestana === 'puesta-marcha' && <DashboardPuestaMarcha onIr={() => setActiveSubmodule('gc-puesta-marcha')} />}
-            {!loading && pestana === 'caudal' && <DashboardCaudal onIr={() => setActiveSubmodule('gc-verificacion-caudal')} />}
-            {!loading && pestana === 'traspasos' && <DashboardTraspasos onIr={() => setActiveSubmodule('gc-archivo-fichas')} />}
+            {!loading && pestana === 'puesta-marcha' && <DashboardPuestaMarcha key={version} onIr={() => setActiveSubmodule('gc-puesta-marcha')} />}
+            {!loading && pestana === 'caudal' && <DashboardCaudal key={version} onIr={() => setActiveSubmodule('gc-verificacion-caudal')} />}
+            {!loading && pestana === 'traspasos' && <DashboardTraspasos key={version} onIr={() => setActiveSubmodule('gc-archivo-fichas')} />}
             {!loading && resumen && pestana === 'documentacion' && (
                 <DashboardDocumentacion equipos={resumen.equipos} onIrArchivo={() => setActiveSubmodule('gc-archivo-fichas')} onIrRevision={() => setActiveSubmodule('gc-revision-documental')} />
             )}
@@ -281,10 +287,11 @@ export const GcEquiposDashboardPage: React.FC<Props> = ({ onBack }) => {
                         <p className="mb-1 text-xs text-muted-foreground">Periodo (campaña)</p>
                         <Combobox value={periodo} onValueChange={setPeriodo} options={opcionesPeriodo} placeholder="Periodo" />
                     </div>
-                    <ResumenVerificacionTemp periodo={periodo} onAbrirFicha={setFichaAbierta} />
+                    <ResumenVerificacionTemp key={version} periodo={periodo} onAbrirFicha={setFichaAbierta} />
                     <VerificacionTempEditor idVerificacion={fichaAbierta} onClose={() => setFichaAbierta(null)} onChanged={() => undefined} />
                 </div>
             )}
+            </SeccionRecargable>
         </div>
     );
 };

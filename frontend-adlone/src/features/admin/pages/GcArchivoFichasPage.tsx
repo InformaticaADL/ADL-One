@@ -24,6 +24,8 @@ import {
     type EstadoFichaArchivo,
 } from '../services/fichasEquipo.service';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 interface Props {
     onBack: () => void;
@@ -94,6 +96,7 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
         } catch { /* los filtros por año son opcionales */ }
     }, []);
 
+    // → true si leyó el archivo (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = useCallback(async () => {
         setCargando(true);
         try {
@@ -101,13 +104,18 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
             setDisponible(r.disponible);
             setFichas(r.fichas);
             setTotal(r.total);
+            return true;
         } catch (err) {
             const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
             showToast({ type: 'error', message: msg || 'No se pudo leer el archivo de fichas' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [tipo, anio, sede, estado, q, page, limit, showToast]);
+    // «Actualizar» recarga el listado y los años: el listado se atenúa con una barra arriba y sus filas vuelven a entrar animadas.
+    const cargarTodo = useCallback(async () => (await Promise.all([cargar(), cargarAnios()]))[0], [cargar, cargarAnios]);
+    const { recargando, version, recargar } = useRecargaSeccion(cargarTodo);
 
     useEffect(() => { cargarAnios(); }, [cargarAnios]);
     useEffect(() => { cargar(); }, [cargar]);
@@ -168,7 +176,7 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
                         <BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42', 'OI-FoGe-39', 'OI-FoGe-30']} />
-                        <BotonRecargar onRecargar={() => Promise.all([cargar(), cargarAnios()])} cargando={cargando} />
+                        <BotonRecargar onRecargar={recargar} cargando={cargando} />
                     </div>
                 )}
             />
@@ -242,14 +250,14 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                 </div>
             )}
 
-            <div className="rounded-md border border-border bg-card">
+            <SeccionRecargable recargando={recargando} className="rounded-md border border-border bg-card">
                 {/* Celular: una tarjeta por ficha (tocarla abre el PDF) */}
-                <ul className="divide-y divide-border lg:hidden">
-                    {fichas.map((f) => {
+                <ul key={version} className="divide-y divide-border lg:hidden">
+                    {fichas.map((f, i) => {
                         const t = TIPOS.find((x) => x.value === f.tipo);
                         const anulada = f.estado === 'ANULADO';
                         return (
-                            <li key={f.id_ficha} className={cn('p-3', anulada && 'opacity-60')} onClick={() => verPdf(f)}>
+                            <li key={f.id_ficha} className={cn('p-3', anulada && 'opacity-60', filaAnimada(i).className)} style={filaAnimada(i).style} onClick={() => verPdf(f)}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <p className="font-semibold">{f.codigo_equipo ?? <span className="text-muted-foreground">(equipo en creación)</span>}</p>
@@ -291,12 +299,12 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                             <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
-                        {fichas.map((f) => {
+                    <TableBody key={version}>
+                        {fichas.map((f, i) => {
                             const t = TIPOS.find((x) => x.value === f.tipo);
                             const anulada = f.estado === 'ANULADO';
                             return (
-                                <TableRow key={f.id_ficha} className={cn('cursor-pointer', anulada && 'opacity-60')} onClick={() => verPdf(f)}>
+                                <TableRow key={f.id_ficha} className={cn('cursor-pointer', anulada && 'opacity-60', filaAnimada(i).className)} style={filaAnimada(i).style} onClick={() => verPdf(f)}>
                                     <TableCell>
                                         <p className="font-semibold">{f.formato}</p>
                                         <p className="text-xs text-muted-foreground">{t?.label ?? f.nombre_formulario ?? ''}</p>
@@ -352,7 +360,7 @@ export const GcArchivoFichasPage: React.FC<Props> = ({ onBack }) => {
                 {total > 0 && (
                     <DataPagination className="border-t border-border px-3 py-2" page={page} pageSize={limit} total={total} onPageChange={setPage} onPageSizeChange={(n) => { setLimit(n); setPage(1); }} />
                 )}
-            </div>
+            </SeccionRecargable>
 
             <PdfViewerModal open={!!pdf} onClose={() => setPdf(null)} url={pdf?.url ?? null} title={pdf?.titulo} />
 

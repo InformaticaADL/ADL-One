@@ -31,6 +31,8 @@ import {
 } from '../../utils/rutaIngreso';
 import { PERMISOS_GC } from '../../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion } from '@/components/common/useRecargaSeccion';
 
 // Un proceso de contratación: arriba el resumen (fase y avance); luego «Qué sigue» con los formularios del paso en que va
 // (o, si ya trabajaba en ADL, sus documentos por cargar) y la ruta completa plegada por paso. Cada formulario se llena en
@@ -979,7 +981,14 @@ export const ProcesoContratacion: React.FC<{
         api.documentos(id).then(setDocs).catch(() => undefined);
     }, [id, sel, abrir]);
     // Botón «Actualizar»: el proceso y sus documentos, sin tocar el formulario abierto (puede tener cambios sin guardar).
-    const actualizar = () => Promise.all([api.obtener(id).then(setP), api.documentos(id).then((d) => { setDocs(d); setErrorDocs(null); })]);
+    const actualizar = useCallback(async () => {
+        try {
+            const [d, docsNuevos] = await Promise.all([api.obtener(id), api.documentos(id)]);
+            setP(d); setDocs(docsNuevos); setErrorDocs(null);
+            return true;
+        } catch { return false; }
+    }, [id]);
+    const { recargando, version, recargar } = useRecargaSeccion(actualizar);
     const codigo = sel?.codigo ?? null;
     const guardado = p && sel ? guardadoDe(p, sel.paso, sel.codigo) : undefined;
     const soloLectura = !p || !sel || sel.paso !== p.paso_actual || !ABIERTOS.includes(p.estado) || guardado?.estado === 'COMPLETO';
@@ -1217,9 +1226,10 @@ export const ProcesoContratacion: React.FC<{
                 subtitle={[p.cargo, p.rut].filter(Boolean).join(' · ')}
                 onBack={onBack}
                 breadcrumbItems={[...migas, { label: p.nombre }]}
-                rightSection={<div className="flex items-center gap-2"><BotonRecargar onRecargar={actualizar} /><Badge variant={estado.variante}>{estado.texto}</Badge></div>}
+                rightSection={<div className="flex items-center gap-2"><BotonRecargar onRecargar={recargar} /><Badge variant={estado.variante}>{estado.texto}</Badge></div>}
             />
 
+            <SeccionRecargable recargando={recargando}><div key={version} className="flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
             {/* Resumen: en qué fase va y cuánto le falta */}
             <section className="rounded-xl border border-border bg-card p-4">
                 <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Fases de la ruta">
@@ -1390,6 +1400,7 @@ export const ProcesoContratacion: React.FC<{
                     })}
                 </ol>
             </section>
+            </div></SeccionRecargable>
 
             {/* El formulario, en una ventana amplia (pantalla completa en el celular). El PDF se ve solo si se pide. */}
             <Dialog open={editor && !!sel} onOpenChange={(o) => { if (!o && !ocupado) { setEditor(false); if (enmendando) cancelarEnmienda(); } }}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { IconMail, IconRotateClockwise } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import { quejasApelacionesService as api, mensajeError, type CorreoCola } from '
 import { Seccion } from './comun';
 import { fmtDateTime } from './reglas';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 const VARIANTE: Record<CorreoCola['estado'], 'secondary' | 'info' | 'success' | 'destructive' | 'warning'> = {
     pendiente: 'info', enviando: 'info', enviado: 'success', error: 'destructive', revisar: 'warning', descartado: 'secondary',
@@ -27,13 +29,18 @@ export function CorreosCaso({ casoId, version, onCambio }: { casoId: number; ver
     const [correos, setCorreos] = useState<CorreoCola[] | null>(null);
     const [recarga, setRecarga] = useState(0);
     const [ocupado, setOcupado] = useState<number | null>(null);
-    useEffect(() => {
-        let vigente = true;
-        api.correos(casoId)
-            .then((c) => { if (vigente) setCorreos(c); })
-            .catch((e) => showToast({ type: 'error', message: mensajeError(e, 'No se pudieron cargar los correos') }));
-        return () => { vigente = false; };
-    }, [casoId, version, recarga, showToast]);
+    // true si leyó los correos; si no, el botón no muestra «Actualizado».
+    const cargar = useCallback(async () => {
+        try {
+            setCorreos(await api.correos(casoId));
+            return true;
+        } catch (e) {
+            showToast({ type: 'error', message: mensajeError(e, 'No se pudieron cargar los correos') });
+            return false;
+        }
+    }, [casoId, showToast]);
+    useEffect(() => { void cargar(); }, [cargar, version, recarga]);
+    const { recargando, version: vRecarga, recargar } = useRecargaSeccion(cargar);
     // Mientras haya correos esperando, se vuelve a consultar cada 20 s para ver cuándo salen.
     const esperando = (correos || []).some((c) => c.estado === 'pendiente' || c.estado === 'enviando');
     useEffect(() => {
@@ -62,18 +69,18 @@ export function CorreosCaso({ casoId, version, onCambio }: { casoId: number; ver
 
     return (
         <Seccion titulo="Correos al cliente" icono={<IconMail size={18} className="text-primary" />}
-            accion={<BotonRecargar size="sm" variant="ghost" onRecargar={() => setRecarga((r) => r + 1)} />}>
+            accion={<BotonRecargar size="sm" variant="ghost" onRecargar={recargar} />}>
             {dialogo}
             <p className="-mt-2 mb-3 text-xs text-muted-foreground">
                 Los envía ADLWeb desde su cola (con su servidor de correo). Al salir, quedan registrados solos en las notificaciones del caso.
             </p>
             {!correos ? <p className="text-sm text-muted-foreground">Cargando…</p> : correos.length ? (
-                <div className="overflow-x-auto rounded-md border border-border">
+                <SeccionRecargable recargando={recargando} className="overflow-x-auto rounded-md border border-border">
                     <Table className="min-w-[640px]">
                         <TableHeader><TableRow><TableHead>Correo</TableHead><TableHead>Estado</TableHead><TableHead>Pedido</TableHead><TableHead>Enviado</TableHead><TableHead /></TableRow></TableHeader>
-                        <TableBody>
-                            {correos.map((c) => (
-                                <TableRow key={c.id}>
+                        <TableBody key={vRecarga}>
+                            {correos.map((c, i) => (
+                                <TableRow key={c.id} className={filaAnimada(i).className} style={filaAnimada(i).style}>
                                     <TableCell className="text-sm font-medium">{c.tipoLabel}</TableCell>
                                     <TableCell>
                                         <Badge variant={VARIANTE[c.estado]}>{c.estadoLabel}</Badge>
@@ -91,7 +98,7 @@ export function CorreosCaso({ casoId, version, onCambio }: { casoId: number; ver
                             ))}
                         </TableBody>
                     </Table>
-                </div>
+                </SeccionRecargable>
             ) : <p className="text-sm text-muted-foreground">No se han pedido correos para este caso desde ADL-One.</p>}
         </Seccion>
     );

@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '../../../components/common/useRecargaSeccion';
 import { useNavStore } from '../../../store/navStore';
 import { useToast } from '../../../contexts/ToastContext';
 import { CampoFirma } from './CampoFirma';
@@ -62,11 +64,9 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
     const [anulando, setAnulando] = useState(false);
     const [motivo, setMotivo] = useState('');
 
-    /** Sube con «Actualizar» para que la búsqueda de muestreos se vuelva a pedir. */
-    const [recargaMuestreos, setRecargaMuestreos] = useState(0);
-
+    // → true si leyó la lista (en «Actualizar», si falla no se muestra «Actualizado»).
     const cargarLista = useCallback(async () => {
-        try { setLista(await svc.listar(tipo, soloVista ? { estado: 'FIRMADA' } : {})); } catch { /* lista vacía */ }
+        try { setLista(await svc.listar(tipo, soloVista ? { estado: 'FIRMADA' } : {})); return true; } catch { return false; /* queda la lista anterior */ }
     }, [tipo, soloVista]);
 
     useEffect(() => { cargarLista(); }, [cargarLista]);
@@ -81,7 +81,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                 .finally(() => { if (vigente) setBuscando(false); });
         }, 300);
         return () => { vigente = false; clearTimeout(t); };
-    }, [tipo, busqueda, soloVista, recargaMuestreos]);
+    }, [tipo, busqueda, soloVista]);
     useEffect(() => { svc.items().then(setItems).catch(() => { /* sin ítems no se puede marcar */ }); }, []);
 
     useEffect(() => {
@@ -128,16 +128,22 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
 
     // «Actualizar»: la lista, los muestreos y el formulario abierto, sin recargar la página. Un borrador que se está
     // editando no se vuelve a pedir: se perderían los cambios que aún no se guardan.
-    const recargar = async () => {
-        if (!soloVista) setRecargaMuestreos((n) => n + 1);
-        const tareas: Promise<unknown>[] = [cargarLista()];
+    // → true si leyó todo; si algo falla avisa y devuelve false (el botón no muestra «Actualizado»).
+    const recargaTotal = useCallback(async () => {
+        const tareas: Promise<boolean>[] = [cargarLista()];
+        if (!soloVista) {
+            tareas.push(svc.muestreos(tipo, busqueda.trim()).then((m) => { setMuestreos(m); return true; }).catch(() => false));
+        }
         if (datos && !editable) {
             tareas.push(svc.obtener(tipo, idDe(datos))
-                .then(setDatos)
-                .catch((e) => showToast({ type: 'error', message: mensajeError(e) || 'No se pudo actualizar el formulario.' })));
+                .then((d) => { setDatos(d); return true; })
+                .catch((e) => { showToast({ type: 'error', message: mensajeError(e) || 'No se pudo actualizar el formulario.' }); return false; }));
         }
-        await Promise.all(tareas);
-    };
+        const resultados = await Promise.all(tareas);
+        return resultados.every(Boolean);
+    }, [cargarLista, soloVista, tipo, busqueda, datos, editable, showToast]);
+    // Las tres partes se atenúan juntas con una barra arriba y sus filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(recargaTotal);
 
     const guardar = async () => {
         if (!datos) return;
@@ -209,7 +215,7 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                             </Button>
                         </section>
                     ) : (
-                    <section className="shrink-0 rounded-xl border border-border bg-card shadow-sm">
+                    <SeccionRecargable recargando={recargando} className="shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                         <div className="border-b border-border p-2">
                             <div className="relative">
                                 <IconSearch size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -224,20 +230,21 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                         <p className="px-3 py-1.5 text-[11px] text-muted-foreground">
                             {buscando ? 'Buscando…' : `Muestreos a verificar (${muestreos.length})`}
                         </p>
-                        <div className="max-h-56 divide-y divide-border overflow-y-auto">
+                        <div key={version} className="max-h-56 divide-y divide-border overflow-y-auto">
                             {!buscando && muestreos.length === 0 && (
                                 <p className="p-3 text-xs text-muted-foreground">
                                     {busqueda ? 'Ningún muestreo coincide con la búsqueda.' : 'No hay muestreos que usen este equipo.'}
                                 </p>
                             )}
-                            {muestreos.map((m) => (
+                            {muestreos.map((m, i) => (
                                 <button
                                     key={m.folio}
                                     type="button"
                                     onClick={() => abrir(m.folio)}
                                     disabled={creando !== null}
                                     className={cn('flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-muted/60 disabled:opacity-60',
-                                        m.id_formulario && elegido === m.id_formulario && 'bg-muted')}
+                                        m.id_formulario && elegido === m.id_formulario && 'bg-muted', filaAnimada(i).className)}
+                                    style={filaAnimada(i).style}
                                 >
                                     <span className="flex items-center justify-between gap-2 text-xs font-semibold">
                                         Folio {m.folio}
@@ -254,26 +261,27 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                                 </button>
                             ))}
                         </div>
-                    </section>
+                    </SeccionRecargable>
                     )}
 
-                    <section className="shrink-0 rounded-xl border border-border bg-card shadow-sm">
+                    <SeccionRecargable recargando={recargando} className="shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                         <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
                             {soloVista ? 'Completadas por el muestreador' : 'Ya registrados'} ({lista.length})
                         </p>
-                        <div className="max-h-44 divide-y divide-border overflow-y-auto">
+                        <div key={version} className="max-h-44 divide-y divide-border overflow-y-auto">
                             {lista.length === 0 && (
                                 <p className="p-3 text-xs text-muted-foreground">
                                     {soloVista ? 'Todavía no hay fichas completadas por el muestreador.' : 'Todavía no hay ninguno.'}
                                 </p>
                             )}
-                            {lista.map((f) => (
+                            {lista.map((f, i) => (
                                 <button
                                     key={f.id}
                                     type="button"
                                     onClick={() => { setVerFormato(false); setElegido(f.id); }}
                                     className={cn('flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-muted/60',
-                                        elegido === f.id && 'bg-muted')}
+                                        elegido === f.id && 'bg-muted', filaAnimada(i).className)}
+                                    style={filaAnimada(i).style}
                                 >
                                     <span className="flex items-center justify-between gap-2 text-xs font-semibold">
                                         <span className="truncate">{f.centro || `Folio ${f.folio_foma ?? '—'}`}</span>
@@ -288,10 +296,12 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                                 </button>
                             ))}
                         </div>
-                    </section>
+                    </SeccionRecargable>
 
                     {datos && items && (
-                        <section className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+                        // Un borrador en edición no se vuelve a pedir: ni se atenúa ni se remonta (se perderían los cambios sin guardar).
+                        <SeccionRecargable recargando={recargando && !editable} className="shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                        <div key={editable ? 'edicion' : version} className="flex flex-col gap-3 p-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
                             {!editable && (
                                 <p className={cn('rounded-md px-2 py-1 text-[11px]',
                                     datos.estado === 'ANULADA' ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success')}>
@@ -332,7 +342,8 @@ export const MarcoVerificacionTerreno: React.FC<Props> = ({ tipo, titulo, subtit
                                     <Button size="sm" variant="destructive" onClick={() => setAnulando(true)}><IconBan size={14} /> Anular</Button>
                                 </div>
                             )}
-                        </section>
+                        </div>
+                        </SeccionRecargable>
                     )}
                 </div>
 

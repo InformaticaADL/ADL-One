@@ -14,6 +14,8 @@ import { useToast } from '../../../../contexts/ToastContext';
 import { verificacionTemperaturaService as api, type ResumenVerificaciones, type ResumenEquipo } from '../../services/verificacionTemperatura.service';
 import { fmtFecha, fmtNum, hoyYmd, nombrePeriodo, TOLERANCIA } from '../../utils/verificacionTemperatura';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 // Hoja "Resumen" de la planilla de verificaciones, con estadística y gráficos.
 // Cada equipo muestra su última ficha hasta el periodo elegido; si aún no
@@ -202,13 +204,17 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
         setCargando(true);
         try {
             setDatos(await api.resumen(periodo));
+            return true;
         } catch (err) {
             const mensaje = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
             showToast({ type: 'error', message: mensaje || 'No se pudo cargar el resumen' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [periodo, showToast]);
+    // «Actualizar» recarga solo el resumen: indicadores, gráficos y tabla se atenúan juntos y la tabla vuelve a entrar animada.
+    const { recargando, version, recargar } = useRecargaSeccion(cargar);
     useEffect(() => { cargar(); }, [cargar]);
 
     const hoy = hoyYmd();
@@ -379,7 +385,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                         <IconX size={15} /> Limpiar
                     </Button>
                 )}
-                <BotonRecargar variant="ghost" size="sm" onRecargar={cargar} cargando={cargando} className="ml-auto" />
+                <BotonRecargar variant="ghost" size="sm" onRecargar={recargar} cargando={cargando} className="ml-auto" />
             </div>
 
             {masFiltros && (
@@ -409,7 +415,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                 </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            <SeccionRecargable recargando={recargando}><div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
                 {kpis.map((k) => {
                     const Comp = k.onClick ? 'button' : 'div';
                     return (
@@ -428,9 +434,9 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                         </Comp>
                     );
                 })}
-            </div>
+            </div></SeccionRecargable>
 
-            <div className="grid gap-3 lg:grid-cols-3">
+            <SeccionRecargable recargando={recargando}><div key={version} className="grid gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 lg:grid-cols-3">
                 <Tarjeta titulo={`Avance de ${nombrePeriodo(periodo)}`} ayuda="Estado de la ficha del periodo. Clic para filtrar.">
                     {dRegistro.length ? (
                         <div className="flex items-center gap-2">
@@ -571,7 +577,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                         </p>
                     )}
                 </Tarjeta>
-            </div>
+            </div></SeccionRecargable>
 
             {/* Tabla con el formato de la hoja Resumen */}
             <div className="flex flex-wrap items-center gap-2">
@@ -592,7 +598,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                 </Button>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <SeccionRecargable recargando={recargando} className="overflow-hidden rounded-xl border border-border bg-card">
                 {/* Unas 10 filas a la vista; el resto con scroll y el encabezado fijo
                     (por eso el encabezado va en una sola fila). */}
                 <Table containerClassName="max-h-[600px]">
@@ -613,13 +619,13 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                             <TableHead>Registro</TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
-                        {tabla.map((f) => {
+                    <TableBody key={version}>
+                        {tabla.map((f, i) => {
                             // Abre la ficha del periodo (aunque esté en borrador); si no hay, la última firmada.
                             const idAbrir = f.e.id_ficha_periodo ?? f.e.id_verificacion;
                             const abrir = idAbrir ? () => onAbrirFicha(idAbrir) : undefined;
                             return (
-                                <TableRow key={f.e.id_equipo} className={cn(abrir && 'cursor-pointer')} onClick={abrir}>
+                                <TableRow key={f.e.id_equipo} className={cn(abrir && 'cursor-pointer', filaAnimada(i).className)} style={filaAnimada(i).style} onClick={abrir}>
                                     <TableCell>
                                         <p className="font-semibold">{f.e.codigo}</p>
                                         <p className="max-w-[200px] truncate text-xs text-muted-foreground">
@@ -657,7 +663,7 @@ export const ResumenVerificacionTemp: React.FC<{ periodo: string; onAbrirFicha: 
                 {!cargando && tabla.length === 0 && (
                     <p className="py-10 text-center text-sm text-muted-foreground">Ningún equipo coincide con los filtros.</p>
                 )}
-            </div>
+            </SeccionRecargable>
         </div>
     );
 };

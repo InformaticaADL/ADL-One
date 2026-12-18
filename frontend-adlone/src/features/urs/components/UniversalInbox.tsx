@@ -20,6 +20,8 @@ import RequestDetailPanel from './RequestDetailPanel';
 import RequestActivityAndChat from './RequestActivityAndChat';
 import FirmasPendientesView from './FirmasPendientesView';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { filaAnimada, useRecargaSeccion } from '../../../components/common/useRecargaSeccion';
 import { fichaFirmaService } from '../../admin/services/fichaFirma.service';
 
 interface Request {
@@ -90,7 +92,7 @@ const UniversalInbox: React.FC = () => {
     const setSearchTerm = (v: string) => setUrsFilters({ searchTerm: v });
     const filter = { status: ursFilters.status, area: ursFilters.area, type: ursFilters.type };
     const setFilter = (f: { status: string; area: string; type: string }) => setUrsFilters(f);
-    const [selectedRequest, setSelectedRequest] = useState<any>(null);
+    const [selectedRequest, setSelectedRequest] = useState<Record<string, unknown> | null>(null);
     const [loadingDetail, setLoadingDetail] = useState(false);
     const prevNotifCountRef = useRef(notifications.length);
 
@@ -99,19 +101,21 @@ const UniversalInbox: React.FC = () => {
         try {
             const reqs = await ursService.getRequests();
             setRequests(reqs);
-            setUrsUnreadCount(reqs.filter((r: any) => (r.unread_count || 0) > 0).length);
+            setUrsUnreadCount(reqs.filter((r: { unread_count?: number }) => (r.unread_count || 0) > 0).length);
         } catch {
             showToast({ type: 'error', message: 'Error al cargar la bandeja de solicitudes' });
         } finally { setLoading(false); }
     };
 
-    const loadRequestDetail = async (id: number, silent = false) => {
+    // true si leyó la solicitud (el botón «Actualizar» no dice «Actualizado» si falló).
+    const loadRequestDetail = async (id: number, silent = false): Promise<boolean> => {
         if (!silent) setLoadingDetail(true);
         setRequests((prev) => prev.map((r) => (r.id_solicitud === id ? { ...r, unread_count: 0 } : r)));
         try {
             markAsReadByRef(id);
             const data = await ursService.getRequestDetail(id);
             setSelectedRequest(data);
+            return true;
         } catch (e) {
             // 403: la solicitud no es de su área (p. ej. aún no se la derivan): se avisa y no se abre.
             const r = (e as { response?: { status?: number; data?: { error?: string; message?: string } } })?.response;
@@ -120,20 +124,24 @@ const UniversalInbox: React.FC = () => {
                 : { type: 'error', message: 'Error al cargar el detalle de la solicitud' });
             setSelectedRequest(null);
             if (r?.status === 403) setSelectedRequestId(null);
+            return false;
         } finally { if (!silent) setLoadingDetail(false); }
     };
 
     // Botón «Actualizar» de Recibidas y Enviadas: vuelve a pedir la bandeja (y la solicitud abierta) sin vaciar la lista.
-    const recargarBandeja = async () => {
+    // Devuelve false si falló, para que el botón no muestre «Actualizado».
+    const recargarBandeja = async (): Promise<boolean> => {
         try {
             const reqs = await ursService.getRequests();
             setRequests(reqs);
             setUrsUnreadCount(reqs.filter((r: { unread_count?: number }) => (r.unread_count || 0) > 0).length);
-            if (selectedRequestId) await loadRequestDetail(selectedRequestId, true);
+            return selectedRequestId ? await loadRequestDetail(selectedRequestId, true) : true;
         } catch {
             showToast({ type: 'error', message: 'No se pudo actualizar la bandeja de solicitudes' });
+            return false;
         }
     };
+    const { recargando, version, recargar } = useRecargaSeccion(recargarBandeja);
 
     useEffect(() => { loadInitialData(); }, []);
     useEffect(() => { if (pendingRequestId && !loading) { setSelectedRequestId(pendingRequestId); setPendingRequestId(null); } }, [pendingRequestId, loading]);
@@ -324,23 +332,27 @@ const UniversalInbox: React.FC = () => {
                                     <Input placeholder="Buscar solicitudes…" className="pl-8" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                                 </div>
                                 {/* Recarga solo la bandeja y la solicitud abierta: se mantienen la búsqueda, los filtros y la selección. */}
-                                <BotonRecargar soloIcono cargando={loading} onRecargar={recargarBandeja} />
+                                <BotonRecargar soloIcono cargando={loading} onRecargar={recargar} />
                             </div>
                         </div>
 
-                        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                        <SeccionRecargable recargando={recargando} className="min-h-0 flex-1 overflow-y-auto p-2">
+                            <div key={version}>
                             {loading ? (
                                 <div className="flex justify-center p-6">
                                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                                 </div>
                             ) : filteredRequests.length > 0 ? (
-                                ['Hoy', 'Ayer', 'Esta semana', 'Más antiguas'].map((label) => {
+                                ['Hoy', 'Ayer', 'Esta semana', 'Más antiguas'].map((label, g, etiquetas) => {
                                     const groupReqs = groupedRequests[label];
                                     if (!groupReqs?.length) return null;
                                     return (
                                         <div key={label}>
                                             <div className="px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</div>
-                                            {groupReqs.map((req) => {
+                                            {groupReqs.map((req, i) => {
+                                                // Posición en toda la lista, para que la entrada animada sea escalonada de arriba abajo.
+                                                const pos = etiquetas.slice(0, g).reduce((n, l) => n + (groupedRequests[l]?.length || 0), 0) + i;
+                                                const anim = filaAnimada(pos);
                                                 const isActive = selectedRequestId === req.id_solicitud;
                                                 const unread = (req.unread_count || 0) > 0;
                                                 const isMine = Number(req.id_solicitante) === Number(user?.id);
@@ -348,8 +360,10 @@ const UniversalInbox: React.FC = () => {
                                                 return (
                                                     <button key={req.id_solicitud} type="button"
                                                         ref={(el) => { itemRefs.current[req.id_solicitud] = el; }}
+                                                        style={anim.style}
                                                         className={cn(
                                                             'mb-0.5 flex w-full items-start gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted',
+                                                            anim.className,
                                                             isActive && 'border-primary/40 bg-primary/10'
                                                         )}
                                                         onClick={() => setSelectedRequestId(req.id_solicitud)}>
@@ -391,7 +405,8 @@ const UniversalInbox: React.FC = () => {
                                     <span className="text-sm">No hay solicitudes.</span>
                                 </div>
                             )}
-                        </div>
+                            </div>
+                        </SeccionRecargable>
                     </div>
                 )}
 
@@ -414,7 +429,7 @@ const UniversalInbox: React.FC = () => {
                                 </div>
                             </div>
                         ) : selectedRequest ? (
-                            <div className="min-h-0 flex-1 overflow-y-auto bg-muted/30 p-4">
+                            <SeccionRecargable recargando={recargando} className="min-h-0 flex-1 overflow-y-auto bg-muted/30 p-4">
                                 <RequestDetailPanel request={selectedRequest} onRequestUpdate={loadInitialData} onReload={() => loadRequestDetail(selectedRequestId!, true)} />
                                 {isMobile && (
                                     <div className="mt-4">
@@ -422,7 +437,7 @@ const UniversalInbox: React.FC = () => {
                                         <RequestActivityAndChat request={selectedRequest} onReload={() => loadRequestDetail(selectedRequestId!, true)} />
                                     </div>
                                 )}
-                            </div>
+                            </SeccionRecargable>
                         ) : (
                             <div className="flex flex-1 flex-col items-center justify-center gap-1.5 text-center text-muted-foreground">
                                 <IconCalendarEvent size={48} className="opacity-40" />

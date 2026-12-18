@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -6,11 +6,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
     IconDotsVertical, IconStar, IconStarFilled, IconTrash, IconUser,
-    IconRefresh, IconMessages, IconUsers, IconSearch, IconPlus,
+    IconMessages, IconUsers, IconSearch, IconPlus,
 } from '@tabler/icons-react';
 import { generalChatService } from '../../services/general-chat.service';
 import type { ChatConversation, ChatContact } from '../../services/general-chat.service';
 import { useChatStore } from '../../store/chatStore';
+import { BotonRecargar } from '../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../components/common/SeccionRecargable';
+import { useRecargaSeccion } from '../../components/common/useRecargaSeccion';
 import { useAuth } from '../../contexts/AuthContext';
 import type { ChatView } from './ChatNav';
 import { useConfirm } from './FluentConfirm';
@@ -41,6 +44,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
     const { user } = useAuth();
     const { ask, dialog } = useConfirm();
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    // «Actualizar» recarga solo la lista de chats: se atenúa con una barra arriba y vuelve a entrar con un fundido.
+    const leerLista = useCallback(async () => (await Promise.all([fetchConversations(), fetchFavorites()])).every(Boolean), [fetchConversations, fetchFavorites]);
+    const { recargando, version, recargar } = useRecargaSeccion(leerLista);
 
     useEffect(() => { fetchFavorites(); }, []);
 
@@ -195,10 +201,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onChange={(e) => handleSearch(e.target.value)}
                     />
                 </div>
-                <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Actualizar" aria-label="Actualizar"
-                    onClick={() => { fetchConversations(); fetchFavorites(); }}>
-                    <IconRefresh size={17} />
-                </Button>
+                <BotonRecargar soloIcono variant="ghost" className="h-9 w-9" onRecargar={recargar} />
                 {showResults && search.length > 0 && (
                     <div className="absolute left-3 right-3 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg">
                         {searching ? (
@@ -227,7 +230,8 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 )}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">
+            <SeccionRecargable recargando={recargando} className="min-h-0 flex-1 overflow-y-auto p-1">
+                <div key={version} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-500">
                 {view === 'favoritos' ? (
                     favorites.length === 0 ? (
                         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-muted-foreground">
@@ -268,7 +272,8 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         </div>
                     ) : list.map(renderConversation)
                 )}
-            </div>
+                </div>
+            </SeccionRecargable>
             {dialog}
         </div>
     );

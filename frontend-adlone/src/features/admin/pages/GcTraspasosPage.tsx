@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { IconArrowsExchange, IconSearch, IconFileTypePdf, IconCircleCheck, IconClock, IconBan } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '../../../components/common/useRecargaSeccion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -83,16 +85,20 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
     const [obsAnular, setObsAnular] = useState('');
     const [anulandoOcupado, setAnulandoOcupado] = useState(false);
 
+    // → true si leyó los traspasos (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = useCallback(async () => {
-        setCargando(true);
         try {
             setFilas(await fichaFirmaService.traspasos());
+            return true;
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron leer los traspasos' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [showToast]);
+    // «Actualizar» recarga solo esta tabla: se atenúa con una barra arriba y las filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(cargar);
     useEffect(() => { cargar(); }, [cargar]);
 
     const conteo = useMemo(() => ({
@@ -145,7 +151,7 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                 breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Traspaso de Equipos' }]}
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
-                        <BotonRecargar onRecargar={cargar} cargando={cargando} />
+                        <BotonRecargar onRecargar={recargar} cargando={cargando} />
                         <BotonFormatoFicha codigos={['OI-FoGe-36']} />
                         <Button onClick={() => setEligiendo(true)}><IconArrowsExchange size={16} /> Nuevo traspaso</Button>
                     </div>
@@ -172,7 +178,7 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                 </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <SeccionRecargable recargando={recargando} className="overflow-x-auto rounded-xl border border-border bg-card">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -184,15 +190,15 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                             <TableHead className="text-right">Ficha</TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody key={version}>
                         {cargando && !filas.length ? (
                             <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">Cargando…</TableCell></TableRow>
                         ) : !visibles.length ? (
                             <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                                 {filas.length ? 'Ningún traspaso coincide con la búsqueda.' : 'Todavía no hay traspasos enviados a firmar.'}
                             </TableCell></TableRow>
-                        ) : visibles.map((t) => (
-                            <TableRow key={t.id_ficha_firma}>
+                        ) : visibles.map((t, i) => (
+                            <TableRow key={t.id_ficha_firma} className={filaAnimada(i).className} style={filaAnimada(i).style}>
                                 <TableCell className="min-w-[180px]">
                                     <div className="font-mono text-xs font-semibold">{t.codigo_equipo || 'Sin código'}</div>
                                     <div className="text-xs text-muted-foreground">{t.nombre_equipo}{t.sede ? ` · ${t.sede}` : ''}</div>
@@ -223,7 +229,7 @@ export const GcTraspasosPage: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                         ))}
                     </TableBody>
                 </Table>
-            </div>
+            </SeccionRecargable>
 
             {eligiendo && (
                 <ElegirEquipoDialog

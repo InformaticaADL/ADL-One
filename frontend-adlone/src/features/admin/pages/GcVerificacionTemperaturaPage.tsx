@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
+import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '../../../components/common/useRecargaSeccion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -90,19 +92,24 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
         }
     };
 
+    // → true si leyó las fichas (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = useCallback(async () => {
         setCargando(true);
         try {
             const [lista, pers] = await Promise.all([api.listar({ periodo: periodo || undefined }), api.periodos()]);
             setFichas(lista);
             setPeriodos(pers);
+            return true;
         } catch (err) {
             const mensaje = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
             showToast({ type: 'error', message: mensaje || 'No se pudieron cargar las verificaciones' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [periodo, showToast]);
+    // «Actualizar» recarga solo las fichas: se atenúan con una barra arriba y las filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(cargar);
 
     useEffect(() => { cargar(); }, [cargar]);
     useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf.url); }, [pdf]);
@@ -179,7 +186,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 rightSection={(
                     <div className="flex flex-wrap items-center gap-2">
                         <BotonRecargar
-                            onRecargar={vista === 'patron' ? () => setRecargaPatron((n) => n + 1) : cargar}
+                            onRecargar={vista === 'patron' ? () => setRecargaPatron((n) => n + 1) : recargar}
                             cargando={vista === 'patron' ? false : cargando}
                         />
                         <BotonFormatoFicha codigos={['OI-FoGe-39']} />
@@ -234,7 +241,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
 
 
             {vista === 'fichas' && (<>
-                <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <SeccionRecargable recargando={recargando} className="mb-4"><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {stats.map((s) => (
                         <button
                             key={s.key || 'todas'}
@@ -249,7 +256,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             <p className={cn('text-2xl font-bold tabular-nums', s.tono)}>{s.valor}</p>
                         </button>
                     ))}
-                </div>
+                </div></SeccionRecargable>
 
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <div className="-mx-4 flex max-w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 sm:mx-0 sm:max-w-full sm:px-0">
@@ -301,9 +308,9 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-border bg-card">
+                <SeccionRecargable recargando={recargando} className="overflow-x-auto rounded-xl border border-border bg-card">
                     {/* Celular: una tarjeta por ficha (tocarla la marca o la abre, igual que la fila). */}
-                    <ul className="divide-y divide-border lg:hidden">
+                    <ul key={version} className="divide-y divide-border lg:hidden">
                         {visibles.length > 0 && seleccionables.length > 0 && (
                             <li className="flex items-center gap-2 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                                 <Checkbox
@@ -317,14 +324,15 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                 Seleccionar todas
                             </li>
                         )}
-                        {visibles.map((f) => {
+                        {visibles.map((f, i) => {
                             const meta = ESTADO_META[f.estado];
                             const marcada = seleccion.includes(f.id_verificacion);
                             const fuera = (e: number | null) => e !== null && Math.abs(e) > 0.5;
                             return (
                                 <li
                                     key={f.id_verificacion}
-                                    className={cn('flex flex-col gap-2 p-3', f.estado === 'ANULADA' && 'opacity-60', marcada && 'bg-primary/5')}
+                                    className={cn('flex flex-col gap-2 p-3', f.estado === 'ANULADA' && 'opacity-60', marcada && 'bg-primary/5', filaAnimada(i).className)}
+                                    style={filaAnimada(i).style}
                                     onClick={() => (ABIERTA(f.estado) ? alternar(f.id_verificacion) : setAbierta(f.id_verificacion))}
                                 >
                                     <div className="flex items-start gap-3">
@@ -412,14 +420,15 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                 <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
-                        <TableBody>
-                            {visibles.map((f) => {
+                        <TableBody key={version}>
+                            {visibles.map((f, i) => {
                                 const meta = ESTADO_META[f.estado];
                                 const fuera = (e: number | null) => e !== null && Math.abs(e) > 0.5;
                                 return (
                                     <TableRow
                                         key={f.id_verificacion}
-                                        className={cn('cursor-pointer select-none', f.estado === 'ANULADA' && 'opacity-60', seleccion.includes(f.id_verificacion) && 'bg-primary/5 hover:bg-primary/10')}
+                                        className={cn('cursor-pointer select-none', f.estado === 'ANULADA' && 'opacity-60', seleccion.includes(f.id_verificacion) && 'bg-primary/5 hover:bg-primary/10', filaAnimada(i).className)}
+                                        style={filaAnimada(i).style}
                                         // Las fichas que se pueden seleccionar se marcan/desmarcan al hacer clic en
                                         // cualquier parte de la fila (se abren con "Llenar"/"Firmar"); las firmadas o
                                         // anuladas, que no se seleccionan, se abren con el clic.
@@ -488,7 +497,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             )}
                         </div>
                     )}
-                </div>
+                </SeccionRecargable>
             </>)}
 
             <CrearFichasDialog

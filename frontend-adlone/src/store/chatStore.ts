@@ -18,11 +18,13 @@ interface ChatState {
     typingUsers: Record<number, TypingUser[]>;
 
     // Actions
-    fetchConversations: () => Promise<void>;
+    /** → true si leyó las conversaciones. */
+    fetchConversations: () => Promise<boolean>;
     setActiveConversation: (conv: ChatConversation | null) => void;
     fetchMessages: (conversationId: number, page?: number) => Promise<void>;
     loadMoreMessages: (conversationId: number) => Promise<void>;
-    fetchFavorites: () => Promise<void>;
+    /** → true si leyó los favoritos. */
+    fetchFavorites: () => Promise<boolean>;
     addMessage: (message: ChatMessage) => void;
     updateConversationLastMessage: (conversationId: number, message: ChatMessage) => void;
     updateMessageReactions: (messageId: number, reacciones: ChatReaccion[]) => void;
@@ -60,9 +62,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
         try {
             const conversations = await generalChatService.getConversations();
             set({ conversations, loading: false });
+            return true;
         } catch (error) {
             console.error('Error fetching conversations:', error);
             set({ loading: false });
+            return false;
         }
     },
 
@@ -106,8 +110,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         try {
             const favorites = await generalChatService.getFavorites();
             set({ favorites });
+            return true;
         } catch (error) {
             console.error('Error fetching favorites:', error);
+            return false;
         }
     },
 

@@ -14,6 +14,8 @@ import { useNavStore } from '../../../store/navStore';
 import dayjs from 'dayjs';
 import 'dayjs/locale/es';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion } from '@/components/common/useRecargaSeccion';
 
 dayjs.locale('es');
 
@@ -256,6 +258,7 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
     const [diaPopup, setDiaPopup] = useState<{ label: string; equipos: Equipo[] } | null>(null);
 
     // También lo usa el botón «Actualizar» de la pantalla propia (la pestaña del inventario usa `recargar`).
+    // → true si leyó los equipos (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = () => equipoService.getResumenCalidad()
             .then(r => {
                 // Los complementos (baterías, botellas…) no vencen: tampoco entran al calendario.
@@ -264,9 +267,13 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
                 setEquipos(lista);
                 // El detalle abierto se actualiza con los datos recién guardados.
                 setSeleccionado(prev => (prev ? lista.find(e => e.id_equipo === prev.id_equipo) ?? null : prev));
+                setError(null);
+                return true;
             })
-            .catch(() => setError('No se pudieron cargar los equipos.'))
+            .catch(() => { setError('No se pudieron cargar los equipos.'); return false; })
             .finally(() => setLoading(false));
+    // «Actualizar» recarga solo el calendario y la lista: se atenúan con una barra arriba y vuelven a entrar con una animación corta.
+    const { recargando, version, recargar: recargarSeccion } = useRecargaSeccion(cargar);
     useEffect(() => {
         // Los dados de baja / fuera de servicio no vencen: no se muestran en el calendario.
         cargar();
@@ -359,13 +366,14 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
                     <div className="flex items-center gap-2">
                         <IconCalendar size={18} className="text-primary" />
                         <h2 className="m-0 text-2xl font-bold tracking-tight text-foreground">Calendario de Vencimientos</h2>
-                        <BotonRecargar className="ml-auto" onRecargar={cargar} />
+                        <BotonRecargar className="ml-auto" onRecargar={recargarSeccion} />
                     </div>
                 </div>
             )}
 
             {/* ── Layout principal ────────────────────────────────────────── */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_300px]">
+            <SeccionRecargable recargando={recargando}>
+            <div key={version} className="grid grid-cols-1 gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 xl:grid-cols-[1fr_300px]">
 
                 {/* ── COLUMNA IZQUIERDA: Calendario ──────────────────────── */}
                 <div className="flex flex-col gap-3 xl:sticky xl:top-4 xl:self-start">
@@ -650,6 +658,7 @@ export const GcCalendarioVencimientosPage: React.FC<Props> = ({ onBack, hideHead
                     </div>
                 </div>
             </div>
+            </SeccionRecargable>
 
             {/* ── Modal popup día ─────────────────────────────────────────── */}
             {diaPopup && (

@@ -29,6 +29,8 @@ import {
     type CuerpoVerifCaudal,
 } from '../services/verificacionCaudal.service';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 interface Props { onBack: () => void }
 
@@ -73,15 +75,20 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
     const [abierta, setAbierta] = useState<number | null>(null);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
 
+    // → true si leyó la lista (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const cargar = useCallback(async () => {
         try {
             setFilas(await api.listar({ q: busqueda.trim() || undefined, estado: estado || undefined }));
+            return true;
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudieron leer las verificaciones' });
+            return false;
         } finally {
             setCargando(false);
         }
     }, [busqueda, estado, showToast]);
+    // «Actualizar» recarga solo esta lista: se atenúa con una barra arriba y las filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(cargar);
     useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t); }, [cargar]);
     // Llegó desde un aviso (enviada al V°B° o ya con V°B°): se abre directo.
     useEffect(() => {
@@ -107,7 +114,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Formulario OI-FoGe-30 · Verificación intermedia semestral (±10 %) contra el equipo de referencia."
                 onBack={onBack}
                 breadcrumbItems={[...(activeModule === 'medio_ambiente' ? [{ label: 'Medio Ambiente', onClick: () => setActiveSubmodule('') }] : [{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }]), { label: 'Verificación Sonda Caudal' }]}
-                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><BotonRecargar onRecargar={cargar} cargando={cargando} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
+                rightSection={<div className="flex flex-wrap items-center gap-2"><BotonFormatoFicha codigos={['OI-FoGe-30']} /><BotonRecargar onRecargar={recargar} cargando={cargando} /><Button onClick={() => setFormulario({})}><IconPlus size={16} /> Nueva verificación</Button></div>}
             />
 
             <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center">
@@ -126,12 +133,12 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
             </div>
 
             {/* Celular: tarjetas */}
-            <div className="flex flex-col gap-2 md:hidden">
+            <SeccionRecargable recargando={recargando} className="md:hidden"><div key={version} className="flex flex-col gap-2">
                 {cargando ? <p className="rounded-xl border border-border py-10 text-center text-sm text-muted-foreground">Cargando…</p>
                     : filas.length === 0 ? <p className="rounded-xl border border-border py-10 text-center text-sm text-muted-foreground">No hay verificaciones con estos filtros.</p>
-                        : filas.map((v) => (
+                        : filas.map((v, i) => (
                             <div key={v.id_verificacion} role="button" tabIndex={0} onClick={() => setAbierta(v.id_verificacion)} onKeyDown={(e) => { if (e.key === 'Enter') setAbierta(v.id_verificacion); }}
-                                className="rounded-xl border border-border bg-card p-3 active:bg-muted/50">
+                                className={cn('rounded-xl border border-border bg-card p-3 active:bg-muted/50', filaAnimada(i).className)} style={filaAnimada(i).style}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <p className="font-semibold">{v.codigo_equipo}</p>
@@ -145,10 +152,10 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                                 </div>
                             </div>
                         ))}
-            </div>
+            </div></SeccionRecargable>
 
             {/* Tablet y escritorio: tabla */}
-            <div className="hidden overflow-hidden rounded-xl border border-border md:block">
+            <SeccionRecargable recargando={recargando} className="hidden overflow-hidden rounded-xl border border-border md:block">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -162,11 +169,11 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                             <TableHead className="w-12" />
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody key={version}>
                         {cargando ? <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Cargando…</TableCell></TableRow>
                             : filas.length === 0 ? <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">No hay verificaciones con estos filtros.</TableCell></TableRow>
-                                : filas.map((v) => (
-                                    <TableRow key={v.id_verificacion} className="cursor-pointer" onClick={() => setAbierta(v.id_verificacion)}>
+                                : filas.map((v, i) => (
+                                    <TableRow key={v.id_verificacion} className={cn('cursor-pointer', filaAnimada(i).className)} style={filaAnimada(i).style} onClick={() => setAbierta(v.id_verificacion)}>
                                         <TableCell className="whitespace-nowrap">{dmy(v.fecha_verificacion)}</TableCell>
                                         <TableCell><span className="font-semibold">{v.codigo_equipo}</span> <span className="text-xs text-muted-foreground">{v.sede}</span></TableCell>
                                         <TableCell className="text-muted-foreground">{v.equipo_referencia || '—'}</TableCell>
@@ -181,7 +188,7 @@ export const GcVerificacionCaudalPage: React.FC<Props> = ({ onBack }) => {
                                 ))}
                     </TableBody>
                 </Table>
-            </div>
+            </SeccionRecargable>
 
             {formulario && (
                 <FormularioCaudalDialog

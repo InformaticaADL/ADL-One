@@ -70,6 +70,7 @@ import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import { ObservacionesEliminadasDialog } from '../components/ObservacionesEliminadasDialog';
 import { PERMISOS_GC } from '../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'info' | 'destructive';
 
@@ -520,6 +521,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     }, [showConfirmAltaModal, equipoAltaPending]);
 
     // --- Data Loaders ---
+    // → true si leyó el inventario (el botón «Actualizar» muestra «Actualizado» solo entonces).
     const fetchData = async (silent = false) => {
         if (!silent) setLoading(true);
         try {
@@ -566,8 +568,10 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
             } else {
                 setEquipos([]);
             }
+            return true;
         } catch (error) {
             console.error('Error fetching equipos:', error);
+            return false;
         } finally {
             setLoading(false);
         }
@@ -616,6 +620,14 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
             console.error("Error loading solicitudes:", error);
         }
     };
+
+    // «Actualizar» recarga el inventario, las solicitudes y el calendario sin perder filtros ni la pestaña abierta;
+    // el listado se atenúa con una barra arriba y sus filas vuelven a entrar animadas.
+    const { recargando, version, recargar } = useRecargaSeccion(async () => {
+        const [ok] = await Promise.all([fetchData(true), loadSolicitudes()]);
+        setRecargaCalendario((n) => n + 1);
+        return ok;
+    });
 
     // --- Handlers ---
     const handleNotificationClick = async (sol: any) => {
@@ -1560,7 +1572,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                         <div className="flex flex-wrap items-center gap-2">
                             <BotonFormatoFicha codigos={['OI-FoGe-22', 'OI-FoGe-24', 'OI-FoGe-36', 'OI-FoGe-42']} />
                             {/* Recarga el inventario, las solicitudes y el calendario sin perder filtros ni la pestaña abierta. */}
-                            <BotonRecargar onRecargar={async () => { await Promise.all([fetchData(true), loadSolicitudes()]); setRecargaCalendario((n) => n + 1); }} />
+                            <BotonRecargar onRecargar={recargar} />
                         </div>
                     )}
                     breadcrumbItems={[{ label: 'Medio Ambiente' }, { label: 'Equipos', onClick: () => setActiveSubmodule('gc-hub-mam') }, { label: 'Inventario de Equipos' }]}
@@ -1966,6 +1978,12 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 la paginación, que es shrink-0, queda fija abajo. */}
             <div className={cn('flex flex-col px-4 pb-4 pt-4 md:px-6 md:pb-6', !isMobile && 'min-h-0 flex-1', (activeView === 'dashboard' || activeView === 'calendario' || activeView === 'plan') && 'hidden')}>
                 <div ref={listaRef} className="relative flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+                    {/* Barra de «Actualizar» (igual que SeccionRecargable; aquí no se usa ese componente porque su capa intermedia rompe el scroll interno de la tarjeta). */}
+                    {recargando && (
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden" role="progressbar" aria-label="Actualizando la sección">
+                            <div className="barra-indeterminada h-full w-1/3 bg-primary" />
+                        </div>
+                    )}
                     {loading && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
                             <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -1973,18 +1991,18 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     )}
 
                     {isMobile ? (
-                        <div className="flex flex-col divide-y divide-border">
+                        <div key={version} className={cn('flex flex-col divide-y divide-border transition-opacity duration-200', recargando && 'pointer-events-none opacity-40')} aria-busy={recargando}>
                             {sortedEquipos.length === 0 ? (
                                 <p className="p-6 text-center text-sm text-muted-foreground">No se encontraron equipos.</p>
                             ) : (
-                                sortedEquipos.map(equipo => {
+                                sortedEquipos.map((equipo, i) => {
                                     const isInactive = !esOperativo(equipo);
                                     const pendingRequests = getPendingRequestsForEquipo(equipo.id_equipo);
                                     const hasAccepted = pendingRequests.some(req => req.estado === 'ACEPTADA');
                                     const expired = isExpiredOrSoon(equipo);
 
                                     return (
-                                        <div key={equipo.id_equipo} className="flex flex-col gap-2 p-3.5">
+                                        <div key={equipo.id_equipo} className={cn('flex flex-col gap-2 p-3.5', filaAnimada(i).className)} style={filaAnimada(i).style}>
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
                                                     <p className="truncate text-sm font-semibold text-foreground">{equipo.codigo || 'S/N'}</p>
@@ -2050,7 +2068,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                         // ancho disponible y el texto largo se recorta con ellipsis
                         // (el valor completo queda en el title), en vez de estirar
                         // la tabla y obligar a scroll horizontal.
-                        <Table className="table-fixed" containerClassName="min-h-0">
+                        <Table className="table-fixed" containerClassName={cn('min-h-0 transition-opacity duration-200', recargando && 'pointer-events-none opacity-40')}>
                             {/* Sticky a nivel de <th> (no de <thead>): así las
                                 columnas siguen visibles al scrollear el listado
                                 y el borde inferior viaja con ellas. */}
@@ -2095,7 +2113,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                                     <TableHead className="w-[7%] px-2 text-right">Acciones</TableHead>
                                 </TableRow>
                             </TableHeader>
-                            <TableBody>
+                            <TableBody key={version}>
                                 {sortedEquipos.length === 0 ? (
                                     <TableRow className="hover:bg-transparent">
                                         <TableCell colSpan={10} className="py-10 text-center text-sm text-muted-foreground">
@@ -2103,7 +2121,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    sortedEquipos.map(equipo => {
+                                    sortedEquipos.map((equipo, i) => {
                                         const isInactive = !esOperativo(equipo);
                                         const pendingRequests = getPendingRequestsForEquipo(equipo.id_equipo);
                                         const hasAccepted = pendingRequests.some(req => req.estado === 'ACEPTADA');
@@ -2119,7 +2137,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                                             : dias === 0 ? 'Vence hoy' : dias === 1 ? 'Vence mañana' : `Vence en ${dias} días`;
 
                                         return (
-                                            <TableRow key={equipo.id_equipo}>
+                                            <TableRow key={equipo.id_equipo} className={filaAnimada(i).className} style={filaAnimada(i).style}>
                                                 <TableCell className="px-2">
                                                     <div className="flex items-center gap-0.5">
                                                     {(avisoPorVencer || avisoVencido) && (

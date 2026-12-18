@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import { quejasApelacionesService as api, mensajeError, type Caso, type CasoRow, type TipoCaso } from '../services/quejasApelaciones.service';
@@ -28,6 +29,8 @@ import { valoresDeCaso } from '../components/quejas-apelaciones/formularioValore
 import { exportarCasosExcel } from '../components/quejas-apelaciones/exportarExcel';
 import { exportarFichaPdf } from '../components/quejas-apelaciones/fichaPdf';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 // =============================================================================
 // Gestión de Calidad → Calidad → Quejas  /  Apelaciones (NCh-ISO/IEC 17025 cl. 7.9).
@@ -55,10 +58,10 @@ function PlazoCelda({ r }: { r: CasoRow }) {
     return <span className="text-sm">{fmtDay(r.plazo_vence)}</span>;
 }
 
-function CasosTable({ rows, onOpen, empty }: { rows: CasoRow[]; onOpen: (id: number) => void; empty: string }) {
+function CasosTable({ rows, onOpen, empty, recargando, version }: { rows: CasoRow[]; onOpen: (id: number) => void; empty: string; recargando: boolean; version: number }) {
     if (!rows.length) return <p className="py-10 text-center text-sm text-muted-foreground">{empty}</p>;
     return (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <SeccionRecargable recargando={recargando} className="overflow-x-auto rounded-lg border border-border">
             <Table className="min-w-[820px]">
                 <TableHeader>
                     <TableRow>
@@ -66,9 +69,9 @@ function CasosTable({ rows, onOpen, empty }: { rows: CasoRow[]; onOpen: (id: num
                         <TableHead>Recepción</TableHead><TableHead>Estado</TableHead><TableHead>Responsable</TableHead><TableHead>Plazo</TableHead>
                     </TableRow>
                 </TableHeader>
-                <TableBody>
-                    {rows.map((r) => (
-                        <TableRow key={r.id} tabIndex={0} className="cursor-pointer" title="Abrir el caso y su historial"
+                <TableBody key={version}>
+                    {rows.map((r, i) => (
+                        <TableRow key={r.id} tabIndex={0} className={cn('cursor-pointer', filaAnimada(i).className)} style={filaAnimada(i).style} title="Abrir el caso y su historial"
                             onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.id); }}>
                             <TableCell><span className="font-mono text-sm font-bold text-primary">{r.folio}</span></TableCell>
                             <TableCell><Badge variant="outline">{r.origenLabel}</Badge></TableCell>
@@ -88,7 +91,7 @@ function CasosTable({ rows, onOpen, empty }: { rows: CasoRow[]; onOpen: (id: num
                     ))}
                 </TableBody>
             </Table>
-        </div>
+        </SeccionRecargable>
     );
 }
 
@@ -187,21 +190,26 @@ export const GcQuejasApelacionesPage: React.FC<Props> = ({ tipo, onBack }) => {
     // Consumido: se limpia del store para no reabrirlo al volver a la pantalla.
     useEffect(() => { if (pendingQaCasoId) setPendingQaCasoId(null); }, [pendingQaCasoId, setPendingQaCasoId]);
 
-    const load = useCallback(async () => {
-        setLoading(true);
+    // Lee los casos; true si lo logró (el botón «Actualizar» no muestra «Actualizado» si falla).
+    const leer = useCallback(async () => {
         try {
             const lista = await api.listar(tipo);
             setRows(lista);
             setSinAcceso(null);
+            return true;
         } catch (e) {
             const status = (e as { response?: { status?: number } })?.response?.status;
             if (status === 403) setSinAcceso(mensajeError(e, 'Quejas y apelaciones es exclusivo del área de Gestión de Calidad.'));
             else showToast({ type: 'error', message: mensajeError(e, 'No se pudieron cargar los casos') });
-        } finally {
-            setLoading(false);
+            return false;
         }
     }, [tipo, showToast]);
+    const load = useCallback(async () => {
+        setLoading(true);
+        try { await leer(); } finally { setLoading(false); }
+    }, [leer]);
     useEffect(() => { load(); }, [load]);
+    const { recargando, version, recargar } = useRecargaSeccion(leer);
 
     const term = q.trim().toLowerCase();
     const filtered = rows.filter((r) => (estado === TODOS || r.estado === estado)
@@ -255,7 +263,7 @@ export const GcQuejasApelacionesPage: React.FC<Props> = ({ tipo, onBack }) => {
             breadcrumbItems={migas}
             rightSection={(
                 <div className="flex flex-wrap gap-2">
-                    <BotonRecargar soloIcono onRecargar={load} cargando={loading} />
+                    <BotonRecargar soloIcono onRecargar={recargar} cargando={loading} />
                     <Button variant="outline" onClick={() => exportarCasosExcel(filtered, t.seccion).catch(() => showToast({ type: 'error', message: 'No se pudo generar el Excel' }))} disabled={!filtered.length}>
                         <IconFileSpreadsheet size={16} />Excel
                     </Button>
@@ -291,15 +299,15 @@ export const GcQuejasApelacionesPage: React.FC<Props> = ({ tipo, onBack }) => {
                 </div>
                 {loading && !rows.length
                     ? <p className="py-10 text-center text-sm text-muted-foreground">Cargando…</p>
-                    : <CasosTable rows={filtered} onOpen={abrir('historial')} empty={rows.length ? 'Ningún caso coincide con la búsqueda.' : t.vacia} />}
+                    : <CasosTable rows={filtered} onOpen={abrir('historial')} recargando={recargando} version={version} empty={rows.length ? 'Ningún caso coincide con la búsqueda.' : t.vacia} />}
             </TabsContent>
             <TabsContent value="evaluacion" className="pt-3">
                 <p className="mb-3 text-sm text-muted-foreground">Pendientes de validar: ¿se relacionan con las actividades del laboratorio y proceden? (cl. 7.9.2)</p>
-                <CasosTable rows={porEvaluar} onOpen={abrir('evaluacion')} empty="No hay casos pendientes de evaluación." />
+                <CasosTable rows={porEvaluar} onOpen={abrir('evaluacion')} recargando={recargando} version={version} empty="No hay casos pendientes de evaluación." />
             </TabsContent>
             <TabsContent value="tratamiento" className="pt-3">
                 <p className="mb-3 text-sm text-muted-foreground">Casos que proceden: análisis de causa, acciones, conclusiones, aprobación independiente y respuesta formal.</p>
-                <CasosTable rows={enTratamiento} onOpen={abrir('tratamiento')} empty="No hay casos en tratamiento." />
+                <CasosTable rows={enTratamiento} onOpen={abrir('tratamiento')} recargando={recargando} version={version} empty="No hay casos en tratamiento." />
             </TabsContent>
         </Tabs>
     </>);

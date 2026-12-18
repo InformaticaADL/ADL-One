@@ -20,6 +20,8 @@ import {
     revisionDocumentalService as api, type RevisionesDocumentales, type DocumentoControlado, type VersionDocumento,
 } from '../services/revisionDocumental.service';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion } from '@/components/common/useRecargaSeccion';
 
 // Revisión documental, en tres pestañas:
 //   · Formatos de Calidad: los formularios que genera ADL One (equipos, auditorías, verificaciones). Su encabezado
@@ -75,17 +77,22 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
     const [programa, setPrograma] = useState<number | null>(null); // programa de mantención (OI-FoGe-23) abierto para ese año
     const [abriendo, setAbriendo] = useState<string | null>(null);
 
-    const cargar = useCallback(async () => {
-        setCargando(true);
+    // Lee los datos; true si lo logró (el botón «Actualizar» no muestra «Actualizado» si falla).
+    const leer = useCallback(async () => {
         try {
             setDatos(await api.listar());
+            return true;
         } catch (e) {
             showToast({ type: 'error', message: mensajeError(e) || 'No se pudo leer la revisión documental' });
-        } finally {
-            setCargando(false);
+            return false;
         }
     }, [showToast]);
+    const cargar = useCallback(async () => {
+        setCargando(true);
+        try { await leer(); } finally { setCargando(false); }
+    }, [leer]);
     useEffect(() => { cargar(); }, [cargar]);
+    const { recargando, version, recargar } = useRecargaSeccion(leer);
 
     const documentos = useMemo(() => datos?.documentos ?? [], [datos]);
     const fichas = useMemo(() => datos?.fichas ?? [], [datos]);
@@ -158,9 +165,10 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                 subtitle="Versión, vigencia y revisión de cada formato de Calidad y de cada ficha de Contrataciones."
                 onBack={onBack}
                 breadcrumbItems={[{ label: 'Calidad', onClick: () => setActiveSubmodule('gc-hub-cal') }, { label: 'Revisión documental' }]}
-                rightSection={<BotonRecargar onRecargar={cargar} cargando={cargando} />}
+                rightSection={<BotonRecargar onRecargar={recargar} cargando={cargando} />}
             />
 
+            <SeccionRecargable recargando={recargando}>
             {/* Resumen */}
             <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <Resumen icono={<IconCalendarCheck size={18} />} titulo="Revisión anual vigente"
@@ -199,20 +207,21 @@ export const GcRevisionDocumentalPage: React.FC<Props> = ({ onBack }) => {
                     {datos && !datos.documentos_editables && (
                         <Aviso>Se muestran los encabezados actuales. Para poder cambiarlos falta ejecutar la migración <code>add_documentos_control.sql</code>.</Aviso>
                     )}
-                    <Grupos grupos={gruposCalidad.map(([g, l]) => [g, filasCalidad(l)])} cargando={cargando} busqueda={busqueda} conRevisionPropia />
+                    <div key={version} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"><Grupos grupos={gruposCalidad.map(([g, l]) => [g, filasCalidad(l)])} cargando={cargando} busqueda={busqueda} conRevisionPropia /></div>
                 </TabsContent>
 
                 <TabsContent value="contrataciones" className="mt-3">
                     <p className="mb-3 text-xs text-muted-foreground">
                         Las fichas sobre las que Contrataciones llena cada formulario. Versión, vigencia y revisión vienen impresas en el encabezado de cada ficha. Al reemplazar una, las fichas ya completadas se siguen viendo con la versión con que se llenaron.
                     </p>
-                    <Grupos grupos={gruposContrataciones.map(([g, l]) => [g, filasFicha(l)])} cargando={cargando} busqueda={busqueda} />
+                    <div key={version} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"><Grupos grupos={gruposContrataciones.map(([g, l]) => [g, filasFicha(l)])} cargando={cargando} busqueda={busqueda} /></div>
                 </TabsContent>
 
                 <TabsContent value="anual" className="mt-3">
                     <RevisionAnual datos={datos} puede={puede} cargando={cargando} onCambio={setDatos} onPrograma={setPrograma} />
                 </TabsContent>
             </Tabs>
+            </SeccionRecargable>
 
             {obsoletando && (
                 <ObsoletarFormatoDialog doc={obsoletando} onCerrar={() => setObsoletando(null)}

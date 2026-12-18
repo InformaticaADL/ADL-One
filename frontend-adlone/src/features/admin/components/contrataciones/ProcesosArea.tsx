@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { CargaEnCurso } from './CargaEnCurso';
 import { IconUserPlus, IconChevronRight, IconTrash, IconUserCheck, IconSearch } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,8 @@ import { contratacionesService as api, ESTADO_CONTRATACION, type Contratacion } 
 import { PASOS_RUTA, TOTAL_PASOS, formulariosDelPaso, pasoSaltado, type AreaRuta } from '../../utils/rutaIngreso';
 import { PERMISOS_GC } from '../../utils/permisosGc';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion, filaAnimada } from '@/components/common/useRecargaSeccion';
 
 const mensajeError = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 
@@ -84,10 +86,12 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
         return () => { vigente = false; };
     }, [area.id]);
     // Botón «Actualizar»: vuelve a pedir la lista sin perder la búsqueda ni el filtro.
-    const recargar = async () => {
-        try { setLista(await api.listar(area.id)); setError(null); }
-        catch (e) { setError(mensajeError(e) || 'No se pudieron leer los procesos.'); }
-    };
+    // Devuelve true si leyó la lista (si no, el botón no muestra «Actualizado»).
+    const leer = useCallback(async () => {
+        try { setLista(await api.listar(area.id)); setError(null); return true; }
+        catch (e) { setError(mensajeError(e) || 'No se pudieron leer los procesos.'); return false; }
+    }, [area.id]);
+    const { recargando, version, recargar } = useRecargaSeccion(leer);
 
     // Eliminar del proceso: borra todo lo del candidato sin dejar registro. Pide confirmación porque no se puede deshacer.
     const { confirmar, dialogo } = useConfirmacion();
@@ -212,8 +216,9 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
             )) : visibles.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">Nadie coincide con la búsqueda o el filtro.</p>
             ) : (
-                <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-                    {visibles.map((c) => {
+                <SeccionRecargable recargando={recargando}>
+                <ul key={version} className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+                    {visibles.map((c, i) => {
                         const est = ESTADO_CONTRATACION[c.estado];
                         const previo = c.origen === 'REGISTRO_PREVIO';
                         const paso = PASOS_RUTA.find((x) => x.n === c.paso_actual);
@@ -225,7 +230,7 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                             : c.estado === 'EN_MONITOREO' ? `Monitoreo anual · año ${c.ciclo}`
                                 : terminado ? est.texto : `Paso ${c.paso_actual} de ${TOTAL_PASOS} · ${paso?.titulo ?? ''}`;
                         return (
-                            <li key={c.id_contratacion} className="group relative">
+                            <li key={c.id_contratacion} className={cn('group relative', filaAnimada(i).className)} style={filaAnimada(i).style}>
                                 <button type="button" onClick={() => onAbrir(c.id_contratacion)}
                                     className="flex h-full w-full flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
                                     <span className="flex items-start gap-3 pr-6">
@@ -249,7 +254,7 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                                             <span className="truncate">{detalle}</span>
                                             <IconChevronRight size={14} className="shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
                                         </span>
-                                        <CargaEnCurso idContratacion={c.id_contratacion} compacta onTermina={recargar} />
+                                        <CargaEnCurso idContratacion={c.id_contratacion} compacta onTermina={leer} />
                                     </span>
                                 </button>
                                 {puedeEliminar && (
@@ -264,6 +269,7 @@ export const ProcesosArea: React.FC<{ area: AreaRuta; onAbrir: (id: number) => v
                         );
                     })}
                 </ul>
+                </SeccionRecargable>
             )}
 
             {/* Agregar persona: se elige qué tipo, con una explicación corta de cada uno */}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { IconFileText, IconHierarchy, IconUser, IconUserStar, IconClipboardList, IconFlask } from '@tabler/icons-react';
 import { HubGrid, type HubOption } from '../components/HubGrid';
 import { PageHeader } from '../../../components/layout/PageHeader';
@@ -17,6 +17,8 @@ import {
     formulariosDelPaso, pasoSaltado, type AreaRuta, type CodigoRhu,
 } from '../utils/rutaIngreso';
 import { BotonRecargar } from '@/components/common/BotonRecargar';
+import { SeccionRecargable } from '@/components/common/SeccionRecargable';
+import { useRecargaSeccion } from '@/components/common/useRecargaSeccion';
 
 // Gestión de Calidad › Contrataciones: la ruta de ingreso y capacitación del personal (11 pasos, ver utils/rutaIngreso).
 // «General» muestra el flujo común y qué cambia en cada cargo; cada cargo muestra sus procesos (y su diagrama, a pedido).
@@ -55,6 +57,12 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
         return () => { vigente = false; };
     }, []);
 
+    // Recarga solo las fichas (el botón de «Actualizar»): false si falla, para que no diga «Actualizado».
+    const leerFichas = useCallback(async () => {
+        try { setFichas(await api.listar()); return true; } catch { return false; }
+    }, []);
+    const { recargando, version, recargar } = useRecargaSeccion(leerFichas);
+
     const migasBase = useMemo(() => (area
         ? [{ label: 'Contrataciones', onClick: () => setActiveSubmodule(ID_CONTRATACIONES_GENERAL) },
             // Los cargos de Medio Ambiente cuelgan de su panel.
@@ -81,13 +89,19 @@ export const GcContratacionesPage: React.FC<{ area?: AreaRuta; onBack: () => voi
                 breadcrumbItems={migasBase}
                 rightSection={area
                     ? <Button variant="outline" onClick={() => setVerDiagrama(true)}><IconHierarchy size={16} /> Ver diagrama de flujo</Button>
-                    : <BotonRecargar onRecargar={() => api.listar().then(setFichas)} cargando={fichas === null} />}
+                    : <BotonRecargar onRecargar={recargar} cargando={fichas === null} />}
             />
 
             {area && <ProcesosArea area={area} onAbrir={setProceso} />}
 
             {/* General: la ruta por fases, lo propio de cada cargo y las fichas, en pestañas. */}
-            {!area && <InformacionGeneral fichas={fichas} onAbrirFicha={setAbierta} />}
+            {!area && (
+                <SeccionRecargable recargando={recargando}>
+                    <div key={version} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
+                        <InformacionGeneral fichas={fichas} onAbrirFicha={setAbierta} />
+                    </div>
+                </SeccionRecargable>
+            )}
 
             {/* Formato de un formulario, en una ventana (el mismo de Fichas) */}
             <Dialog open={!!abierta} onOpenChange={(o) => { if (!o) setAbierta(null); }}>
