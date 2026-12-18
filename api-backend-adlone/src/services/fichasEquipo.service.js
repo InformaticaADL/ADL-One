@@ -511,7 +511,9 @@ const registrosManuales = (lista, tipo, firmas = []) => (Array.isArray(lista) ? 
     })
     .filter((r) => r.fecha_calibracion || r.fecha_mantencion || r.institucion || r.certificado || r.proxima_calibracion || r.proxima_mantencion || r.observaciones);
 
-const fichaTecnicaPdf = async (id, body = {}, usuario = null) => {
+// `fechaEncabezado` (aaaa-mm-dd): la Fecha Revisión del encabezado es la que regía ese día (el expediente pasa la
+// fecha en que se generó la documentación del equipo); sin ella, la que rige hoy.
+const fichaTecnicaPdf = async (id, body = {}, usuario = null, { fechaEncabezado = null } = {}) => {
     const pool = await getConnection();
     const eq = await cargarEquipo(pool, id);
     const d = datosTecnica(eq);
@@ -523,7 +525,7 @@ const fichaTecnicaPdf = async (id, body = {}, usuario = null) => {
     const quiereFirma = Array.isArray(body.registros) && body.registros.some((r) => r?.firmar);
     const firmas = quiereFirma ? await firmasElegidas(pool, body, usuario) : [];
     d.registros = registrosManuales(body.registros, d.tipo_registro, firmas);
-    const buffer = await pdfFichaTecnica({ ...d, encabezado: await revisionDocumentalService.encabezado('OI-FoGe-22') });
+    const buffer = await pdfFichaTecnica({ ...d, encabezado: await revisionDocumentalService.encabezado('OI-FoGe-22', { fecha: fechaEncabezado }) });
     return { buffer, nombre: `OI-FoGe-22 ${nombreArchivo(eq.codigo)}.pdf` };
 };
 

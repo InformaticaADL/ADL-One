@@ -394,7 +394,29 @@ export const equipoService = {
     descargarDocumentoHistorial: async (idHistorial: number): Promise<Blob> => {
         const response = await apiClient.get(`/api/admin/equipos/historial/${idHistorial}/documento`, { responseType: 'blob' });
         return response.data;
-    }
+    },
+
+    // Expediente del equipo: todos sus documentos en un PDF. Se arma en segundo plano: se inicia, se pregunta el avance y
+    // se descarga cuando está listo.
+    iniciarExpediente: async (idEquipo: number, opciones: OpcionesExpediente): Promise<string> =>
+        (await apiClient.post(`/api/admin/equipos/${idEquipo}/expediente`, opciones)).data.data.token as string,
+    estadoExpediente: async (idEquipo: number, token: string): Promise<AvanceExpediente> =>
+        (await apiClient.get(`/api/admin/equipos/${idEquipo}/expediente/${token}`)).data.data as AvanceExpediente,
+    descargarExpediente: async (idEquipo: number, token: string): Promise<Blob> =>
+        (await apiClient.get(`/api/admin/equipos/${idEquipo}/expediente/${token}/pdf`, { responseType: 'blob' })).data,
 };
+
+export interface OpcionesExpediente { anteriores: boolean; anulados: boolean; desde?: number | null; hasta?: number | null }
+export interface AvanceExpediente {
+    estado: 'ARMANDO' | 'LISTO' | 'ERROR';
+    total: number;
+    hechos: number;
+    actual: string | null;
+    mensaje: string | null;
+    nombre: string | null;
+    paginas: number | null;
+    /** Documentos que no se pudieron incluir, con el motivo. */
+    omitidos?: { titulo: string; motivo: string }[];
+}
 
 export default equipoService;

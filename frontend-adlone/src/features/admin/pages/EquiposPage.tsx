@@ -11,6 +11,7 @@ import {
     IconAlertTriangle,
     IconInfoCircle,
     IconTrash,
+    IconFileStack,
     IconCheck,
     IconX,
     IconEraser,
@@ -52,6 +53,7 @@ import { adminService } from '../../../services/admin.service';
 import { ursService } from '../../../services/urs.service';
 import { EquipoForm } from '../components/EquipoForm';
 import { FichasEquipoDialog, type TipoFichaEquipo } from '../components/FichasEquipoDialog';
+import { ExpedienteEquipoDialog } from '../components/ExpedienteEquipoDialog';
 import { PuestaMarchaEquipoDialog } from '../components/PuestaMarchaEquipoDialog';
 import { EquipmentRequestsModal } from '../components/EquipmentRequestsModal';
 import type { KpiFilter } from '../components/EquiposDashboard';
@@ -237,6 +239,8 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     const [exportandoFormato, setExportandoFormato] = useState<'inventario' | 'temperaturas' | null>(null);
     // Formularios del equipo en PDF (OI-FoGe-22 / 24 / 36).
     const [fichaEquipo, setFichaEquipo] = useState<{ tipo: TipoFichaEquipo; equipo: Equipo; traspaso?: boolean } | null>(null);
+    // Expediente del equipo (todos sus documentos en un PDF).
+    const [expedienteEquipo, setExpedienteEquipo] = useState<Equipo | null>(null);
     // Recepción y puesta en marcha: se registra en el módulo Puesta en Marcha (con validación y paso al historial).
     const [puestaMarchaEquipo, setPuestaMarchaEquipo] = useState<Equipo | null>(null);
     // Document preview modal
@@ -1481,6 +1485,13 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 danger: true,
                 separatorBefore: true,
             },
+            {
+                // Todos los documentos del equipo en un solo PDF (portada, índice y cada documento completo).
+                label: 'Descargar expediente',
+                icon: <IconFileStack size={16} />,
+                onClick: () => setExpedienteEquipo(equipo),
+                separatorBefore: true,
+            },
         ];
         return (
             <div className="flex justify-end">
@@ -2201,6 +2212,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 onClose={() => setPuestaMarchaEquipo(null)}
                 onFormularioLibre={() => { const e = puestaMarchaEquipo; setPuestaMarchaEquipo(null); if (e) setFichaEquipo({ tipo: 'recepcion', equipo: e }); }}
             />
+            <ExpedienteEquipoDialog equipo={expedienteEquipo} onClose={() => setExpedienteEquipo(null)} />
             <FichasEquipoDialog
                 tipo={fichaEquipo?.tipo ?? null}
                 idEquipo={fichaEquipo?.equipo.id_equipo}

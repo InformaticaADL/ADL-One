@@ -63,7 +63,7 @@ const rutaLibreOffice = () => [
     '/Applications/LibreOffice.app/Contents/MacOS/soffice',
 ].find((p) => p && fs.existsSync(p)) || null;
 
-const aPdf = async (buffer, extension, trabajo) => {
+export const aPdf = async (buffer, extension, trabajo) => {
     if (extension === '.pdf') return buffer;
     const soffice = rutaLibreOffice();
     if (!soffice) {

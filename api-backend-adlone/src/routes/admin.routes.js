@@ -15,6 +15,7 @@ import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
+import expedienteEquipoService from '../services/expedienteEquipo.service.js';
 
 // Quien tiene un alcance de equipos (rol «Muestreador Sede», utils/alcanceEquipos.js) solo consulta sus equipos:
 // EQ_CONSULTA_ALCANCE abre la consulta, y cada ruta de abajo filtra o exige que el equipo esté en su alcance.
@@ -241,6 +242,30 @@ router.post('/equipos/check-expiration', verifyToken, verifyPermission('MA_A_GES
 router.post('/equipos/documentos/archivo', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), subirDocumentoEquipo, equipoController.subirArchivoDocumento);
 router.get('/equipos/historial/:idHistorial/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(equipoDeHistorial), equipoController.descargarDocumentoHistorial);
 router.get('/equipos/:id/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(), equipoController.descargarDocumentoEquipo);
+
+// --- EXPEDIENTE DEL EQUIPO: todos sus documentos en un solo PDF (se arma en segundo plano) ---
+// Lo puede pedir quien puede ver los documentos del equipo, dentro de su alcance.
+const permisoExpediente = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo()];
+const manejarExpediente = (fn) => async (req, res) => {
+    try {
+        return await fn(req, res);
+    } catch (e) {
+        if (e.statusCode && e.statusCode < 500) return errorResponse(res, e.message, e.statusCode);
+        logger.error('Expediente del equipo:', e);
+        return errorResponse(res, 'No se pudo procesar el expediente', 500);
+    }
+};
+router.post('/equipos/:id/expediente', ...permisoExpediente, manejarExpediente(async (req, res) =>
+    successResponse(res, expedienteEquipoService.iniciar(req.params.id, req.body || {}, req.user))));
+router.get('/equipos/:id/expediente/:token', ...permisoExpediente, manejarExpediente(async (req, res) =>
+    successResponse(res, expedienteEquipoService.estado(req.params.token, req.params.id, req.user))));
+router.get('/equipos/:id/expediente/:token/pdf', ...permisoExpediente, manejarExpediente(async (req, res) => {
+    const { buffer, nombre } = expedienteEquipoService.archivo(req.params.token, req.params.id, req.user);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${nombre.normalize('NFD').replace(/[^ -~]/g, '').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    return res.send(buffer);
+}));
 
 // --- FORMULARIOS DEL EQUIPO (PDF) ---
 // OI-FoGe-22 ficha técnica, OI-FoGe-24 historial por año, OI-FoGe-36 ficha de
