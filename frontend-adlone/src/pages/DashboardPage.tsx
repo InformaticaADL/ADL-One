@@ -20,6 +20,7 @@ import { MaestrosHub } from '../features/admin/pages/MaestrosHub';
 import { AdminMaHub } from '../features/admin/pages/AdminMaHub';
 import { AdminGcHub } from '../features/admin/pages/AdminGcHub';
 import { MuestreadoresPage } from '../features/admin/pages/MuestreadoresPage';
+import { EscaneosGlobal } from '../features/admin/components/competencias/EscaneosGlobal';
 import { GemUsuariosPage } from '../features/admin/pages/GemUsuariosPage';
 import { ContactosCentroPage } from '../features/admin/pages/ContactosCentroPage';
 
@@ -306,6 +307,8 @@ if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => 
     return (
         <MainLayout>
             {renderContent()}
+            {/* Lecturas de PDF escaneado de competencias en segundo plano: se ven en cualquier sección. */}
+            <EscaneosGlobal />
         </MainLayout>
     );
 };

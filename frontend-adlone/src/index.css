@@ -534,6 +534,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
     100% { transform: translateX(300%); }
   }
 
+  /* Hoja que se está leyendo en segundo plano: una línea de luz la recorre de arriba abajo. */
+  .linea-escaneo {
+    animation: linea-escaneo 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes linea-escaneo {
+    from { top: 8%; }
+    to { top: 88%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .linea-escaneo { animation: none; top: 50%; }
+  }
+
   /* AttachmentGroup: oculta la scrollbar del carril horizontal (queda con
      scroll funcional pero sin la barra nativa, como el resto de carruseles). */
   .scrollbar-none {

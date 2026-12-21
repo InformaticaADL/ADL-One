@@ -12,6 +12,8 @@ export interface DocumentoVisor {
     id: number;
     nombre: string;
     url: string;
+    // Nombre con extensión para decidir el tipo cuando la url no la trae (blob: de archivos privados).
+    ruta?: string;
     fecha?: string;
 }
 
@@ -24,11 +26,11 @@ const TAMANOS_ICONO = {
 // Ícono del archivo según su tipo: PDF en rojo, imágenes con su propia
 // miniatura (o un ícono azul si no se pide miniatura) y el resto en gris con
 // su extensión. Se usa en las tarjetas, el encabezado y la tira del visor.
-export const ArchivoIcono: React.FC<{ url: string; size?: keyof typeof TAMANOS_ICONO; miniatura?: boolean; className?: string }> = ({
-    url, size = 'md', miniatura = true, className,
+export const ArchivoIcono: React.FC<{ url: string; ruta?: string; size?: keyof typeof TAMANOS_ICONO; miniatura?: boolean; className?: string }> = ({
+    url, ruta, size = 'md', miniatura = true, className,
 }) => {
-    const tipo = tipoArchivo(url);
-    const ext = extensionArchivo(url);
+    const tipo = tipoArchivo(ruta ?? url);
+    const ext = extensionArchivo(ruta ?? url);
     const t = TAMANOS_ICONO[size];
     const [imgError, setImgError] = useState(false);
     const conMiniatura = tipo === 'imagen' && miniatura && !imgError;
@@ -79,8 +81,8 @@ interface Props {
 export const DocumentoViewerModal: React.FC<Props> = ({ documentos, indice, onIndiceChange, subtitulo }) => {
     const doc = indice !== null ? documentos[indice] : undefined;
     const total = documentos.length;
-    const tipo = doc ? tipoArchivo(doc.url) : 'otro';
-    const ext = doc ? extensionArchivo(doc.url) : '';
+    const tipo = doc ? tipoArchivo(doc.ruta ?? doc.url) : 'otro';
+    const ext = doc ? extensionArchivo(doc.ruta ?? doc.url) : '';
 
     // Se guarda QUÉ url terminó de cargar (igual que PdfViewerModal), así el
     // spinner se reinicia solo al pasar de un documento a otro. El zoom se
@@ -134,7 +136,7 @@ export const DocumentoViewerModal: React.FC<Props> = ({ documentos, indice, onIn
             const blobUrl = URL.createObjectURL(await res.blob());
             const a = document.createElement('a');
             a.href = blobUrl;
-            a.download = nombreDescarga(doc.nombre, doc.url);
+            a.download = nombreDescarga(doc.nombre, doc.ruta ?? doc.url);
             document.body.appendChild(a);
             a.click();
             a.remove();
@@ -156,7 +158,7 @@ export const DocumentoViewerModal: React.FC<Props> = ({ documentos, indice, onIn
         <Dialog open={!!doc} onOpenChange={(open) => { if (!open) onIndiceChange(null); }}>
             <DialogContent className="flex h-[92vh] w-[95vw] max-w-6xl flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="flex shrink-0 flex-row items-center gap-3 space-y-0 border-b border-border px-4 py-3 pr-12">
-                    {doc && <ArchivoIcono url={doc.url} size="md" miniatura={false} />}
+                    {doc && <ArchivoIcono url={doc.url} ruta={doc.ruta} size="md" miniatura={false} />}
                     <div className="min-w-0 flex-1">
                         <DialogTitle className="truncate text-base" title={doc?.nombre}>{doc?.nombre || 'Documento'}</DialogTitle>
                         <DialogDescription className="truncate text-xs">
@@ -203,7 +205,7 @@ export const DocumentoViewerModal: React.FC<Props> = ({ documentos, indice, onIn
                 <div className="relative min-h-0 flex-1 bg-muted/40">
                     {doc && cargando && (
                         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
-                            <ArchivoIcono url={doc.url} size="lg" miniatura={false} className="animate-pulse" />
+                            <ArchivoIcono url={doc.url} ruta={doc.ruta} size="lg" miniatura={false} className="animate-pulse" />
                             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                         </div>
                     )}
@@ -272,10 +274,10 @@ export const DocumentoViewerModal: React.FC<Props> = ({ documentos, indice, onIn
                                     i === indice ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:border-primary/40 hover:bg-muted/50',
                                 )}
                             >
-                                <ArchivoIcono url={d.url} size="sm" />
+                                <ArchivoIcono url={d.url} ruta={d.ruta} size="sm" />
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-xs font-medium text-foreground">{d.nombre}</span>
-                                    <span className="block truncate text-[10px] text-muted-foreground">{[extensionArchivo(d.url).toUpperCase(), d.fecha].filter(Boolean).join(' · ')}</span>
+                                    <span className="block truncate text-[10px] text-muted-foreground">{[extensionArchivo(d.ruta ?? d.url).toUpperCase(), d.fecha].filter(Boolean).join(' · ')}</span>
                                 </span>
                             </button>
                         ))}

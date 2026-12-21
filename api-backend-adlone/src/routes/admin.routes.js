@@ -16,6 +16,7 @@ import logger from '../utils/logger.js';
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
 import expedienteEquipoService from '../services/expedienteEquipo.service.js';
+import competenciaFlujoService, { TEMPORAL_COMPETENCIAS, TIPOS_FLUJO } from '../services/competenciaFlujo.service.js';
 
 // Quien tiene un alcance de equipos (rol «Muestreador Sede», utils/alcanceEquipos.js) solo consulta sus equipos:
 // EQ_CONSULTA_ALCANCE abre la consulta, y cada ruta de abajo filtra o exige que el equipo esté en su alcance.
@@ -144,6 +145,83 @@ router.patch('/muestreadores/:id/entrenamiento', verifyToken, verifyPermission([
 router.get('/muestreadores/:id/documentos', verifyToken, verifyPermission(['MA_MUESTREADORES', 'MA_A_GEST_EQUIPO', 'MU_COMPETENCIAS']), adminController.getDocumentosMuestreador);
 router.post('/muestreadores/:id/documentos', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_COMPETENCIAS']), subirDocumentoMuestreador, adminController.addDocumentoMuestreador);
 router.delete('/muestreadores/documentos/:idDoc', verifyToken, verifyPermission(['AI_MA_EDITAR_MUESTREADOR', 'MU_COMPETENCIAS']), adminController.deleteDocumentoMuestreador);
+
+// --- FLUJO DE DOCUMENTOS POR COMPETENCIA --- (Gestión de Calidad; ver services/competenciaFlujo.service.js)
+// Antes de las rutas /muestreadores/:id/competencias/:idCompetencia, que si no tomarían «escaneo», «flujo»… como id.
+const conManejo = (fn, falla) => async (req, res) => {
+    try { await fn(req, res); } catch (e) {
+        if (!e.statusCode || e.statusCode >= 500) logger.error(`[Competencias] ${falla}:`, e);
+        const visible = e.statusCode && (e.statusCode < 500 || e.statusCode === 503);
+        if (!res.headersSent) errorResponse(res, visible ? e.message : falla, e.statusCode || 500);
+    }
+};
+const idValido = (...nombres) => (req, res, next) => (nombres.every((n) => /^\d+$/.test(String(req.params[n]))) ? next() : errorResponse(res, 'Identificador no válido', 400));
+const filtroFlujo = (req, file, cb) => (TIPOS_FLUJO.includes(file.mimetype) ? cb(null, true) : cb(Object.assign(new Error('Formato no permitido: adjunte un PDF, JPG o PNG'), { code: 'TIPO' })));
+const subirFlujo = multer({
+    storage: multer.diskStorage({
+        destination: (req, file, cb) => { fs.mkdirSync(TEMPORAL_COMPETENCIAS, { recursive: true }); cb(null, TEMPORAL_COMPETENCIAS); },
+        filename: (req, file, cb) => cb(null, `sub-${Date.now()}-${Math.round(Math.random() * 1e9)}`),
+    }),
+    limits: { fileSize: MAX_MB_DOC_MUESTREADOR * 1024 * 1024 },
+    fileFilter: filtroFlujo,
+});
+const subirCargaFlujo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 30 }, fileFilter: filtroFlujo });
+const recibir = (mw, max) => (req, res, next) => mw(req, res, (err) => {
+    if (!err) return next();
+    const mensaje = err.code === 'LIMIT_FILE_SIZE' ? `Un archivo supera los ${max} MB`
+        : err.code === 'LIMIT_FILE_COUNT' ? 'Demasiados archivos en una carga' : (err.message || 'No se pudo recibir el archivo');
+    return errorResponse(res, mensaje, 400);
+});
+const VER_FLUJO = ['MU_COMPETENCIAS', 'MA_MUESTREADORES'];
+const tokenValido = (req, res, next) => (/^[a-f0-9]{32}$/.test(String(req.params.token)) ? next() : errorResponse(res, 'Carga no válida', 400));
+const enviarArchivo = (res, a, inline = true) => {
+    res.setHeader('Content-Type', a.mime);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.nombre)}`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Omitidos');
+    return a.buffer ? res.send(a.buffer) : res.sendFile(a.ruta);
+};
+const flujo = competenciaFlujoService;
+
+router.get('/competencias/vencimientos', verifyToken, verifyPermission('MU_COMPETENCIAS'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.vencimientos()), 'No se pudieron leer los vencimientos del monitoreo'));
+router.get('/competencias/flujo/documentos/:idDoc/archivo', verifyToken, verifyPermission(VER_FLUJO), idValido('idDoc'), conManejo(async (req, res) =>
+    enviarArchivo(res, await flujo.archivo(req.params.idDoc), req.query.descargar !== '1'), 'No se pudo abrir el documento'));
+router.delete('/competencias/flujo/documentos/:idDoc', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('idDoc'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.eliminarDocumento(req.params.idDoc, req.user), 'Documento quitado'), 'No se pudo quitar el documento'));
+router.get('/muestreadores/:id/competencias/flujo', verifyToken, verifyPermission(VER_FLUJO), idValido('id'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.flujo(req.params.id)), 'No se pudo leer el flujo de competencias'));
+router.post('/muestreadores/:id/competencias/flujo/documentos', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'),
+    recibir(subirFlujo.single('archivo'), MAX_MB_DOC_MUESTREADOR), conManejo(async (req, res) =>
+        successResponse(res, await flujo.subirDocumento(req.params.id, req.body || {}, req.file, req.user), 'Documento adjuntado'), 'No se pudo adjuntar el documento'));
+router.get('/muestreadores/:id/competencias/contrataciones', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.candidatosContrataciones(req.params.id)), 'No se pudieron buscar los documentos en Contrataciones'));
+router.post('/muestreadores/:id/competencias/contrataciones', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.vincularContrataciones(req.params.id, req.body?.items, req.user), 'Documentos vinculados'), 'No se pudieron vincular los documentos'));
+router.post('/muestreadores/:id/competencias/escaneo', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'),
+    recibir(subirCargaFlujo.array('archivos', 30), 100), conManejo(async (req, res) =>
+        successResponse(res, await flujo.iniciarCarga(req.params.id, req.body?.id_competencia, req.files, req.user), 'Leyendo las hojas'), 'No se pudo iniciar la carga'));
+router.get('/muestreadores/:id/competencias/escaneo/:token', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), tokenValido, conManejo(async (req, res) =>
+    successResponse(res, flujo.estadoCarga(req.params.token, req.params.id, req.user)), 'No se pudo leer la carga'));
+router.get('/muestreadores/:id/competencias/escaneo/:token/hoja/:n', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id', 'n'), tokenValido, conManejo(async (req, res) => {
+    const jpeg = await flujo.imagenHoja(req.params.token, req.params.id, req.params.n, req.user);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(jpeg);
+}, 'No se pudo abrir la hoja'));
+router.get('/competencias/escaneos', verifyToken, verifyPermission('MU_COMPETENCIAS'), conManejo(async (req, res) =>
+    successResponse(res, flujo.cargasDelUsuario(req.user)), 'No se pudieron leer las cargas en curso'));
+router.delete('/muestreadores/:id/competencias/escaneo/:token', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), tokenValido, conManejo(async (req, res) =>
+    successResponse(res, flujo.descartarCarga(req.params.token, req.params.id, req.user), 'Carga descartada'), 'No se pudo descartar la carga'));
+router.post('/muestreadores/:id/competencias/escaneo/:token/confirmar', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), tokenValido, conManejo(async (req, res) =>
+    successResponse(res, await flujo.confirmarCarga(req.params.token, req.params.id, req.body || {}, req.user), 'Formularios guardados'), 'No se pudo guardar la carga'));
+router.post('/muestreadores/:id/competencias/:idCompetencia/ciclo', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id', 'idCompetencia'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.iniciarCiclo(req.params.id, req.params.idCompetencia, req.user), 'Capacitación iniciada'), 'No se pudo iniciar la capacitación'));
+router.get('/muestreadores/:id/competencias/:idCompetencia/expediente', verifyToken, verifyPermission(VER_FLUJO), idValido('id', 'idCompetencia'), conManejo(async (req, res) => {
+    const r = await flujo.expediente(req.params.id, req.params.idCompetencia);
+    if (r.omitidos.length) res.setHeader('X-Omitidos', encodeURIComponent(r.omitidos.join(' | ')).slice(0, 4000));
+    return enviarArchivo(res, { buffer: r.buffer, mime: 'application/pdf', nombre: r.nombre }, false);
+}, 'No se pudo armar el expediente'));
 
 // --- COMPETENCIAS (maestro) --- exclusivo de Calidad (MU_COMPETENCIAS), ver y editar.
 router.get('/competencias', verifyToken, verifyPermission('MU_COMPETENCIAS'), adminController.getCompetencias);

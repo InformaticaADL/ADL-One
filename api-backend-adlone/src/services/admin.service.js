@@ -260,11 +260,13 @@ export const adminService = {
     getDocumentosMuestreador: async (id) => {
         const pool = await getConnection();
         const conCompetencia = await hasDocCompetenciaColumn(pool);
+        // Los documentos del flujo de competencias (con paso) son privados y se ven en su pantalla (competenciaFlujo.service.js).
+        const conPaso = !!(await pool.request().query("SELECT COL_LENGTH('mae_muestreador_documento', 'paso') AS c")).recordset[0].c;
         const r = await pool.request()
             .input('id', sql.Numeric(10, 0), Number(id))
             .query(`SELECT id_documento, id_muestreador, nombre_documento, descripcion, ruta_archivo, fecha_subida, id_usuario_subida,
                            ${conCompetencia ? 'id_competencia' : 'CAST(NULL AS INT) AS id_competencia'}
-                    FROM mae_muestreador_documento WHERE id_muestreador = @id ORDER BY fecha_subida DESC`);
+                    FROM mae_muestreador_documento WHERE id_muestreador = @id ${conPaso ? 'AND paso IS NULL' : ''} ORDER BY fecha_subida DESC`);
         return r.recordset;
     },
 
@@ -299,6 +301,12 @@ export const adminService = {
         // Los documentos de una competencia deshabilitada quedan como respaldo de
         // solo lectura: no se pueden eliminar hasta que se vuelva a habilitar.
         const doc = sel.recordset[0];
+        // Los del flujo de competencias (sin ruta pública) se quitan desde su pantalla, con sus reglas.
+        if (doc && !doc.ruta_archivo) {
+            const e = new Error('Este documento es del flujo de competencias: se quita desde «Gestionar competencias».');
+            e.statusCode = 409;
+            throw e;
+        }
         if (doc?.id_competencia && (await hasCompetenciaObservacionColumn(pool))) {
             const hab = await pool.request()
                 .input('m', sql.Numeric(10, 0), Number(doc.id_muestreador))

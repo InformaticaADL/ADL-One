@@ -28,6 +28,8 @@ import { ursService } from '../../../services/urs.service';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
 import { MuestreadorForm } from '../components/MuestreadorForm';
 import { CompetenciasMuestreadorModal } from '../components/CompetenciasMuestreadorModal';
+import { VencimientosCompetenciasBanner } from '../components/competencias/VencimientosCompetenciasBanner';
+import { tomarPedidoEscaneo, usePedidoEscaneo } from '../components/competencias/escaneosEnCurso';
 import { MuestreadorPerfilView } from './MuestreadorPerfilView';
 import { SamplerRequestsModal } from '../components/SamplerRequestsModal';
 import SamplerDeactivationModal from '../components/SamplerDeactivationModal';
@@ -68,6 +70,24 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
     const [requestsSamplerInfo, setRequestsSamplerInfo] = useState<{ id: string | number; nombre: string } | null>(null);
     const [showCompetenciasModal, setShowCompetenciasModal] = useState(false);
     const [competenciasMuestreador, setCompetenciasMuestreador] = useState<{ id_muestreador: number; nombre_muestreador: string } | null>(null);
+
+    const [competenciaInicial, setCompetenciaInicial] = useState<number | null>(null);
+    const [vencimientosKey, setVencimientosKey] = useState(0);
+    // Se abre la ventana de competencias directo en la carga de PDF escaneado (desde el aviso flotante).
+    const [abrirEscaneo, setAbrirEscaneo] = useState(false);
+
+    // «Ver» / «Revisar» en el aviso flotante de lectura en segundo plano (desde cualquier sección): se abren las
+    // competencias de esa persona directo en la carga.
+    const pedidoEscaneo = usePedidoEscaneo();
+    useEffect(() => {
+        if (!pedidoEscaneo) return;
+        const p = tomarPedidoEscaneo();
+        if (!p) return;
+        setCompetenciasMuestreador(p);
+        setCompetenciaInicial(null);
+        setAbrirEscaneo(true);
+        setShowCompetenciasModal(true);
+    }, [pedidoEscaneo]);
 
     const [zoomedImage, setZoomedImage] = useState<string | null>(null);
     const [isExporting, setIsExporting] = useState(false);
@@ -445,6 +465,19 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                     }
                 />
 
+                {hasPermission('MU_COMPETENCIAS') && (
+                    <div className="empty:hidden [&:not(:empty)]:pb-4">
+                        <VencimientosCompetenciasBanner
+                            recargarKey={vencimientosKey}
+                            onAbrir={(v) => {
+                                setCompetenciasMuestreador({ id_muestreador: v.id_muestreador, nombre_muestreador: v.nombre_muestreador });
+                                setCompetenciaInicial(v.id_competencia);
+                                setShowCompetenciasModal(true);
+                            }}
+                        />
+                    </div>
+                )}
+
                 <div className={cn('flex gap-4 pb-4', isMobile ? 'flex-col' : 'flex-row items-center')}>
                     <div className="relative flex-1">
                         <IconSearch size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -582,10 +615,13 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
 
             <CompetenciasMuestreadorModal
                 isOpen={showCompetenciasModal}
-                onClose={() => { setShowCompetenciasModal(false); setCompetenciasMuestreador(null); }}
-                onChanged={fetchData}
+                onClose={() => { setShowCompetenciasModal(false); setCompetenciasMuestreador(null); setCompetenciaInicial(null); setAbrirEscaneo(false); }}
+                onChanged={() => { fetchData(); setVencimientosKey((k) => k + 1); }}
+                competenciaInicial={competenciaInicial}
                 muestreador={competenciasMuestreador}
+                abrirEscaneo={abrirEscaneo}
             />
+
 
             <SamplerDeactivationModal
                 opened={isConfirmModalOpen}
