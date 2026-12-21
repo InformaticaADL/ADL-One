@@ -32,6 +32,7 @@ import { GcVerificacionTemperaturaPage } from '../features/admin/pages/GcVerific
 import { GcArchivoFichasPage } from '../features/admin/pages/GcArchivoFichasPage';
 import { GcContratacionesPage, GcContratacionesMaPage } from '../features/admin/pages/GcContratacionesPage';
 import { areaRutaPorId, esPantallaContrataciones, ID_CONTRATACIONES_MA } from '../features/admin/utils/rutaIngreso';
+import { VER_CONTRATACIONES } from '../features/admin/utils/permisosGc';
 import { GcNuevoEquipoPage } from '../features/admin/pages/GcNuevoEquipoPage';
 import { GcPuestaMarchaPage } from '../features/admin/pages/GcPuestaMarchaPage';
 import { GcTraspasosPage } from '../features/admin/pages/GcTraspasosPage';
@@ -161,7 +162,7 @@ const DashboardPage = () => {
         );
         // Contrataciones: la ruta de ingreso y capacitación, general (gc-contrat-general) o de un área (gc-contrat-muestreador, …).
         if (esPantallaContrataciones(activeSubmodule)) return (
-            <ProtectedContent permission={['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']}>
+            <ProtectedContent permission={VER_CONTRATACIONES}>
                 {activeSubmodule === ID_CONTRATACIONES_MA
                     ? <GcContratacionesMaPage onBack={() => setActiveSubmodule('')} />
                     // Un cargo de Medio Ambiente vuelve a su panel; los demás, a la portada.

@@ -95,6 +95,9 @@ export const permisosGc = async (poolOTx, idUsuario, codigos) => {
     return out;
 };
 
+/** Con cualquiera de los permisos de Contrataciones se entra a la sección; sin ninguno, no se ve. */
+export const PERMISOS_CONTRATACIONES = [PERMISOS_GC.CONTRAT_PERSONAL, PERMISOS_GC.CONTRAT_ENMENDAR, PERMISOS_GC.CONTRAT_CARGA, PERMISOS_GC.CONTRAT_ELIMINAR];
+
 export const puedeGc = async (poolOTx, idUsuario, codigo) => (await permisosGc(poolOTx, idUsuario, [codigo]))[codigo];
 
 /**

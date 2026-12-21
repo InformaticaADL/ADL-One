@@ -340,6 +340,45 @@ const contratacionesService = {
         return Object.keys(firmas);
     },
 
+    /**
+     * Registro previo (persona que ya trabajaba): llenar a mano un formulario de su ruta, además de poder subir su documento
+     * firmado. Se guarda en el paso indicado como borrador o completo; el proceso NO cambia de paso ni de estado (ya está
+     * en monitoreo). Un formulario ya completo no se reescribe aquí: se corrige con «Enmendar».
+     */
+    async llenarPrevio(id, paso, codigo, datos = {}, completar = false, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const c = await cargar(pool, id);
+        if (c.origen !== 'REGISTRO_PREVIO') throw error('Solo en un registro previo se llenan formularios de pasos anteriores.', 409);
+        if (c.estado === 'ANULADO') throw error('El proceso está anulado: no se puede modificar.', 409);
+        if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw error('Datos del formulario no válidos.');
+        const area = areaPorId(c.id_area);
+        const n = Number(paso);
+        if (!Number.isInteger(n) || !formulariosDelPaso(n, area).includes(codigo)) throw error('Ese formulario no corresponde a ese paso para este cargo.');
+        const previos = (await formulariosDe(pool, id)).filter((f) => f.paso === n && f.codigo === codigo);
+        const instancia = previos.length ? Math.max(...previos.map((f) => f.instancia)) : instanciaDe(c, n);
+        const actual = previos.find((f) => f.instancia === instancia);
+        if (actual?.estado === 'COMPLETO') throw error('Este formulario ya está completo: para corregirlo use «Enmendar».', 409);
+        if (completar) validar(codigo, datos, n);
+        const estado = completar ? 'COMPLETO' : 'BORRADOR';
+        const json = JSON.stringify(cifrarCampos(datos, confidencialesDe(codigo)));
+        if (json.length > 2_000_000) throw error('El formulario es demasiado grande (revise la firma).');
+        await pool.request()
+            .input('id', sql.Int, c.id_contratacion).input('p', sql.Int, n).input('cod', sql.VarChar(20), codigo).input('i', sql.Int, instancia)
+            .input('d', sql.NVarChar(sql.MAX), json).input('e', sql.VarChar(20), estado)
+            .input('u', sql.Numeric(10, 0), usuario?.id ? Number(usuario.id) : null)
+            .query(`
+                MERGE ${TF} AS t
+                USING (SELECT @id AS id_contratacion, @p AS paso, @cod AS codigo, @i AS instancia) AS s
+                  ON t.id_contratacion = s.id_contratacion AND t.paso = s.paso AND t.codigo = s.codigo AND t.instancia = s.instancia
+                WHEN MATCHED THEN UPDATE SET datos = @d, estado = @e, id_usuario = @u, fecha_modificacion = GETDATE(),
+                    fecha_completado = CASE WHEN @e = 'COMPLETO' THEN GETDATE() ELSE NULL END
+                WHEN NOT MATCHED THEN INSERT (id_contratacion, paso, codigo, instancia, datos, estado, id_usuario, fecha_completado)
+                    VALUES (@id, @p, @cod, @i, @d, @e, @u, CASE WHEN @e = 'COMPLETO' THEN GETDATE() ELSE NULL END);`);
+        if (completar) auditar(usuario, 'EDICION', c.id_contratacion, `${c.nombre}: ${codigo} (paso ${n}) llenado a mano en el registro previo`);
+        return this.obtener(id);
+    },
+
     async obtener(id) {
         const pool = await getConnection();
         await exigirTablas(pool);

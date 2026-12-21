@@ -2,7 +2,6 @@ import express from 'express';
 import fs from 'fs';
 import multer from 'multer';
 import { authenticate } from '../middlewares/auth.middleware.js';
-import { verifyPermission } from '../middlewares/verifyPermission.js';
 import contratacionesService, { CARPETA_TEMPORAL, tiposDocumento } from '../services/contrataciones.service.js';
 import { pdfFormulario } from '../services/contrataciones.pdf.js';
 import { ESQUEMAS } from '../services/formatosRhu/index.js';
@@ -14,12 +13,24 @@ import { crearZip } from '../utils/zip.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 import { getConnection } from '../config/database.js';
-import { PERMISOS_GC, puedeGc } from '../utils/permisosCalidad.js';
+import { PERMISOS_GC, PERMISOS_CONTRATACIONES, permisosGc, puedeGc } from '../utils/permisosCalidad.js';
 
 // Gestión de Calidad › Contrataciones (ruta de ingreso y capacitación). Montada en /api/contrataciones.
 const router = express.Router();
 router.use(authenticate);
-const permiso = verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
+// Entrar a Contrataciones exige alguno de sus permisos (traer personal, enmendar, carga por código o eliminar), no el de
+// gestión de equipos: antes bastaba con GC_ACCESO, GC_EQUIPOS o MA_A_GEST_EQUIPO, y por eso la veían roles que solo
+// trabajan con equipos aunque se les quitaran todos los permisos de Contrataciones.
+const permiso = async (req, res, next) => {
+    try {
+        const tiene = await permisosGc(await getConnection(), req.user?.id, PERMISOS_CONTRATACIONES);
+        if (Object.values(tiene).some(Boolean)) return next();
+        return errorResponse(res, 'No tiene permisos de Contrataciones (Configurar rol / permisos › Gestión de Calidad › Contrataciones).', 403);
+    } catch (e) {
+        logger.error('[Contrataciones] permiso:', e);
+        return errorResponse(res, 'No se pudo revisar el permiso', 500);
+    }
+};
 
 const manejar = (fn, mensaje) => async (req, res) => {
     try {
@@ -158,6 +169,13 @@ router.post('/:id/formularios/:codigo/completar', permiso, manejar(async (req, r
     if (!codigoValido(req.params.codigo)) return errorResponse(res, 'Formulario no válido', 400);
     return successResponse(res, await contratacionesService.completar(req.params.id, req.params.codigo, req.body || {}, req.user), 'Formulario completo');
 }, 'No se pudo completar el formulario'));
+// Registro previo: llenar a mano un formulario de un paso anterior (borrador o completo), sin mover el proceso.
+router.put('/:id/formularios/:codigo/previo', permiso, manejar(async (req, res) => {
+    if (!codigoValido(req.params.codigo) || !/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Formulario no válido', 400);
+    const { paso, datos, completar } = req.body || {};
+    return successResponse(res, await contratacionesService.llenarPrevio(req.params.id, paso, req.params.codigo, datos || {}, completar === true, req.user),
+        completar === true ? 'Formulario completo' : 'Borrador guardado');
+}, 'No se pudo guardar el formulario'));
 // Datos básicos de la persona (nombre, RUT y correo): completarlos o corregirlos.
 router.put('/:id/datos', permiso, manejar(async (req, res) => {
     if (!/^\d+$/.test(String(req.params.id))) return errorResponse(res, 'Proceso no válido', 400);

@@ -13,7 +13,7 @@ import axios from 'axios';
 import { getIconComponent } from '../../config/iconRegistry';
 import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
-import { VER_CALIDAD } from '../../features/admin/utils/permisosGc';
+import { VER_CALIDAD, VER_CONTRATACIONES } from '../../features/admin/utils/permisosGc';
 import { AREAS_MA, AREAS_SIN_UNIDAD, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA } from '../../features/admin/utils/rutaIngreso';
 import { CommandMenu } from './CommandMenu';
 import { Badge } from '@/components/ui/badge';
@@ -264,7 +264,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         gestion_calidad: ['Medio Ambiente', ...(hasPermission(VER_CALIDAD) ? ['Calidad'] : []),
             // Contrataciones (ruta de ingreso y capacitación). Las Fichas (formularios OI-FoGe-Rhu) viven dentro de
             // Contrataciones › General, ya no como sección aparte.
-            ...(hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']) ? ['Contrataciones'] : [])],
+            ...(hasPermission(VER_CONTRATACIONES) ? ['Contrataciones'] : [])],
     };
     // Cada subcategoría no lista sus enlaces en el árbol del sidebar: lleva a su propia pantalla con
     // tarjetas (una por submódulo), igual que los demás hubs de Admin. Información.

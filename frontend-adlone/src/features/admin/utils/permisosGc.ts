@@ -15,6 +15,9 @@ export const PERMISOS_GC = {
     ALCANCE: 'GC_ALCANCE_EQUIPOS',
 } as const;
 
+/** Con cualquiera de los permisos de Contrataciones se entra a la sección; sin ninguno, no se ve (ni el menú ni la pantalla). */
+export const VER_CONTRATACIONES = [PERMISOS_GC.CONTRAT_PERSONAL, PERMISOS_GC.CONTRAT_ENMENDAR, PERMISOS_GC.CONTRAT_CARGA, PERMISOS_GC.CONTRAT_ELIMINAR];
+
 /** Con cualquiera de estos se ve la subsección Calidad (quejas y apelaciones, auditorías, documentos). */
 export const VER_CALIDAD = [PERMISOS_GC.QUEJAS, PERMISOS_GC.AUDITORIAS, PERMISOS_GC.DOCUMENTOS];
 

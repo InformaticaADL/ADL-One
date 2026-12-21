@@ -894,6 +894,8 @@ export const ProcesoContratacion: React.FC<{
     const [eligiendoTp, setEligiendoTp] = useState(false);
     // El formulario abierto en su ventana, la vista del PDF (a pedido) y los pasos desplegados en la ruta.
     const [editor, setEditor] = useState(false);
+    // Registro previo: el formulario de un paso anterior se abrió con «Llenar» (a mano, además de poder subir su documento).
+    const [modoPrevio, setModoPrevio] = useState(false);
     const [verPdf, setVerPdf] = useState(false);
     const [pasosAbiertos, setPasosAbiertos] = useState<number[]>([]);
     // Enmienda de un formulario completado (solo Gestión de Calidad): el formulario se vuelve editable y al guardar se
@@ -995,7 +997,9 @@ export const ProcesoContratacion: React.FC<{
     // Enmendar: solo Gestión de Calidad, sobre un formulario completado de un proceso no anulado (el servidor lo vuelve a validar).
     const puedeEnmendar = !!p && !!guardado && guardado.estado === 'COMPLETO' && p.estado !== 'ANULADO' && hasPermission(PERMISOS_GC.CONTRAT_ENMENDAR);
     // Mientras se enmienda, el formulario completado se puede editar.
-    const bloqueado = soloLectura && !enmendando;
+    // Llenando a mano un formulario de un registro previo (no completo todavía): se edita aunque no sea del paso en curso.
+    const llenandoPrevio = modoPrevio && !!p && !!sel && p.origen === 'REGISTRO_PREVIO' && p.estado !== 'ANULADO' && guardado?.estado !== 'COMPLETO';
+    const bloqueado = soloLectura && !enmendando && !llenandoPrevio;
     const enmiendasDelFormulario = useMemo(() => (p?.enmiendas ?? []).filter((e) => e.id_formulario === guardado?.id_formulario), [p?.enmiendas, guardado?.id_formulario]);
     /** Nombre visible de un campo: su etiqueta en el esquema del formulario, o la clave si no tiene esquema. */
     const etiquetaCampo = useCallback((cod: string, clave: string) => formatos[cod]?.secciones.flatMap((s) => s.campos).find((c) => c.clave === clave)?.etiqueta ?? clave, [formatos]);
@@ -1031,6 +1035,20 @@ export const ProcesoContratacion: React.FC<{
     const ejecutar = async (accion: 'guardar' | 'completar') => {
         if (!p || !sel) return;
         setOcupado(true);
+        if (llenandoPrevio) {
+            // Registro previo: se guarda en su paso, sin mover el proceso.
+            try {
+                const d = await api.llenarPrevio(p.id_contratacion, sel.codigo, sel.paso, datos, accion === 'completar');
+                setP(d);
+                showToast({ type: 'success', message: accion === 'completar' ? `${codigoFicha(sel.codigo as CodigoRhu)} completo` : 'Borrador guardado' });
+                if (accion === 'completar') { setModoPrevio(false); setEditor(false); }
+            } catch (e) {
+                showToast({ type: 'error', message: mensajeError(e) || 'No se pudo guardar el formulario' });
+            } finally {
+                setOcupado(false);
+            }
+            return;
+        }
         try {
             const d = accion === 'guardar' ? await api.guardar(p.id_contratacion, sel.codigo, datos) : await api.completar(p.id_contratacion, sel.codigo, datos);
             setP(d);
@@ -1116,7 +1134,10 @@ export const ProcesoContratacion: React.FC<{
     // Formularios de toda la ruta del cargo y cuántos ya tienen su documento (lo principal para un registro previo).
     const formulariosRuta = pasosRuta.flatMap((x) => formulariosDelPaso(x, area).map((c) => ({ paso: x.n, codigo: c })));
     const conDocumento = formulariosRuta.filter((f) => docsDe(f.paso, f.codigo).length > 0).length;
-    const abrirFormulario = (paso: number, cod: string) => { abrir(p, paso, cod); setEditor(true); };
+    const abrirFormulario = (paso: number, cod: string) => { abrir(p, paso, cod); setModoPrevio(false); setEditor(true); };
+    // Registro previo: llenar a mano un formulario de su ruta (sigue pudiendo subir su documento en la misma ventana).
+    const abrirLlenarPrevio = (paso: number, cod: string) => { abrir(p, paso, cod); setVerDoc(null); setModoPrevio(true); setEditor(true); };
+    const puedeLlenarPrevio = (paso: number, cod: string) => previo && p.estado !== 'ANULADO' && guardadoDe(p, paso, cod)?.estado !== 'COMPLETO';
     // Un formulario que vino de un escaneo se guarda solo como documento: no tiene ficha digital.
     const esEscaneo = (paso: number, cod: string) => docsDe(paso, cod).some((d) => d.origen === 'CARGA');
     // Ver el documento cargado de un formulario desde su fila (el más reciente), sin abrir la ficha.
@@ -1210,6 +1231,11 @@ export const ProcesoContratacion: React.FC<{
                     <Button size="sm" variant="outline" onClick={() => setDocsFila({ paso, codigo: cod })} className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
                         title="Ver los documentos de este formulario y eliminar el que sobre">
                         <IconTrash size={14} /> Eliminar documento
+                    </Button>
+                )}
+                {!editable && puedeLlenarPrevio(paso, cod) && (
+                    <Button size="sm" onClick={() => abrirLlenarPrevio(paso, cod)} className="shrink-0" title="Llenar este formulario a mano en ADL One">
+                        <IconEdit size={14} /> {g ? 'Continuar' : 'Llenar'}
                     </Button>
                 )}
                 <Button size="sm" variant={editable ? 'default' : 'outline'} onClick={() => (editable ? abrirFormulario(paso, cod) : abrirCompletado(paso, cod))} className="shrink-0">
@@ -1403,7 +1429,7 @@ export const ProcesoContratacion: React.FC<{
             </div></SeccionRecargable>
 
             {/* El formulario, en una ventana amplia (pantalla completa en el celular). El PDF se ve solo si se pide. */}
-            <Dialog open={editor && !!sel} onOpenChange={(o) => { if (!o && !ocupado) { setEditor(false); if (enmendando) cancelarEnmienda(); } }}>
+            <Dialog open={editor && !!sel} onOpenChange={(o) => { if (!o && !ocupado) { setEditor(false); setModoPrevio(false); if (enmendando) cancelarEnmienda(); } }}>
                 <DialogContent className="shadcn-scope flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[96vh] sm:max-h-[96vh] sm:w-[96vw] sm:max-w-6xl sm:rounded-xl"
                     onInteractOutside={(e) => e.preventDefault()}>
                     {sel && (
@@ -1445,19 +1471,24 @@ export const ProcesoContratacion: React.FC<{
                                         )}
                                     </div>
                                 )}
+                                {llenandoPrevio && sel.paso !== p.paso_actual && (
+                                    <p className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs leading-relaxed">
+                                        <b>Llenando a mano un formulario del registro previo.</b> Guarde un borrador o complételo: queda en el paso {sel.paso} y el proceso sigue donde está. También puede subir aquí abajo su documento firmado.
+                                    </p>
+                                )}
                                 {enmendando && (
                                     <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed">
                                         <b>Enmendando un formulario completado.</b> Corrija el dato con error y presione «Guardar enmienda»: se le pedirá el motivo, que queda registrado junto con quién y cuándo lo hizo.
                                     </p>
                                 )}
-                                {soloLectura && !guardado && sel.paso !== p.paso_actual && (
+                                {soloLectura && !guardado && sel.paso !== p.paso_actual && !llenandoPrevio && (
                                     <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                                         {previo ? 'Sin datos en ADL One: suba su documento firmado aquí abajo y la copia digital se arma sola.' : 'No se registró en este paso.'}
                                     </p>
                                 )}
                                 {/* Un registro previo sin datos va directo a su documento; el formulario vacío no aporta. */}
                                 {/* Escaneo completado: solo el documento firmado (abajo), sin la ficha digital vacía. */}
-                                {!(previo && !guardado && sel.paso !== p.paso_actual) && !(guardado?.estado === 'COMPLETO' && esEscaneo(sel.paso, sel.codigo)) && (
+                                {(llenandoPrevio || !(previo && !guardado && sel.paso !== p.paso_actual)) && !(guardado?.estado === 'COMPLETO' && esEscaneo(sel.paso, sel.codigo)) && (
                                     <fieldset disabled={bloqueado || ocupado} className="flex flex-col gap-3">
                                         {sel.codigo === 'Rhu-43' ? <FormRhu43 d={datos} set={set} firmaGuardada={firmaGuardada} nombreUsuario={user?.name ?? ''} />
                                             : sel.codigo === 'Rhu-02' ? <FormRhu02 d={datos} set={set} />
@@ -1493,7 +1524,7 @@ export const ProcesoContratacion: React.FC<{
                             </div>
 
                             {/* Pie fijo con las acciones */}
-                            {(!soloLectura || enmendando) && (
+                            {(!soloLectura || enmendando || llenandoPrevio) && (
                                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:px-6">
                                     {enmendando ? (
                                         <>
@@ -1506,7 +1537,7 @@ export const ProcesoContratacion: React.FC<{
                                     ) : (
                                         <>
                                             <Button variant="outline" disabled={ocupado} onClick={() => ejecutar('guardar')}><IconDeviceFloppy size={15} /> Guardar borrador</Button>
-                                            <Button disabled={ocupado} onClick={() => ejecutar('completar')}>{textoCompletar()}</Button>
+                                            <Button disabled={ocupado} onClick={() => ejecutar('completar')}>{llenandoPrevio ? <><IconCheck size={15} /> Completar formulario</> : textoCompletar()}</Button>
                                         </>
                                     )}
                                 </div>
