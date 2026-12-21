@@ -6,13 +6,21 @@
 
 const BASE = '/api/admin/equipos';
 
+export type OrigenLineaHistorial = 'PROPIO' | 'COMPARTIDO' | 'AMBOS';
+export interface EquipoHistorialCompartido { codigo: string; nombre: string | null; relacion: 'ASOCIADO_DE_ESTE' | 'TIENE_A_ESTE' }
+
 export interface HistorialAnios {
     id_equipo: number;
     codigo: string;
     nombre: string;
+    /** Equipos con los que comparte el historial: su asociado (ASOCIADO_DE_ESTE) o los que lo tienen como asociado (TIENE_A_ESTE). */
+    asociados?: EquipoHistorialCompartido[];
     anios: { anio: number; cantidad: number }[];
-    /** `texto`: la línea tal como está escrita; `fecha_iso` y `cuerpo` (sin la fecha inicial) sirven para corregirla. */
-    lineas: { anio: number; fecha: string; fecha_iso: string; cuerpo: string; texto: string }[];
+    /**
+     * `texto`: la línea tal como está escrita; `fecha_iso` y `cuerpo` (sin la fecha inicial) sirven para corregirla.
+     * `origen`: PROPIO (de este equipo), COMPARTIDO (escrita en un asociado) o AMBOS; `equipos`: los asociados donde está.
+     */
+    lineas: { anio: number; fecha: string; fecha_iso: string; cuerpo: string; texto: string; origen?: OrigenLineaHistorial; equipos?: EquipoHistorialCompartido[] }[];
     /** Líneas de la observación sin fecha: no entran en ningún año. */
     sin_fecha: number;
 }

@@ -7,6 +7,7 @@ import equipoTemperaturaImportService from '../services/equipo-temperatura-impor
 import { generarInventarioExcel, generarTemperaturasExcel } from '../services/equipo-excel-export.service.js';
 import logger from '../utils/logger.js';
 import { catalogoReglas } from '../utils/reglasControlEquipo.js';
+import { errorSqlLegible, ETIQUETAS_EQUIPO } from '../utils/errorSqlLegible.js';
 
 // La descarga pasa por la API (y no por el /uploads estático) para que respete
 // el token y devuelva el nombre real del documento en vez del nombre aleatorio
@@ -144,6 +145,7 @@ export const equipoController = {
             res.json({ success: true, data: result, message: 'Equipo creado correctamente' });
         } catch (error) {
             logger.error('Controller createEquipo error:', error);
+            errorSqlLegible(error, ETIQUETAS_EQUIPO);
             res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Error al crear equipo' });
         }
     },
@@ -156,6 +158,7 @@ export const equipoController = {
             res.json({ success: true, data: result, message: 'Equipo actualizado correctamente' });
         } catch (error) {
             logger.error('Controller updateEquipo error:', error);
+            errorSqlLegible(error, ETIQUETAS_EQUIPO);
             res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Error al actualizar equipo' });
         }
     },

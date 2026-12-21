@@ -316,6 +316,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
     const [requisitosAlta, setRequisitosAlta] = useState<RequisitosEquipo>({ puesta_marcha: true, mantencion_anual: false, verificaciones: [] });
     const requisitosGuardados = leerRequisitos(initialData?.requisitos);
     const [loading, setLoading] = useState(false);
+    // Por qué no se pudo guardar (se muestra dentro de la ventana de confirmación, que queda abierta con lo escrito).
+    const [errorGuardar, setErrorGuardar] = useState<{ mensaje: string; campo?: string } | null>(null);
     const [loadingHistory, setLoadingHistory] = useState(false);
     // Formularios del equipo en PDF. La ficha de entrega toma lo que hay en el
     // formulario (sirve también al crear el equipo, antes de guardarlo).
@@ -1291,9 +1293,18 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
     const handleNext = () => {
         setAttemptedSubmit(true);
         if (!isFormValid) {
-            showToast({ type: 'error', message: 'Por favor complete todos los campos obligatorios.' });
+            const lista = faltantes.map((f) => f.label);
+            showToast({
+                type: 'error',
+                duration: 10000,
+                message: lista.length > 0
+                    ? `Falta${lista.length === 1 ? '' : 'n'}: ${lista.join(', ')}.`
+                    : bloqueos[0] ?? 'Por favor complete todos los campos obligatorios.',
+            });
+            if (faltantes[0]?.campo) irACampo(faltantes[0].campo);
             return;
         }
+        setErrorGuardar(null);
 
         // Si es creación y ya ingresó una observación en la sección 2 (técnica),
         // y dicha observación contiene una fecha, sincronizamos la fecha de creación con esa fecha
@@ -1313,7 +1324,9 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
 
         // Edición → ir directo a confirmar guardado, con la observación obligatoria ya fechada
         if (initialData?.id_equipo) {
-            setObsActualizar(prefijoFechaHoy());
+            // Si ya había escrito la observación (falló un intento anterior), se conserva.
+            setObsActualizar((o) => (textoSinPrefijo(o, prefijoFechaHoy()).length > 0 ? o : prefijoFechaHoy()));
+            setErrorGuardar(null);
             setShowSaveConfirm(true);
             return;
         }
@@ -1341,7 +1354,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
 
     const handleSave = async (observacionNueva?: string, customFormData?: any) => {
         setLoading(true);
-        setShowSaveConfirm(false);
+        setErrorGuardar(null);
         try {
             const isEdit = !!initialData?.id_equipo;
             if (isEdit) {
@@ -1367,6 +1380,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                     documento_nombre: documentoNombre,
                     documento_ruta: documentoRuta,
                     equipo_asociado: (formData.equipo_asociado === 'No Aplica' || !formData.equipo_asociado) ? '0' : String(formData.equipo_asociado),
+                    // Sin valor unitario se guarda vacío (antes el texto vacío hacía fallar toda la actualización).
+                    valor_unitario: formData.valor_unitario === '' || formData.valor_unitario === undefined ? null : formData.valor_unitario,
                 };
                 await equipoService.updateEquipo(initialData!.id_equipo, data);
                 if (initialData.requestId) {
@@ -1410,11 +1425,57 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                 borradorCerrado.current = true;
                 borrarBorradorEq(claveBorr);
             }
+            setShowSaveConfirm(false);
+            setObsActualizar('');
             onSave();
         } catch (err: any) {
-            showToast({ type: 'error', message: err.response?.data?.message || 'Error al guardar' });
+            // El formulario y la ventana de confirmación quedan abiertos con todo lo escrito: solo se explica qué falló.
+            const mensaje = detalleErrorGuardar(err);
+            const campo = campoDelError(mensaje);
+            setErrorGuardar({ mensaje, campo });
+            if (!showSaveConfirm) showToast({ type: 'error', message: mensaje, duration: 10000 });
         } finally { setLoading(false); }
     };
+
+    // Del error del servidor, el texto que explica qué corregir.
+    const detalleErrorGuardar = (err: any): string => {
+        const delServidor = [err?.response?.data?.message, err?.response?.data?.error].find((t) => typeof t === 'string' && t.trim());
+        const estado = err?.response?.status;
+        if (delServidor && estado && estado < 500) return delServidor;
+        if (delServidor) return `No se pudo ${esCreacion ? 'crear' : 'actualizar'} el equipo: ${delServidor}`;
+        if (!err?.response) return 'No hay conexión con el servidor. Revise su red e intente de nuevo; lo escrito sigue aquí.';
+        return `No se pudo ${esCreacion ? 'crear' : 'actualizar'} el equipo (error ${estado ?? 'desconocido'} del servidor). Intente de nuevo; lo escrito sigue aquí.`;
+    };
+
+    // Si el mensaje nombra un campo del formulario, a cuál llevar.
+    const campoDelError = (mensaje: string): string | undefined => {
+        const m = mensaje.toLowerCase();
+        const pares: [string, string][] = [
+            ['siguiente revisión', 'siguiente_verificacion'], ['vigente hasta', 'siguiente_verificacion'], ['vigencia', 'siguiente_verificacion'],
+            ['tipo de equipo', 'tipo'], ['ubicación', 'ubicacion'], ['sede', 'ubicacion'], ['nombre del equipo', 'nombre'],
+            ['código', 'codigo'], ['sigla', 'codigo'], ['responsable', 'id_muestreador'], ['muestreador', 'id_muestreador'],
+            ['qué mide', 'que_mide'], ['documento (compra)', 'n_documento_compra'], ['documento de compra', 'n_documento_compra'],
+            ['observación', 'observacion'], ['estado', 'estado'],
+        ];
+        return pares.find(([texto]) => m.includes(texto))?.[1];
+    };
+
+    // Aviso del error al guardar, con el detalle y un atajo al campo que hay que corregir.
+    const avisoErrorGuardar = errorGuardar && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 p-3" role="alert">
+            <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-destructive">No se pudo {esCreacion ? 'guardar' : 'actualizar'} el equipo</p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-foreground">{errorGuardar.mensaje}</p>
+                <p className="mt-1 text-xs text-muted-foreground">No se perdió nada de lo que escribió: corrija y vuelva a intentarlo.</p>
+                {errorGuardar.campo && (
+                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => { setShowSaveConfirm(false); irACampo(errorGuardar.campo); }}>
+                        Ir al campo <IconChevronRight size={14} />
+                    </Button>
+                )}
+            </div>
+        </div>
+    );
 
 
 
@@ -1681,6 +1742,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                         </div>
                     )}
 
+                    {!showSaveConfirm && avisoErrorGuardar && <div className="mb-4">{avisoErrorGuardar}</div>}
                     {/* Pasos (al crear) / secciones (al editar): mismo diseño que la ficha de ingreso. */}
                     {!soloLectura && (!esCreacion || esUltimoPaso) && !loading && accionDeshabilitada && (faltantes.length > 0 || bloqueos.length > 0) && (
                         <div className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-3" role="status">
@@ -2813,7 +2875,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={showSaveConfirm} onOpenChange={(abrir) => { setShowSaveConfirm(abrir); if (!abrir) setObsActualizar(''); }}>
+            <Dialog open={showSaveConfirm} onOpenChange={(abrir) => { if (loading) return; setShowSaveConfirm(abrir); }}>
                 {initialData?.id_equipo ? (
                     /* Actualizar un equipo: se ven todas las observaciones hasta ahora y se pide una nueva (obligatoria). */
                     <DialogContent className="max-w-[560px] grid-cols-[minmax(0,1fr)]">
@@ -2854,10 +2916,13 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                                 </p>
                             </div>
                         </div>
+                        {avisoErrorGuardar}
                         <DialogFooter className="sm:justify-stretch">
-                            <Button variant="outline" className="flex-1" onClick={() => { setShowSaveConfirm(false); setObsActualizar(''); }}>No, revisar</Button>
-                            <Button className="flex-1" disabled={textoSinPrefijo(obsActualizar, prefijoFechaHoy()).length < 3} onClick={() => { const t = obsActualizar; setObsActualizar(''); handleSave(t); }}>
-                                <IconDeviceFloppy size={16} /> Actualizar
+                            {/* «No, revisar» vuelve al formulario sin perder la observación escrita. */}
+                            <Button variant="outline" className="flex-1" disabled={loading} onClick={() => setShowSaveConfirm(false)}>No, revisar</Button>
+                            <Button className="flex-1" disabled={loading || textoSinPrefijo(obsActualizar, prefijoFechaHoy()).length < 3} onClick={() => handleSave(obsActualizar)}>
+                                {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <IconDeviceFloppy size={16} />}
+                                {loading ? 'Actualizando…' : errorGuardar ? 'Intentar de nuevo' : 'Actualizar'}
                             </Button>
                         </DialogFooter>
                     </DialogContent>
@@ -2870,9 +2935,12 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                             <IconDeviceFloppy size={48} className="text-primary" />
                             <p className="text-center text-sm text-foreground">¿Deseas confirmar los cambios realizados en el sistema?</p>
                         </div>
+                        {avisoErrorGuardar}
                         <DialogFooter className="sm:justify-stretch">
-                            <Button variant="outline" className="flex-1" onClick={() => setShowSaveConfirm(false)}>No, revisar</Button>
-                            <Button className="flex-1" onClick={() => handleSave()}>Sí, confirmar</Button>
+                            <Button variant="outline" className="flex-1" disabled={loading} onClick={() => setShowSaveConfirm(false)}>No, revisar</Button>
+                            <Button className="flex-1" disabled={loading} onClick={() => handleSave()}>
+                                {loading ? 'Guardando…' : errorGuardar ? 'Intentar de nuevo' : 'Sí, confirmar'}
+                            </Button>
                         </DialogFooter>
                     </DialogContent>
                 )}

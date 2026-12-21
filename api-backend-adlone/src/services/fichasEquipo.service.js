@@ -49,27 +49,46 @@ const sinAsociado = (v) => { const t = String(v ?? '').trim(); return !t || t ==
  * multiparámetro), porque los equipos asociados comparten el mismo historial. La asociación se guarda como código en
  * ambos sentidos. Una línea idéntica que esté en los dos equipos se cuenta una sola vez.
  */
-const observacionConAsociados = async (pool, eq) => {
+const observacionesConOrigen = async (pool, eq) => {
     const codigo = String(eq.codigo ?? '').trim();
     const r = await pool.request()
         .input('id', sql.Int, eq.id_equipo)
         .input('cod', sql.VarChar(200), codigo)
         .input('aso', sql.VarChar(200), sinAsociado(eq.equipo_asociado) ? '' : String(eq.equipo_asociado).trim())
-        .query(`SELECT observacion FROM mae_equipo
+        .query(`SELECT id_equipo, codigo, nombre, observacion,
+                       CASE WHEN @aso <> '' AND LTRIM(RTRIM(codigo)) = @aso THEN 'ASOCIADO_DE_ESTE' ELSE 'TIENE_A_ESTE' END AS relacion
+                FROM mae_equipo
                 WHERE id_equipo <> @id
                   AND ((@cod <> '' AND LTRIM(RTRIM(equipo_asociado)) = @cod) OR (@aso <> '' AND LTRIM(RTRIM(codigo)) = @aso))`);
-    const vistas = new Set();
+    const asociados = r.recordset.map((x) => ({ id_equipo: Number(x.id_equipo), codigo: x.codigo, nombre: x.nombre, relacion: x.relacion }));
+    // Por cada línea (sin repetir): si está en este equipo y en qué asociados está.
+    const origen = new Map();
     const lineas = [];
-    for (const obs of [eq.observacion, ...r.recordset.map((x) => x.observacion)]) {
-        for (const l of String(obs || '').split(/\r?\n/)) {
+    const equipos = [{ propio: true, observacion: eq.observacion }, ...r.recordset.map((x, i) => ({ propio: false, observacion: x.observacion, asociado: asociados[i] }))];
+    for (const e of equipos) {
+        for (const l of String(e.observacion || '').split(/\r?\n/)) {
             const t = l.trim();
+            if (!t) continue;
             const clave = sinTildes(t);
-            if (!t || vistas.has(clave)) continue;
-            vistas.add(clave);
-            lineas.push(t);
+            let o = origen.get(clave);
+            if (!o) { o = { propio: false, asociados: [] }; origen.set(clave, o); lineas.push(t); }
+            if (e.propio) o.propio = true;
+            else if (!o.asociados.some((a) => a.id_equipo === e.asociado.id_equipo)) o.asociados.push(e.asociado);
         }
     }
-    return lineas.join('\n');
+    return { texto: lineas.join('\n'), asociados, origenDe: (linea) => origen.get(sinTildes(String(linea || '').trim())) || null };
+};
+
+const observacionConAsociados = async (pool, eq) => (await observacionesConOrigen(pool, eq)).texto;
+
+/**
+ * De dónde viene una línea del historial: PROPIO (solo de este equipo), COMPARTIDO (escrita en un equipo asociado) o
+ * AMBOS (está en este equipo y también en el asociado). `equipos`: los asociados donde está, con su código y nombre.
+ */
+const origenLinea = (o) => {
+    if (!o) return { origen: 'PROPIO', equipos: [] };
+    const equipos = o.asociados.map(({ codigo, nombre, relacion }) => ({ codigo, nombre, relacion }));
+    return { origen: o.propio ? (equipos.length ? 'AMBOS' : 'PROPIO') : 'COMPARTIDO', equipos };
 };
 
 // Las líneas de la observación con el año del historial al que pertenecen: el de la revisión documental que regía ese
@@ -84,7 +103,7 @@ const historialAnios = async (id) => {
     const eq = await cargarEquipo(pool, id);
     // La OBSERVACIÓN va tal como está escrita (con sus fechas); la fecha de la
     // línea solo decide el año y la columna FECHA.
-    const observacion = await observacionConAsociados(pool, eq);
+    const { texto: observacion, asociados, origenDe } = await observacionesConOrigen(pool, eq);
     const revisiones = await revisionDocumentalService.lista();
     const lineas = lineasObservacionConFecha(observacion, undefined, revisiones);
     const conteo = new Map();
@@ -94,9 +113,12 @@ const historialAnios = async (id) => {
         id_equipo: eq.id_equipo,
         codigo: eq.codigo,
         nombre: eq.nombre,
+        // Equipos con los que comparte el historial (la asociación va en los dos sentidos).
+        asociados: asociados.map(({ codigo, nombre, relacion }) => ({ codigo, nombre, relacion })),
         anios: [...conteo.entries()].sort((a, b) => b[0] - a[0]).map(([anio, cantidad]) => ({ anio, cantidad })),
         // `texto`: la línea tal como está escrita; `fecha_iso` y `cuerpo` (sin la fecha inicial) sirven para corregirla.
-        lineas: lineas.map((l) => ({ anio: l.anio, fecha: fechaNumATexto(l.fecha), fecha_iso: numAYmd(l.fecha), cuerpo: l.texto, texto: l.original })),
+        // `origen` y `equipos`: si la línea es de este equipo, de un asociado o de ambos.
+        lineas: lineas.map((l) => ({ anio: l.anio, fecha: fechaNumATexto(l.fecha), fecha_iso: numAYmd(l.fecha), cuerpo: l.texto, texto: l.original, ...origenLinea(origenDe(l.original)) })),
         sin_fecha: totalLineas - lineas.length,
     };
 };

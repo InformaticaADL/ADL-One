@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { VistaPreviaPdf } from './VistaPreviaPdf';
+import { AvisoHistorialCompartido } from './OrigenHistorial';
 import { fichasEquipoService as api, type HistorialAnios } from '../services/fichasEquipo.service';
 import type { Equipo } from '../services/equipo.service';
 
@@ -51,6 +52,8 @@ export const HistorialAniosVista: React.FC<Props> = ({ equipo, onClose }) => {
                         Equipo <span className="font-semibold text-foreground">{equipo?.codigo}</span>{equipo?.nombre ? ` · ${equipo.nombre}` : ''}
                     </DialogDescription>
                 </DialogHeader>
+
+                {!cargando && <AvisoHistorialCompartido asociados={historial?.asociados} />}
 
                 <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[150px_minmax(0,1fr)]">
                     {/* Años, uno bajo otro (el más reciente arriba). */}

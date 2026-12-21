@@ -30,6 +30,19 @@ import { visibilidadParaGuardar } from '../utils/visibilidadMuestreador.js';
 import { SQL_PUESTA_ABIERTA } from '../utils/puestaMarchaAbierta.js';
 import { fijoSegunTipo, esTipoFijo, hayFijoEnCatalogo } from '../utils/equipoFijo.js';
 
+// Valor unitario del equipo: vacío, «-» o algo que no es número se guarda como «sin valor» (NULL), no como error.
+// Acepta «1.250.000», «1250000,50» o «$ 15.000».
+const montoONull = (v) => {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    let t = String(v).replace(/[$\s]/g, '');
+    if (!t || t === '-') return null;
+    if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    const n = Number(t);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
 // Un equipo asignado a un muestreador después de que éste ya tenía muestreos agendados debe aparecerle también en esos muestreos (y en la app ADL SAMPLING).
 // Se hace sin esperar y sin que un error afecte al guardado del equipo; además un proceso periódico (utils/scheduler.js) cubre cualquier otra vía.
 const sincronizarEquiposDeMuestreadores = (ids) => {
@@ -260,7 +273,7 @@ const insertHistorialSnapshot = async (transaction, row, version, userId, docsOk
     req.input('fecha_compra', sql.Date, parseSqlDate(row.fecha_compra) || null);
     req.input('documento_compra', sql.NVarChar(50), row.documento_compra || null);
     req.input('n_documento_compra', sql.NVarChar(50), row.n_documento_compra || null);
-    req.input('valor_unitario', sql.Numeric(12, 2), row.valor_unitario ?? null);
+    req.input('valor_unitario', sql.Numeric(12, 2), montoONull(row.valor_unitario));
     req.input('fecha_baja', sql.Date, parseSqlDate(row.fecha_baja) || null);
     invInputs(req, row);
     if (docsOk) {
@@ -1294,7 +1307,7 @@ export const equipoService = {
                 const vigenciaStr = vigenciaDate.toISOString().split('T')[0];
                 const todayStr = today.toISOString().split('T')[0];
                 if (vigenciaStr < todayStr) { // Double check with strings to avoid timezone issues
-                    throw new Error('La fecha de vigencia no puede ser anterior a la fecha actual.');
+                    throw Object.assign(new Error(`«Siguiente Revisión (Vigente hasta)» es ${vigenciaStr.split('-').reverse().join('-')}, una fecha ya pasada: ingrese una fecha desde hoy, o deje el equipo Fuera de Servicio o Dado de Baja.`), { statusCode: 400 });
                 }
             }
         }
@@ -1354,7 +1367,7 @@ export const equipoService = {
             request.input('fecha_compra', sql.Date, parseSqlDate(data.fecha_compra) || null);
             request.input('documento_compra', sql.NVarChar(50), data.documento_compra || null);
             request.input('n_documento_compra', sql.NVarChar(50), data.n_documento_compra || null);
-            request.input('valor_unitario', sql.Numeric(12, 2), data.valor_unitario ?? null);
+            request.input('valor_unitario', sql.Numeric(12, 2), montoONull(data.valor_unitario));
             request.input('fecha_baja', sql.Date, parseSqlDate(data.fecha_baja) || null);
             invInputs(request, data);
             request.input('equipo_asociado', sql.VarChar(200), (data.equipo_asociado === null || data.equipo_asociado === undefined || data.equipo_asociado === 'No Aplica') ? '0' : String(data.equipo_asociado));
@@ -1477,7 +1490,7 @@ export const equipoService = {
                 request.input('fecha_compra', sql.Date, parseSqlDate(data.fecha_compra) || null);
                 request.input('documento_compra', sql.NVarChar(50), data.documento_compra || null);
                 request.input('n_documento_compra', sql.NVarChar(50), data.n_documento_compra || null);
-                request.input('valor_unitario', sql.Numeric(12, 2), data.valor_unitario ?? null);
+                request.input('valor_unitario', sql.Numeric(12, 2), montoONull(data.valor_unitario));
                 request.input('fecha_baja', sql.Date, parseSqlDate(data.fecha_baja) || null);
                 invInputs(request, data);
                 request.input('equipo_asociado', sql.VarChar(200), (data.equipo_asociado === null || data.equipo_asociado === undefined || data.equipo_asociado === 'No Aplica') ? '0' : String(data.equipo_asociado));
@@ -1612,7 +1625,7 @@ export const equipoService = {
                     const todayStr = toYMD(today);
 
                     if (vigStr < todayStr) {
-                        throw new Error('La fecha de vigencia no puede ser anterior a la fecha actual.');
+                        throw Object.assign(new Error(`«Siguiente Revisión (Vigente hasta)» es ${vigStr.split('-').reverse().join('-')}, una fecha ya pasada: ingrese una fecha desde hoy, o deje el equipo Fuera de Servicio o Dado de Baja.`), { statusCode: 400 });
                     }
                 }
             }
@@ -1716,7 +1729,7 @@ export const equipoService = {
             requestMain.input('fecha_compra', sql.Date, parseSqlDate(data.hasOwnProperty('fecha_compra') ? data.fecha_compra : current.fecha_compra) || null);
             requestMain.input('documento_compra', sql.NVarChar(50), data.hasOwnProperty('documento_compra') ? (data.documento_compra || null) : (current.documento_compra || null));
             requestMain.input('n_documento_compra', sql.NVarChar(50), data.hasOwnProperty('n_documento_compra') ? (data.n_documento_compra || null) : (current.n_documento_compra || null));
-            requestMain.input('valor_unitario', sql.Numeric(12, 2), data.hasOwnProperty('valor_unitario') ? (data.valor_unitario ?? null) : (current.valor_unitario ?? null));
+            requestMain.input('valor_unitario', sql.Numeric(12, 2), montoONull(data.hasOwnProperty('valor_unitario') ? data.valor_unitario : current.valor_unitario));
             requestMain.input('fecha_baja', sql.Date, parseSqlDate(data.hasOwnProperty('fecha_baja') ? data.fecha_baja : current.fecha_baja) || null);
             // Datos de inventario: lo que mande el formulario; si no viene el campo, se conserva.
             invInputs(requestMain, Object.fromEntries(CAMPOS_ACTIVOS.map((c) => [c.campo, Object.prototype.hasOwnProperty.call(data, c.campo) ? data[c.campo] : current[c.campo]])));

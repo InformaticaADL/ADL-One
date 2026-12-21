@@ -23,6 +23,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import PdfViewerModal from '../../facturacion/components/PdfViewerModal';
 import { equipoService, type Equipo } from '../services/equipo.service';
+import { AvisoHistorialCompartido, OrigenLineaBadge } from './OrigenHistorial';
 import {
     fichasEquipoService as api,
     ITEMS_RECEPCION,
@@ -1079,6 +1080,11 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                             <span className="text-[11px] text-muted-foreground">El año {anio} aún no tiene observaciones: añade la primera abajo para que quede en el historial.</span>
                                         )}
                                     </div>
+                                    <AvisoHistorialCompartido
+                                        asociados={historial.asociados}
+                                        propias={lineasAnio.filter((l) => (l.origen ?? 'PROPIO') !== 'COMPARTIDO').length}
+                                        compartidas={lineasAnio.filter((l) => l.origen === 'COMPARTIDO').length}
+                                    />
                                     <div className="overflow-hidden rounded-lg border border-border">
                                         <div className="grid grid-cols-[110px_1fr] border-b border-border bg-muted/60 text-xs font-semibold text-muted-foreground">
                                             <span className="px-3 py-2">Fecha</span>
@@ -1099,7 +1105,10 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                                 <Textarea autoFocus rows={3} maxLength={480} value={editObs.cuerpo}
                                                                     onChange={(e) => setEditObs((p) => (p ? { ...p, cuerpo: e.target.value } : p))}
                                                                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardarEdicionObs(); } }} />
-                                                                <span className="text-[11px] text-muted-foreground">Se corrige esta línea, no se agrega otra. La fecha decide el año: si la cambia a otro año, la línea pasa a ese año del historial.</span>
+                                                                <span className="text-[11px] text-muted-foreground">
+                                                                    Se corrige esta línea, no se agrega otra. La fecha decide el año: si la cambia a otro año, la línea pasa a ese año del historial.
+                                                                    {l.origen === 'COMPARTIDO' ? ` Está escrita en ${l.equipos?.map((e) => e.codigo).join(', ')}: se corrige allí (es historial compartido).` : l.origen === 'AMBOS' ? ` También está en ${l.equipos?.map((e) => e.codigo).join(', ')}: se corrige en ambos.` : ''}
+                                                                </span>
                                                                 <div className="flex justify-end gap-1.5">
                                                                     <Button type="button" size="sm" variant="ghost" disabled={guardandoEdit} onClick={() => setEditObs(null)}>
                                                                         <IconX size={14} /> Cancelar
@@ -1115,7 +1124,10 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                                 <Textarea autoFocus rows={2} maxLength={300} value={borrarObs.motivo}
                                                                     placeholder="Motivo de la eliminación (obligatorio). Ej.: se registró en el equipo equivocado"
                                                                     onChange={(e) => setBorrarObs((p) => (p ? { ...p, motivo: e.target.value } : p))} />
-                                                                <span className="text-[11px] text-muted-foreground">Se quita solo esta línea del historial del equipo. Queda registrado quién la eliminó, cuándo y el motivo.</span>
+                                                                <span className="text-[11px] text-muted-foreground">
+                                                                    Se quita solo esta línea del historial del equipo. Queda registrado quién la eliminó, cuándo y el motivo.
+                                                                    {l.origen === 'COMPARTIDO' ? ` Está escrita en ${l.equipos?.map((e) => e.codigo).join(', ')}: se quita de allí (es historial compartido).` : l.origen === 'AMBOS' ? ` También está en ${l.equipos?.map((e) => e.codigo).join(', ')}: se quita de ambos.` : ''}
+                                                                </span>
                                                                 <div className="flex justify-end gap-1.5">
                                                                     <Button type="button" size="sm" variant="ghost" disabled={borrandoObs} onClick={() => setBorrarObs(null)}>
                                                                         <IconX size={14} /> Cancelar
@@ -1127,7 +1139,12 @@ export const FichasEquipoDialog: React.FC<Props> = ({ tipo, idEquipo, equipo, de
                                                             </div>
                                                         ) : (
                                                             <div className="flex items-start gap-2 px-3 py-2">
-                                                                <span className="flex-1">{l.texto}</span>
+                                                                <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                                                                    <span>{l.texto}</span>
+                                                                    {(historial.asociados?.length ?? 0) > 0 && (
+                                                                        <OrigenLineaBadge origen={l.origen} equipos={l.equipos} codigoPropio={codigoEquipo} />
+                                                                    )}
+                                                                </span>
                                                                 {editable && (
                                                                     <span className="flex shrink-0 gap-0.5">
                                                                         <button type="button" title="Editar esta observación" aria-label="Editar esta observación"
