@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
     type ColumnDef,
     type SortingState,
@@ -30,7 +30,16 @@ interface DataTableProps<TData, TValue> {
     hidePagination?: boolean;
     /** Clases para el <div> raíz del componente (ej. "min-h-0 flex-1" si va dentro de un panel flex de alto fijo). */
     className?: string;
+    /**
+     * Al hacer clic en cualquier parte de la fila (fuera de sus botones, enlaces, menús o campos) se llama con esa fila.
+     * La fila también se abre con Enter o Espacio. `rowLabel` es el nombre accesible de esa acción.
+     */
+    onRowClick?: (row: TData) => void;
+    rowLabel?: (row: TData) => string;
 }
+
+// Lo que tiene su propia acción dentro de la fila: un clic ahí no abre la fila.
+const INTERACTIVO = 'button, a, input, select, textarea, label, [role="button"], [role="menuitem"], [role="menu"], [role="dialog"], [role="checkbox"], [role="switch"], [data-no-row-click]';
 
 /**
  * Tabla genérica sobre @tanstack/react-table: ordenamiento por columna, búsqueda
@@ -52,6 +61,8 @@ export function DataTable<TData, TValue>({
     containerClassName,
     hidePagination,
     className,
+    onRowClick,
+    rowLabel,
 }: DataTableProps<TData, TValue>) {
     const [sorting, setSorting] = useState<SortingState>([]);
     const [globalFilter, setGlobalFilter] = useState('');
@@ -141,7 +152,26 @@ export function DataTable<TData, TValue>({
                 <TableBody>
                     {table.getRowModel().rows.length ? (
                         table.getRowModel().rows.map((row) => (
-                            <TableRow key={row.id}>
+                            <TableRow
+                                key={row.id}
+                                {...(onRowClick ? {
+                                    tabIndex: 0,
+                                    'aria-label': rowLabel?.(row.original),
+                                    className: 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                                    onClick: (e: MouseEvent<HTMLTableRowElement>) => {
+                                        const destino = e.target as HTMLElement;
+                                        // Clic en un control de la fila, en algo abierto desde ella (menú, ventana) o al seleccionar texto.
+                                        if (destino.closest(INTERACTIVO) || !e.currentTarget.contains(destino)) return;
+                                        if (window.getSelection()?.toString()) return;
+                                        onRowClick(row.original);
+                                    },
+                                    onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+                                        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                                        e.preventDefault();
+                                        onRowClick(row.original);
+                                    },
+                                } : {})}
+                            >
                                 {row.getVisibleCells().map((cell) => (
                                     <TableCell key={cell.id}>
                                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

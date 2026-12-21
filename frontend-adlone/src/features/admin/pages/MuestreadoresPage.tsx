@@ -273,6 +273,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                 ? (m.en_entrenamiento === 'S' ? 'En entrenamiento — clic para marcar Operativo' : 'Operativo — clic para marcar En entrenamiento')
                 : (m.en_entrenamiento === 'S' ? 'En entrenamiento' : 'Operativo')}
             onClick={puedeCambiarEntrenamiento ? () => handleToggleEntrenamiento(m) : undefined}
+            data-no-row-click={puedeCambiarEntrenamiento ? '' : undefined}
         >
             <IconSchool size={10} className="mr-1" /> {m.en_entrenamiento === 'S' ? 'En entrenamiento' : 'Operativo'}
         </Badge>
@@ -282,6 +283,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         m.firma_muestreador ? (
             <div
                 onClick={() => setZoomedImage(m.firma_muestreador)}
+                data-no-row-click=""
                 title="Ver firma ampliada"
                 className={cn(
                     'flex cursor-pointer items-center justify-center overflow-hidden rounded-md border border-border bg-muted/30',
@@ -294,6 +296,14 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
             <span className="text-xs italic text-muted-foreground">Sin firma registrada</span>
         )
     );
+
+    // En Gestión de Calidad, un clic en cualquier parte del muestreador abre «Gestionar competencias».
+    const clicAbreCompetencias = activeModule === 'gestion_calidad' && hasPermission('MU_COMPETENCIAS');
+    const abrirCompetencias = (m: any) => {
+        setCompetenciasMuestreador(m);
+        setCompetenciaInicial(null);
+        setShowCompetenciasModal(true);
+    };
 
     const columns: ColumnDef<any>[] = [
         {
@@ -520,6 +530,8 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                             containerClassName="min-h-0"
                             emptyMessage="No se encontraron muestreadores con los filtros aplicados."
                             pageSize={10}
+                            onRowClick={clicAbreCompetencias ? abrirCompetencias : undefined}
+                            rowLabel={(m) => `Gestionar competencias de ${m.nombre_muestreador}`}
                         />
                     ) : (
                         <div className="flex flex-col gap-3 p-3">
@@ -529,7 +541,16 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                                 muestreadores.map((m) => {
                                     const hasPending = getPendingRequestsForSampler(m.id_muestreador).length > 0;
                                     return (
-                                        <div key={m.id_muestreador} className="rounded-xl border border-border p-3.5">
+                                        <div
+                                            key={m.id_muestreador}
+                                            className={cn('rounded-xl border border-border p-3.5', clicAbreCompetencias && 'cursor-pointer transition-colors active:bg-muted/40')}
+                                            onClick={clicAbreCompetencias ? (e) => {
+                                                // Los botones, la firma y el estado de entrenamiento tienen su propia acción.
+                                                const destino = e.target as HTMLElement;
+                                                if (!e.currentTarget.contains(destino) || destino.closest('button, a, [role="button"], [role="menuitem"], [data-no-row-click]')) return;
+                                                abrirCompetencias(m);
+                                            } : undefined}
+                                        >
                                             <div className="mb-3 flex items-start justify-between gap-2">
                                                 <div>
                                                     <p className="text-sm font-semibold text-primary">{m.nombre_muestreador}</p>
