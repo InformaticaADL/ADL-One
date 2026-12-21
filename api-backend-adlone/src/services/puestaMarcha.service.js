@@ -502,8 +502,7 @@ const puestaMarchaService = {
                 && !(p.estado === 'RECHAZADA' && esSecuencial(p)),
             // La rellena el muestreador que recibió el equipo, desde ADL SAMPLING. Si no puede, el Área Técnica la rellena
             // desde ADL One (contingencia) y después la firma; Informática también, por soporte.
-            // Solo Informática la puede rellenar desde la web; el Área Técnica la firma (la rellena el muestreador en ADL SAMPLING).
-            puede_rellenar: p.estado === 'POR_RELLENAR' && !!informatica,
+            puede_rellenar: p.estado === 'POR_RELLENAR' && (informatica || !!areas.TECNICA),
             puede_documentos: !(await motivoSinDocumentos(pool, p, usuario)),
             // Si la entrega deja el equipo Fuera de Servicio mientras tanto (por ahora no).
             fuera_servicio_mientras: fueraDeServicioPorTraspaso(),
@@ -731,10 +730,10 @@ const puestaMarchaService = {
         const pool = await getConnection();
         await exigirTablas(pool);
         const p = await cargar(pool, id);
-        // La rellena el muestreador que recibió el equipo desde ADL SAMPLING. El Área Técnica no la rellena: la firma.
-        // Solo Informática puede rellenarla desde la web (respaldo).
-        if (!(await esInformatica(pool, usuario?.id))) {
-            throw error(`La rellena ${p.nombre_muestreador || 'el muestreador que recibió el equipo'} desde ADL SAMPLING. El Área Técnica la firma después.`, 403);
+        // La rellena el muestreador que recibió el equipo desde ADL SAMPLING; si no puede, el Área Técnica la rellena aquí
+        // y después la firma. Informática también, por soporte.
+        if (!(await areasDe(pool, usuario)).TECNICA && !(await esInformatica(pool, usuario?.id))) {
+            throw error(`La rellena ${p.nombre_muestreador || 'el muestreador que recibió el equipo'} desde ADL SAMPLING o, si no puede, el Área Técnica; después la firma el Área Técnica.`, 403);
         }
         return this._rellenar(pool, p, body, { nombre: texto(usuario.name, 150), idUsuario: Number(usuario.id), usuario });
     },
