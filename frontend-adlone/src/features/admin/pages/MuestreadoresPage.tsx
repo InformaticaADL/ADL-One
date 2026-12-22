@@ -10,11 +10,13 @@ import {
     IconSchool,
     IconChartBar,
     IconAward,
+    IconUserPlus,
+    IconUserCheck,
 } from '@tabler/icons-react';
 
 import type { ColumnDef } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Combobox } from '@/components/ui/combobox';
@@ -26,7 +28,7 @@ import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { adminService } from '../../../services/admin.service';
 import { ursService } from '../../../services/urs.service';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
-import { MuestreadorForm } from '../components/MuestreadorForm';
+import { MuestreadorForm, type MuestreadorCreado } from '../components/MuestreadorForm';
 import { CompetenciasMuestreadorModal } from '../components/CompetenciasMuestreadorModal';
 import { VencimientosCompetenciasBanner } from '../components/competencias/VencimientosCompetenciasBanner';
 import { tomarPedidoEscaneo, usePedidoEscaneo } from '../components/competencias/escaneosEnCurso';
@@ -154,7 +156,13 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         }
     }, [pendingRequestId, solicitudesRealizadas, muestreadores]);
 
-    const handleCreate = () => {
+    // «Nuevo muestreador» pregunta primero: recién contratado (nuevo) o que ya trabaja en ADL (existente).
+    const [eligiendoAlta, setEligiendoAlta] = useState(false);
+    const [modoAlta, setModoAlta] = useState<'nuevo' | 'existente'>('nuevo');
+    const handleCreate = () => setEligiendoAlta(true);
+    const elegirAlta = (modo: 'nuevo' | 'existente') => {
+        setEligiendoAlta(false);
+        setModoAlta(modo);
         setSelectedMuestreador(null);
         setViewMode('form');
     };
@@ -436,14 +444,26 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         <div className="h-full min-h-0 overflow-y-auto">
             <MuestreadorForm
                 initialData={selectedMuestreador}
+                modo={modoAlta}
                 pendingRequests={selectedMuestreador ? getPendingRequestsForSampler(selectedMuestreador.id_muestreador) : []}
-                onSave={() => {
+                onSave={(creado?: MuestreadorCreado) => {
                     fetchData();
                     loadSolicitudes();
                     setViewMode('list');
+                    // Existente con competencias: se abren sus competencias para habilitarlas y cargar los documentos.
+                    if (creado?.conCompetencias && hasPermission('MU_COMPETENCIAS')) {
+                        setCompetenciasMuestreador({ id_muestreador: creado.id_muestreador, nombre_muestreador: creado.nombre_muestreador });
+                        setCompetenciaInicial(null);
+                        setShowCompetenciasModal(true);
+                    }
                 }}
                 onCancel={() => setViewMode('list')}
                 onViewRequests={() => handleOpenRequests(selectedMuestreador!)}
+                onGestionarCompetencias={selectedMuestreador ? () => {
+                    setCompetenciasMuestreador({ id_muestreador: selectedMuestreador.id_muestreador, nombre_muestreador: selectedMuestreador.nombre_muestreador });
+                    setCompetenciaInicial(null);
+                    setShowCompetenciasModal(true);
+                } : undefined}
             />
         </div>
     ) : (
@@ -673,6 +693,29 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                 }}
             />
 
+            <Dialog open={eligiendoAlta} onOpenChange={setEligiendoAlta}>
+                <DialogContent className="max-w-[560px]">
+                    <DialogHeader>
+                        <DialogTitle>Agregar muestreador</DialogTitle>
+                        <DialogDescription>¿Es un muestreador que ya trabaja en ADL o uno nuevo?</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <OpcionAlta
+                            icono={<IconUserCheck size={22} />}
+                            titulo="Muestreador existente"
+                            detalle="Ya trabaja en ADL. Datos personales, clave de ADL Sampling y firma; después sus competencias si las tiene (si no, queda En entrenamiento)."
+                            onClick={() => elegirAlta('existente')}
+                        />
+                        <OpcionAlta
+                            icono={<IconUserPlus size={22} />}
+                            titulo="Nuevo muestreador"
+                            detalle="Recién contratado: datos personales, clave de ADL Sampling y firma digital."
+                            onClick={() => elegirAlta('nuevo')}
+                        />
+                    </div>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={!!zoomedImage} onOpenChange={(open) => !open && setZoomedImage(null)}>
                 <DialogContent className="max-w-[560px]">
                     <DialogHeader>
@@ -686,3 +729,17 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         </>
     );
 };
+
+function OpcionAlta({ icono, titulo, detalle, onClick }: { icono: React.ReactNode; titulo: string; detalle: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="flex flex-col items-start gap-2 rounded-lg border border-border p-4 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+            <span className="text-primary">{icono}</span>
+            <span className="text-sm font-semibold text-foreground">{titulo}</span>
+            <span className="text-xs text-muted-foreground">{detalle}</span>
+        </button>
+    );
+}

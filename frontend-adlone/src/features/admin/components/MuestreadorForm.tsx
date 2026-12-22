@@ -8,14 +8,14 @@ import {
     IconMail,
     IconUser,
     IconBell,
-    IconFile
+    IconFile,
+    IconCertificate,
+    IconSchool
 } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentActions, AttachmentAction, AttachmentTrigger } from '@/components/ui/attachment';
 import { cn } from '@/lib/utils';
@@ -37,20 +37,34 @@ interface Muestreador {
     firma_muestreador?: string;
 }
 
+/** Lo que se creó, para que la página abra sus competencias si corresponde. */
+export interface MuestreadorCreado {
+    id_muestreador: number;
+    nombre_muestreador: string;
+    conCompetencias: boolean;
+}
+
 interface Props {
     initialData?: Muestreador | null;
+    // Al crear: 'nuevo' (recién contratado) o 'existente' (ya trabaja en ADL y se registra en el sistema, con o sin
+    // competencias; sin competencias queda En entrenamiento).
+    modo?: 'nuevo' | 'existente';
     pendingRequests?: any[];
-    onSave: () => void;
+    onSave: (creado?: MuestreadorCreado) => void;
     onCancel: () => void;
     onViewRequests?: () => void;
+    // Abre la ventana de competencias del muestreador que se edita (la única forma de gestionarlas).
+    onGestionarCompetencias?: () => void;
 }
 
 export const MuestreadorForm: React.FC<Props> = ({
     initialData,
+    modo = 'nuevo',
     pendingRequests = [],
     onSave,
     onCancel,
-    onViewRequests
+    onViewRequests,
+    onGestionarCompetencias
 }) => {
     const [formData, setFormData] = useState<Muestreador>({
         nombre_muestreador: '',
@@ -64,6 +78,9 @@ export const MuestreadorForm: React.FC<Props> = ({
     const editando = !!initialData?.id_muestreador;
     const [cambiarClave, setCambiarClave] = useState(false);
     const escribeClave = !editando || cambiarClave;
+    const existente = !editando && modo === 'existente';
+    // Muestreador existente: ¿ya tiene competencias? (null = sin elegir todavía).
+    const [tieneCompetencias, setTieneCompetencias] = useState<boolean | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
@@ -80,11 +97,6 @@ export const MuestreadorForm: React.FC<Props> = ({
     const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
     const firmaFileInputRef = useRef<HTMLInputElement>(null);
 
-    // --- Competencias ---
-    const [allCompetencias, setAllCompetencias] = useState<any[]>([]);      // activas (asignables)
-    const [compAsignadas, setCompAsignadas] = useState<any[]>([]);          // asignadas (incluye inactivas)
-    const [compSeleccionadas, setCompSeleccionadas] = useState<number[]>([]); // ids activas marcadas
-
     useEffect(() => {
         setCambiarClave(false);
         if (initialData) {
@@ -100,16 +112,11 @@ export const MuestreadorForm: React.FC<Props> = ({
     }, [initialData]);
 
     useEffect(() => {
-        adminService.getCompetencias(false).then(setAllCompetencias).catch(() => {});
         const id = initialData?.id_muestreador;
         if (id) {
             adminService.getDocumentosMuestreador(id).then(setDocumentos).catch(() => {});
-            adminService.getCompetenciasMuestreador(id).then((rows: any[]) => {
-                setCompAsignadas(rows);
-                setCompSeleccionadas(rows.filter(r => r.activo === 'S').map(r => r.id_competencia));
-            }).catch(() => {});
         } else {
-            setDocumentos([]); setCompAsignadas([]); setCompSeleccionadas([]);
+            setDocumentos([]);
         }
     }, [initialData]);
 
@@ -170,7 +177,12 @@ export const MuestreadorForm: React.FC<Props> = ({
             window.scrollTo({ top: 0, behavior: 'smooth' });
             return;
         }
+        if (existente && tieneCompetencias === null) {
+            setError('Indique si el muestreador ya tiene competencias o si queda sin competencias por ahora.');
+            return;
+        }
         setLoading(true);
+        let creado: MuestreadorCreado | undefined;
 
         try {
             if (initialData?.id_muestreador) {
@@ -184,12 +196,6 @@ export const MuestreadorForm: React.FC<Props> = ({
                     payload.clave = formData.clave_usuario;
                 }
                 await adminService.updateMuestreador(initialData.id_muestreador, payload);
-                // Si no tiene MU_COMPETENCIAS, la tarjeta de Competencias ni siquiera se
-                // carga (ver ProtectedContent arriba) — compSeleccionadas quedaría vacío
-                // y mandarlo igual borraría las competencias ya asignadas por Calidad.
-                if (hasPermission('MU_COMPETENCIAS')) {
-                    await adminService.setCompetenciasMuestreador(initialData.id_muestreador, compSeleccionadas);
-                }
                 showToast({ type: 'success', message: 'Muestreador actualizado correctamente' });
             } else {
                 // Check for duplicates
@@ -212,15 +218,20 @@ export const MuestreadorForm: React.FC<Props> = ({
                     nombre: formData.nombre_muestreador,
                     correo: formData.correo_electronico,
                     clave: formData.clave_usuario,
-                    firma: formData.firma_muestreador
+                    firma: formData.firma_muestreador,
+                    // Existente sin competencias: En entrenamiento; con competencias: Operativo.
+                    ...(existente ? { en_entrenamiento: tieneCompetencias ? 'N' : 'S' } : {}),
                 });
                 const newId = created?.data?.id_muestreador;
-                if (newId && compSeleccionadas.length > 0 && hasPermission('MU_COMPETENCIAS')) {
-                    try { await adminService.setCompetenciasMuestreador(newId, compSeleccionadas); } catch { /* no bloquear creación */ }
-                }
-                showToast({ type: 'success', message: 'Muestreador creado correctamente' });
+                if (newId) creado = { id_muestreador: Number(newId), nombre_muestreador: formData.nombre_muestreador, conCompetencias: existente && !!tieneCompetencias };
+                showToast({
+                    type: 'success',
+                    message: existente && !tieneCompetencias
+                        ? 'Muestreador agregado. Queda En entrenamiento hasta que se le asignen competencias.'
+                        : 'Muestreador creado correctamente',
+                });
             }
-            onSave();
+            onSave(creado);
         } catch (err: any) {
             console.error(err);
             setError(err.response?.data?.message || 'Error al guardar los datos del muestreador');
@@ -238,12 +249,14 @@ export const MuestreadorForm: React.FC<Props> = ({
             )}
 
             <PageHeader
-                title={initialData ? 'Editar Muestreador' : 'Nuevo Muestreador'}
-                subtitle={!isMobile ? (initialData ? `Actualizando información de ${initialData.nombre_muestreador}` : 'Registra un nuevo técnico para toma de muestras') : undefined}
+                title={initialData ? 'Editar Muestreador' : existente ? 'Agregar Muestreador Existente' : 'Nuevo Muestreador'}
+                subtitle={!isMobile ? (initialData ? `Actualizando información de ${initialData.nombre_muestreador}`
+                    : existente ? 'Registra a un muestreador que ya trabaja en ADL, con sus competencias si las tiene'
+                        : 'Registra un nuevo técnico para toma de muestras') : undefined}
                 onBack={onCancel}
                 breadcrumbItems={[
                     { label: 'Muestreadores', onClick: onCancel },
-                    { label: initialData ? 'Editar Muestreador' : 'Nuevo Muestreador' }
+                    { label: initialData ? 'Editar Muestreador' : existente ? 'Muestreador Existente' : 'Nuevo Muestreador' }
                 ]}
             />
 
@@ -388,55 +401,45 @@ export const MuestreadorForm: React.FC<Props> = ({
                         </div>
                     </Card>
 
-                    {/* --- Competencias (exclusivo de Gestión de Calidad) --- */}
-                    <ProtectedContent permission="MU_COMPETENCIAS">
-                        <Card className="p-5">
-                            <div className="flex flex-col gap-4">
-                                <p className={cn('text-base font-semibold text-primary', isMobile ? 'text-center' : 'text-left')}>Competencias</p>
-                                <p className="text-[13px] text-muted-foreground">Marque las competencias del muestreador. Se pueden agregar y quitar libremente.</p>
-                                <div className={cn('grid gap-1', isMobile ? 'grid-cols-1' : 'grid-cols-2')}>
-                                    {allCompetencias.map(c => (
-                                        <label key={c.id_competencia} className="flex items-center gap-2 py-1">
-                                            <Checkbox
-                                                checked={compSeleccionadas.includes(c.id_competencia)}
-                                                onCheckedChange={(checked) => {
-                                                    const on = checked === true;
-                                                    setCompSeleccionadas(prev => on ? [...prev, c.id_competencia] : prev.filter(x => x !== c.id_competencia));
-                                                }}
-                                            />
-                                            <span className="text-sm text-foreground">{c.nombre_competencia}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                                {compAsignadas.filter(c => c.activo !== 'S').length > 0 && (
-                                    <div>
-                                        <p className="mt-2 text-xs font-semibold text-muted-foreground">Competencias inactivas (conservadas):</p>
-                                        <div className="mt-1 flex flex-wrap gap-1">
-                                            {compAsignadas.filter(c => c.activo !== 'S').map(c => (
-                                                <Badge key={c.id_competencia} variant="outline">{c.nombre_competencia}</Badge>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </Card>
-                    </ProtectedContent>
-
-                    {/* --- Competencias, solo lectura (Jefe Técnico sin MU_COMPETENCIAS) --- */}
-                    {!hasPermission('MU_COMPETENCIAS') && initialData?.id_muestreador && (
+                    {/* --- Muestreador existente: ¿tiene competencias? --- */}
+                    {existente && (
                         <Card className="p-5">
                             <div className="flex flex-col gap-3">
                                 <p className={cn('text-base font-semibold text-primary', isMobile ? 'text-center' : 'text-left')}>Competencias</p>
-                                <p className="text-[13px] text-muted-foreground">Competencias habilitadas (asignadas por Gestión de Calidad).</p>
-                                <div className="flex flex-wrap gap-1">
-                                    {compAsignadas.filter(c => c.activo === 'S').length === 0 ? (
-                                        <p className="text-xs text-muted-foreground">Sin competencias asignadas.</p>
-                                    ) : (
-                                        compAsignadas.filter(c => c.activo === 'S').map(c => (
-                                            <Badge key={c.id_competencia}>{c.nombre_competencia}</Badge>
-                                        ))
-                                    )}
+                                <p className="text-[13px] text-muted-foreground">¿El muestreador ya tiene competencias?</p>
+                                <div className={cn('grid gap-3', isMobile ? 'grid-cols-1' : 'grid-cols-2')}>
+                                    <OpcionCompetencias
+                                        activa={tieneCompetencias === true}
+                                        onClick={() => { setTieneCompetencias(true); setError(null); }}
+                                        icono={<IconCertificate size={20} />}
+                                        titulo="Sí, tiene competencias"
+                                        detalle={hasPermission('MU_COMPETENCIAS')
+                                            ? 'Al guardar se abren sus competencias para habilitarlas y subir, escanear o rellenar los documentos necesarios.'
+                                            : 'Al guardar, Gestión de Calidad habilita sus competencias y sube sus documentos.'}
+                                    />
+                                    <OpcionCompetencias
+                                        activa={tieneCompetencias === false}
+                                        onClick={() => { setTieneCompetencias(false); setError(null); }}
+                                        icono={<IconSchool size={20} />}
+                                        titulo="Sin competencias por ahora"
+                                        detalle="Queda En entrenamiento. Las competencias se pueden agregar más adelante."
+                                    />
                                 </div>
+                            </div>
+                        </Card>
+                    )}
+
+                    {/* --- Competencias: se gestionan solo en su ventana (flujo de documentos por competencia) --- */}
+                    {initialData?.id_muestreador && onGestionarCompetencias && hasPermission('MU_COMPETENCIAS') && (
+                        <Card className="p-5">
+                            <div className={cn('flex gap-3', isMobile ? 'flex-col' : 'items-center justify-between')}>
+                                <div>
+                                    <p className="text-base font-semibold text-primary">Competencias</p>
+                                    <p className="mt-1 text-[13px] text-muted-foreground">Se habilitan y documentan en la ventana de competencias, con el flujo de formularios Rhu.</p>
+                                </div>
+                                <Button type="button" variant="outline" className="shrink-0" onClick={onGestionarCompetencias}>
+                                    <IconCertificate size={16} /> Gestionar competencias
+                                </Button>
                             </div>
                         </Card>
                     )}
@@ -534,6 +537,26 @@ export const MuestreadorForm: React.FC<Props> = ({
         </div>
     );
 };
+
+function OpcionCompetencias({ activa, onClick, icono, titulo, detalle }: {
+    activa: boolean; onClick: () => void; icono: React.ReactNode; titulo: string; detalle: string;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={activa}
+            className={cn('flex items-start gap-3 rounded-lg border p-4 text-left transition-colors',
+                activa ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50')}
+        >
+            <span className={cn('mt-0.5 shrink-0', activa ? 'text-primary' : 'text-muted-foreground')}>{icono}</span>
+            <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground">{titulo}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{detalle}</span>
+            </span>
+        </button>
+    );
+}
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
     return (

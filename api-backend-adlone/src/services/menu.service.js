@@ -2,6 +2,9 @@ import { getConnection } from '../config/database.js';
 import sql from 'mssql';
 import logger from '../utils/logger.js';
 
+// Permisos de quien trabaja en la unidad Gestión de Calidad (mismo criterio que GC_ACCESS en el frontend).
+const ACCESO_GESTION_CALIDAD = ['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO'];
+
 class MenuService {
     async getDynamicMenu(userPermissions) {
         try {
@@ -56,6 +59,13 @@ class MenuService {
                             hasLinkAccess = reqLinkPerms.some(p => userPermissions.includes(p));
                         }
                         
+                        // Muestreadores dentro de Gestión de Calidad: solo para quien trabaja en esa unidad. El Área Técnica
+                        // gestiona competencias (MU_COMPETENCIAS) desde Medio Ambiente › Muestreadores, y ese permiso no
+                        // debe abrirle la unidad Gestión de Calidad.
+                        if (hasLinkAccess && mod.id_modulo === 'gestion_calidad' && link.id_accion === 'admin-muestreadores') {
+                            hasLinkAccess = ACCESO_GESTION_CALIDAD.some(p => userPermissions.includes(p));
+                        }
+
                         if (hasLinkAccess || !link.permissions_str) {
                             processedLinks.push({
                                 id: link.id_accion,

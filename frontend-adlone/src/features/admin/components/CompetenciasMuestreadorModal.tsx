@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     IconTrash, IconChevronDown, IconNotes, IconCircleCheck, IconBan, IconHistory, IconLock, IconFolder, IconSearch,
-    IconEye, IconLink, IconScan, IconArrowLeft, IconUsers, IconAlertTriangle, IconChevronRight,
+    IconEye, IconLink, IconScan, IconArrowLeft, IconUsers, IconAlertTriangle, IconChevronRight, IconRefresh,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -620,20 +620,30 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
                             )}
                         </div>
                     </div>
-                    {flujo?.migracion_pendiente && (
-                        <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground" role="status">
-                            <IconAlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
-                            Falta ejecutar la migración 2026-12-18-flujo-competencias.sql en la base de datos. Mientras tanto solo funciona la gestión clásica de competencias y documentos.
-                        </p>
-                    )}
-                    {flujoError && !flujoCargando && (
-                        <p className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">
-                            No se pudo cargar el flujo de documentos.
-                            <Button size="sm" variant="outline" className="h-6 px-2" onClick={cargarFlujo}>Reintentar</Button>
-                        </p>
-                    )}
                 </DialogHeader>
 
+                {/* Solo la vista del flujo de documentos: sin flujo no se muestra una gestión alternativa. */}
+                {bloqueado ? (
+                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+                        {flujo?.migracion_pendiente ? (
+                            <>
+                                <IconAlertTriangle size={28} className="text-warning" />
+                                <p className="max-w-md text-sm text-foreground">Falta ejecutar la migración 2026-12-18-flujo-competencias.sql en la base de datos para gestionar las competencias.</p>
+                            </>
+                        ) : flujoError && !flujoCargando ? (
+                            <>
+                                <IconAlertTriangle size={28} className="text-destructive" />
+                                <p className="text-sm text-foreground">No se pudieron cargar las competencias del muestreador.</p>
+                                <Button size="sm" variant="outline" onClick={cargarFlujo}><IconRefresh size={14} /> Reintentar</Button>
+                            </>
+                        ) : (
+                            <>
+                                <Spinner className="h-6 w-6 text-primary" />
+                                <p className="text-sm text-muted-foreground">Cargando competencias…</p>
+                            </>
+                        )}
+                    </div>
+                ) : (
                 <div className="flex min-h-0 flex-1">
                     {/* Lista: en celular ocupa todo el ancho hasta que se elige una competencia. */}
                     <aside className={cn('flex min-h-0 w-full shrink-0 flex-col border-border md:w-72 md:border-r lg:w-80', esMovil && seleccionEfectiva !== null && 'hidden')}>
@@ -677,6 +687,7 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
                         <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-5">{detalle}</div>
                     </section>
                 </div>
+                )}
             </DialogContent>
 
             <DocumentoViewerModal

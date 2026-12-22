@@ -142,6 +142,15 @@ export const adminService = {
         if (!result || !result[0] || !result[0].id_muestreador) {
             throw new Error('El SP no devolvió un id_muestreador válido');
         }
+        // «Agregar muestreador existente» sin competencias: queda En entrenamiento hasta que Calidad las asigne.
+        if (data.en_entrenamiento === 'S' || data.en_entrenamiento === 'N') {
+            const pool = await getConnection();
+            await pool.request()
+                .input('id', sql.Numeric(10, 0), Number(result[0].id_muestreador))
+                .input('val', sql.Char(1), data.en_entrenamiento)
+                .query('UPDATE mae_muestreador SET en_entrenamiento = @val WHERE id_muestreador = @id');
+            return { ...result[0], en_entrenamiento: data.en_entrenamiento };
+        }
         return result[0];
     },
 
