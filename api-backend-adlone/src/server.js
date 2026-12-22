@@ -44,6 +44,7 @@ import facturacionSaludRoutes from './routes/facturacion-salud.routes.js';
 import revisionDuplicadosRoutes from './routes/revision-duplicados.routes.js';
 import biologiaMolecularRoutes from './routes/biologia-molecular.routes.js';
 import verificacionTemperaturaRoutes from './routes/verificacionTemperatura.routes.js';
+import temperaturaMovilRoutes from './routes/temperaturaMovil.routes.js';
 import firmaRemotaRoutes from './routes/firmaRemota.routes.js';
 import escaneoRemotoRoutes from './routes/escaneoRemoto.routes.js';
 import fichaFirmaRoutes from './routes/fichaFirma.routes.js';
@@ -249,6 +250,7 @@ app.use(helmet({
 // nginx publica solo /firma/ (FIRMA_REMOTA_URL_BASE): así el QR funciona igual que el de firma. Antes de /firma (si no,
 // el router de firma tomaría «escaneo» como un token) y antes de CORS por lo mismo que /firma.
 app.use('/firma/escaneo', escaneoRemotoRoutes);
+app.use('/firma/temperatura', temperaturaMovilRoutes); // Verificación de Temperatura desde el celular (QR fijo)
 app.use('/firma', firmaRemotaRoutes);
 app.use(cors(corsOptions));
 app.use(compression());

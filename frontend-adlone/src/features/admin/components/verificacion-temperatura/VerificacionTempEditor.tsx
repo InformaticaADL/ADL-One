@@ -894,7 +894,7 @@ FichaTempPanel.displayName = 'FichaTempPanel';
 
 // Confirmación para eliminar una ficha en borrador (desde la ficha o desde la lista).
 export const EliminarFichaDialog: React.FC<{
-    ficha: { codigo_equipo: string; nombre_equipo?: string; periodo: string } | null;
+    ficha: { codigo_equipo: string; nombre_equipo?: string; periodo: string; estado?: string } | null;
     eliminando: boolean; onConfirmar: () => void; onCancelar: () => void;
 }> = ({ ficha, eliminando, onConfirmar, onCancelar }) => (
     <Dialog open={!!ficha} onOpenChange={(o) => { if (!o && !eliminando) onCancelar(); }}>
@@ -906,8 +906,14 @@ export const EliminarFichaDialog: React.FC<{
                 <DialogTitle>¿Eliminar la ficha de {ficha?.codigo_equipo}?</DialogTitle>
                 <DialogDescription>
                     {ficha?.nombre_equipo ? `${ficha.nombre_equipo} · ` : ''}{ficha ? nombrePeriodo(ficha.periodo) : ''}.
-                    Se borra todo lo ingresado (lecturas, antecedentes y observación) y no queda guardada.
-                    El equipo no cambia y se puede volver a crear su ficha.
+                    {ficha?.estado && ficha.estado !== 'BORRADOR' ? (
+                        <>
+                            Eliminación de Informática: la ficha ({ficha.estado.replace('_', ' ').toLowerCase()}) se borra por completo, sin dejar registro, y se puede volver a crear.
+                            {ficha.estado === 'FIRMADA' && <b className="mt-2 block text-destructive">Ya está firmada: lo que aplicó al equipo (errores, FC, próxima verificación y la línea del historial) no se deshace; corríjalo en el equipo si hace falta.</b>}
+                        </>
+                    ) : (
+                        <>Se borra todo lo ingresado (lecturas, antecedentes y observación) y no queda guardada. El equipo no cambia y se puede volver a crear su ficha.</>
+                    )}
                 </DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2 sm:justify-center">

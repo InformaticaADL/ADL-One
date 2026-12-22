@@ -13,6 +13,7 @@ export const PERMISOS_GC = {
     CONTRAT_ELIMINAR: 'GC_CONTRAT_ELIMINAR',
     OBS_ELIMINADAS: 'GC_EQ_OBS_ELIMINADAS',
     ALCANCE: 'GC_ALCANCE_EQUIPOS',
+    VERIF_TEMP_ELIMINAR: 'GC_VERIF_TEMP_ELIMINAR', // Verificación de Temperatura: eliminar en cualquier estado (Informática)
 } as const;
 
 /** Con cualquiera de los permisos de Contrataciones se entra a la sección; sin ninguno, no se ve (ni el menú ni la pantalla). */

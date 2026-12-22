@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription, IconQrcode } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
@@ -22,6 +22,10 @@ import { CrearFichasDialog } from '../components/verificacion-temperatura/CrearF
 import { ErroresPatronPanel } from '../components/verificacion-temperatura/ErroresPatronPanel';
 import { BotonFormatoFicha } from '../components/BotonFormatoFicha';
 import { useSedesAlcance } from '../utils/useSedesAlcance';
+import { QrMovilDialog } from '../components/verificacion-temperatura/QrMovilDialog';
+import { getNotificationSocket } from '../../../store/notificationStore';
+import { useAuth } from '../../../contexts/AuthContext';
+import { PERMISOS_GC } from '../utils/permisosGc';
 
 interface Props {
     onBack: () => void;
@@ -72,6 +76,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     // Ficha en borrador que se quiere eliminar (descartar lo que se estaba llenando).
     const [aEliminar, setAEliminar] = useState<VerificacionResumen | null>(null);
     const [eliminando, setEliminando] = useState(false);
+    // Informática puede eliminar fichas en cualquier estado (para limpiar pruebas).
+    const { hasPermission } = useAuth();
+    const eliminaTodo = hasPermission(PERMISOS_GC.VERIF_TEMP_ELIMINAR);
+    const puedeEliminar = (f: VerificacionResumen) => f.estado === 'BORRADOR' || eliminaTodo;
     // Eliminación en lote de las seleccionadas (solo las que siguen en borrador).
     const [loteAbierto, setLoteAbierto] = useState(false);
 
@@ -79,7 +87,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
         if (!aEliminar) return;
         setEliminando(true);
         try {
-            await api.eliminar(aEliminar.id_verificacion);
+            if (aEliminar.estado === 'BORRADOR') await api.eliminar(aEliminar.id_verificacion);
+            else await api.eliminarDefinitivo(aEliminar.id_verificacion);
             showToast({ type: 'success', message: `Ficha de ${aEliminar.codigo_equipo} eliminada` });
             setSeleccion((prev) => prev.filter((id) => id !== aEliminar.id_verificacion));
             setAEliminar(null);
@@ -112,6 +121,20 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const { recargando, version, recargar } = useRecargaSeccion(cargar);
 
     useEffect(() => { cargar(); }, [cargar]);
+
+    // Tiempo real: cualquier ficha creada, llenada o firmada (desde ADL One o desde el celular) recarga la lista.
+    useEffect(() => {
+        const socket = getNotificationSocket();
+        if (!socket) return;
+        let espera: ReturnType<typeof setTimeout> | null = null;
+        const alCambiar = () => {
+            if (espera) clearTimeout(espera);
+            espera = setTimeout(() => { cargar(); }, 800);
+        };
+        socket.on('verificacionTemperatura:cambio', alCambiar);
+        return () => { socket.off('verificacionTemperatura:cambio', alCambiar); if (espera) clearTimeout(espera); };
+    }, [cargar]);
+    const [qrAbierto, setQrAbierto] = useState(false);
     useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf.url); }, [pdf]);
 
     const visibles = useMemo(() => {
@@ -190,12 +213,17 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             cargando={vista === 'patron' ? false : cargando}
                         />
                         <BotonFormatoFicha codigos={['OI-FoGe-39']} />
+                        <Button variant="outline" onClick={() => setQrAbierto(true)} title="Hacer la verificación desde el celular">
+                            <IconQrcode size={16} /> QR para celular
+                        </Button>
                         <Button onClick={() => setCrearAbierto(true)}>
                             <IconFilePlus size={16} /> Crear fichas
                         </Button>
                     </div>
                 )}
             />
+
+            <QrMovilDialog open={qrAbierto} onClose={() => setQrAbierto(false)} />
 
             {/* Errores de patrón: solo Gestión de Calidad. Quien solo ve sus equipos (rol «Muestreador Sede») ve solo sus fichas. */}
             {!sedesAlcance.restringido && (
@@ -369,8 +397,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                             : <Badge variant={f.cumple === 'S' ? 'success' : 'destructive'}>{f.cumple === 'S' ? 'Cumple' : 'No cumple'}</Badge>}
                                     </div>
                                     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                                        {f.estado === 'BORRADOR' && (
-                                            <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} aria-label="Eliminar ficha en borrador">
+                                        {puedeEliminar(f) && (
+                                            <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} aria-label={f.estado === 'BORRADOR' ? 'Eliminar ficha en borrador' : 'Eliminar ficha (Informática)'}>
                                                 <IconTrash size={16} />
                                             </Button>
                                         )}
@@ -467,8 +495,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                 : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
                                                             : <><IconEye size={14} /> Ver</>}
                                                 </Button>
-                                                {f.estado === 'BORRADOR' && (
-                                                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} title="Eliminar esta ficha en borrador (no se guarda)">
+                                                {puedeEliminar(f) && (
+                                                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} title={f.estado === 'BORRADOR' ? 'Eliminar esta ficha en borrador (no se guarda)' : 'Eliminar esta ficha (solo Informática, para pruebas)'}>
                                                         <IconTrash size={16} />
                                                     </Button>
                                                 )}

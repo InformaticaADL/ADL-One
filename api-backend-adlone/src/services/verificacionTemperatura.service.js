@@ -1198,6 +1198,43 @@ const verificacionTemperaturaService = {
         return { success: true };
     },
 
+    /**
+     * Elimina una ficha en CUALQUIER estado, sin dejarla registrada (solo Informática; para limpiar pruebas). No deshace
+     * lo que una ficha FIRMADA ya aplicó al equipo (errores, FC, próxima verificación, observación): eso se corrige en el
+     * equipo. Si una Puesta en Marcha la cita como verificación vinculada, no se borra.
+     */
+    async eliminarDefinitivo(id, usuario) {
+        const pool = await getConnection();
+        if (!(await puedeGc(pool, usuario?.id, PERMISOS_GC.VERIF_TEMP_ELIMINAR))) {
+            throw error('Solo Informática puede eliminar fichas que no están en borrador.', 403);
+        }
+        const v = await cargar(pool, id);
+        const conPm = (await pool.request().query("SELECT COL_LENGTH('mae_puesta_marcha', 'verificacion_id') AS c")).recordset[0]?.c;
+        const pm = conPm ? (await pool.request().input('id', sql.Int, Number(id)).query(
+            "SELECT COUNT(*) AS n FROM mae_puesta_marcha WHERE verificacion_tipo = 'TEMPERATURA' AND verificacion_id = @id")).recordset[0].n : 0;
+        if (pm) throw error('Una Puesta en Marcha cita esta ficha como su verificación vinculada: no se puede eliminar.', 409);
+        const tx = new sql.Transaction(pool);
+        await tx.begin();
+        try {
+            if (await hayColumnasVobo(pool)) {
+                await new sql.Request(tx).input('id', sql.Int, Number(id))
+                    .query(`UPDATE ${TABLA} SET id_verificacion_origen = NULL WHERE id_verificacion_origen = @id`);
+            }
+            await new sql.Request(tx).input('id', sql.Int, Number(id)).query(`DELETE FROM ${TABLA} WHERE id_verificacion = @id`);
+            await tx.commit();
+        } catch (e) {
+            await tx.rollback().catch(() => {});
+            throw e;
+        }
+        // El PDF de una ficha firmada queda como documento del equipo: no se borra.
+        if (v.pdf_ruta && v.estado !== 'FIRMADA') {
+            try { fs.unlinkSync(path.join(PDF_DIR, path.basename(v.pdf_ruta))); } catch { /* ya no estaba */ }
+        }
+        logger.info(`Verificación T° ficha ${id} (${v.codigo_equipo}, ${v.periodo}, ${v.estado}) eliminada por ${usuario?.name || usuario?.id}`);
+        auditar(usuario?.id, 'ELIMINACION', v, `Ficha en estado ${v.estado} eliminada (Informática)`, { estado: 'ELIMINADA' });
+        return { success: true };
+    },
+
     // ── Resumen y estadística (hoja "Resumen" de la planilla) ────────────────
     // Una fila por equipo con su última ficha no anulada hasta el periodo
     // elegido (fecha, error y FC por rango, resultado y estado del registro),

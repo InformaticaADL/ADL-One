@@ -6,6 +6,9 @@ import { verificacionTemperaturaController as c } from '../controllers/verificac
 import { cargarAlcance, exigirAlcanceEquipo, sinAlcanceRestringido } from '../middlewares/alcanceEquipos.js';
 import sql from 'mssql';
 import { getConnection } from '../config/database.js';
+import QRCode from 'qrcode';
+import { urlPublica } from '../services/firmaRemota.service.js';
+import { successResponse } from '../utils/response.js';
 
 // Alcance de equipos (utils/alcanceEquipos.js): quien lo tiene solo ve y trabaja las fichas de sus equipos.
 // Quien tiene alcance además solo abre SUS fichas (las que creó o le toca firmar): de otra, «no encontrada».
@@ -40,6 +43,25 @@ const permiso = [verifyToken, verifyPermission(PERMISO_BASE)];
 const firmar = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_FIRMAR, PERMISO_BASE)];
 const patron = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_PATRON, PERMISO_BASE)];
 
+// Tiempo real: cada cambio que sale bien (crear, llenar, firmar, V°B°…), desde ADL One o desde el celular, avisa a las
+// pantallas abiertas de Verificación de Temperatura para que recarguen la lista. Solo el aviso, sin datos de la ficha.
+router.use((req, res, next) => {
+    if (req.method !== 'GET') {
+        res.on('finish', () => {
+            if (res.statusCode < 400) global.io?.emit('verificacionTemperatura:cambio', { en: Date.now() });
+        });
+    }
+    next();
+});
+
+// Dirección fija de la página para el celular (/firma/temperatura/, dentro de lo que publica nginx) y su QR para
+// imprimir. Antes de /:id.
+router.get('/qr-movil', ...permiso, async (req, res) => {
+    const url = urlPublica(req, 'x').replace(/\/firma\/x$/, '/firma/temperatura/');
+    const qr = await QRCode.toDataURL(url, { margin: 2, width: 900, errorCorrectionLevel: 'M' });
+    return successResponse(res, { url, qr });
+});
+
 router.get('/', ...permiso, cargarAlcance, c.listar);
 router.get('/acciones', ...permiso, c.acciones);
 router.get('/periodos', ...permiso, cargarAlcance, c.periodos);
@@ -67,5 +89,7 @@ router.post('/:id/anular', ...firmar, sinAlcanceRestringido, c.anular);
 router.post('/:id/vobo', ...permiso, sinAlcanceRestringido, c.darVobo);
 router.post('/:id/rechazar', ...permiso, sinAlcanceRestringido, c.rechazarVobo);
 router.delete('/:id', ...permiso, enAlcance, c.eliminar);
+// Eliminar en cualquier estado: solo Informática (el servicio lo valida), sin dejar registro. Para limpiar pruebas.
+router.delete('/:id/definitivo', ...permiso, sinAlcanceRestringido, c.eliminarDefinitivo);
 
 export default router;

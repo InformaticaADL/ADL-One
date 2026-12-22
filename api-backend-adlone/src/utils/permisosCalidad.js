@@ -25,6 +25,7 @@ export const PERMISOS_GC = {
     OBS_ELIMINADAS: 'GC_EQ_OBS_ELIMINADAS',           // Equipos: ver las observaciones de historial eliminadas
     PM_SOPORTE: 'GC_PM_SOPORTE',                      // Puesta en Marcha: soporte (rellenar desde la web, firmar ambas partes, corregir ajenas)
     ALCANCE: 'GC_ALCANCE_EQUIPOS',                    // Usuarios: asignar el alcance de equipos (sedes, responsables)
+    VERIF_TEMP_ELIMINAR: 'GC_VERIF_TEMP_ELIMINAR',    // Verificación de Temperatura: eliminar una ficha en cualquier estado (Informática, pruebas)
 };
 
 // Mientras la migración no cree un permiso, rige la regla anterior por nombre de rol, para no dejar a nadie afuera.
@@ -50,6 +51,7 @@ const RESPALDO = {
     [PERMISOS_GC.OBS_ELIMINADAS]: (a) => a.CALIDAD,
     [PERMISOS_GC.PM_SOPORTE]: (a) => a.INFORMATICA,
     [PERMISOS_GC.ALCANCE]: (a) => a.INFORMATICA,
+    [PERMISOS_GC.VERIF_TEMP_ELIMINAR]: (a) => a.INFORMATICA,
 };
 
 const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

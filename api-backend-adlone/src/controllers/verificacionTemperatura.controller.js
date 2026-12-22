@@ -61,6 +61,7 @@ export const verificacionTemperaturaController = {
     rechazarVobo: accion('rechazarVobo', (req) => service.rechazarVobo(req.params.id, req.body?.motivo, req.user), 'Ficha rechazada: se creó una nueva en borrador'),
     anular: accion('anular', (req) => service.anular(req.params.id, req.body?.motivo, idUsuario(req)), 'Ficha anulada'),
     eliminar: accion('eliminar', (req) => service.eliminar(req.params.id, idUsuario(req)), 'Ficha eliminada'),
+    eliminarDefinitivo: accion('eliminarDefinitivo', (req) => service.eliminarDefinitivo(req.params.id, req.user), 'Ficha eliminada'),
     firmaRegistrada: accion('firmaRegistrada', (req) => service.firmaRegistrada(req.params.idMuestreador, { idUsuario: idUsuario(req), alcance: alc(req) })),
     iniciarFirmaRemota: accion('iniciarFirmaRemota', (req) => service.iniciarFirmaRemota(req.params.id, alc(req)?.muestreador ? { ...(req.body || {}), id_muestreador: alc(req).muestreador } : (req.body || {}),(token) => urlPublica(req, token), idUsuario(req))),
     estadoFirmaRemota: accion('estadoFirmaRemota', (req) => service.estadoFirmaRemota(req.params.id, req.params.token)),

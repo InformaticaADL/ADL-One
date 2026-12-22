@@ -201,6 +201,10 @@ export interface ErrorPatronEntrada {
 const BASE = '/api/verificaciones-temperatura';
 
 export const verificacionTemperaturaService = {
+    // Dirección fija de la página para el celular y su QR (imagen) para imprimir.
+    // Solo Informática: elimina una ficha en cualquier estado, sin dejar registro (pruebas).
+    eliminarDefinitivo: async (id: number) => { await apiClient.delete(`${BASE}/${id}/definitivo`); },
+    qrMovil: async () => (await apiClient.get(`${BASE}/qr-movil`)).data.data as { url: string; qr: string },
     listar: async (params: { periodo?: string; estado?: string; sede?: string; search?: string }) =>
         (await apiClient.get(BASE, { params })).data.data as VerificacionResumen[],
     periodos: async () => (await apiClient.get(`${BASE}/periodos`)).data.data as { periodo: string; total: number; firmadas: number }[],

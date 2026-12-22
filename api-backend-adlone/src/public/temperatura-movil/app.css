@@ -1,0 +1,72 @@
+:root { --azul: #1d4ed8; --azul-claro: #eff6ff; --borde: #e2e8f0; --texto: #0f172a; --gris: #64748b; --verde: #15803d; --verde-claro: #dcfce7; --rojo: #b91c1c; --rojo-claro: #fee2e2; --ambar: #b45309; --ambar-claro: #fef3c7; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: var(--texto); font-size: 15px; }
+.barra { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--azul); color: #fff; padding: 12px 16px calc(12px); padding-top: calc(12px + env(safe-area-inset-top)); }
+.barra h1 { margin: 0; font-size: 17px; }
+.barra p { margin: 2px 0 0; font-size: 12px; opacity: .85; }
+.salir { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+main { padding: 14px 14px calc(110px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+.oculto { display: none !important; }
+h2 { font-size: 18px; margin: 4px 0 12px; }
+h3 { font-size: 15px; margin: 0 0 8px; }
+.tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.ayuda { font-size: 13px; color: var(--gris); margin: 0; line-height: 1.45; }
+label.campo { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+input, select, textarea { width: 100%; font: inherit; font-size: 16px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; background: #fff; color: var(--texto); }
+textarea { min-height: 90px; resize: vertical; }
+input:disabled, select:disabled, textarea:disabled { background: #f8fafc; color: var(--gris); }
+.boton { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; cursor: pointer; }
+.boton.principal { background: var(--azul); color: #fff; }
+.boton.secundario { background: #fff; color: var(--azul); border: 1.5px solid var(--azul); }
+.boton.peligro { background: #fff; color: var(--rojo); border: 1.5px solid var(--rojo); }
+.boton.exito { background: var(--verde); color: #fff; }
+.boton:disabled { opacity: .5; }
+.boton + .boton { margin-top: 8px; }
+.chico { padding: 8px 10px; font-size: 14px; border-radius: 10px; width: auto; }
+.aviso { border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-bottom: 12px; }
+.aviso.error { background: var(--rojo-claro); color: var(--rojo); }
+.aviso.ok { background: var(--verde-claro); color: var(--verde); }
+.fila { display: flex; gap: 8px; align-items: center; }
+.fila > * { flex: 1; }
+.lista { display: flex; flex-direction: column; gap: 10px; }
+.item { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; font: inherit; color: inherit; }
+.item:active { background: var(--azul-claro); }
+.item.desactivado { opacity: .55; }
+.item .codigo { font-weight: 700; font-size: 16px; }
+.item .detalle { font-size: 13px; color: var(--gris); margin-top: 3px; }
+.item .pie { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.insignia { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; background: #e2e8f0; color: #334155; }
+.insignia.BORRADOR { background: #e2e8f0; color: #334155; }
+.insignia.PENDIENTE_FIRMA { background: var(--ambar-claro); color: var(--ambar); }
+.insignia.PENDIENTE_VOBO { background: var(--azul-claro); color: var(--azul); }
+.insignia.FIRMADA { background: var(--verde-claro); color: var(--verde); }
+.insignia.ANULADA, .insignia.RECHAZADA { background: var(--rojo-claro); color: var(--rojo); }
+.insignia.cumple { background: var(--verde-claro); color: var(--verde); }
+.insignia.nocumple { background: var(--rojo-claro); color: var(--rojo); }
+.vacio { text-align: center; color: var(--gris); padding: 24px 8px; font-size: 14px; }
+.rango { border: 1px solid var(--borde); border-radius: 14px; background: #fff; margin-bottom: 12px; overflow: hidden; }
+.rango > .cab { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid var(--borde); font-weight: 700; }
+.lectura { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 8px; align-items: end; padding: 10px 14px; border-bottom: 1px solid #f1f5f9; }
+.lectura:last-child { border-bottom: 0; }
+.lectura .n { font-weight: 700; color: var(--gris); padding-bottom: 12px; }
+.lectura .mini { font-size: 11px; font-weight: 600; color: var(--gris); margin-bottom: 3px; }
+.tp-reg { display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 10px; padding: 8px 10px; min-height: 46px; }
+.tp-reg b { font-size: 16px; }
+.tp-reg small { color: var(--verde); font-size: 11px; display: block; }
+.tp-reg button { border: 0; background: transparent; color: var(--rojo); font-size: 20px; padding: 0 4px; }
+.tp-in { display: flex; gap: 6px; }
+.tp-in button { flex: 0 0 auto; border: 0; border-radius: 10px; background: var(--azul); color: #fff; font-weight: 600; padding: 0 10px; font-size: 13px; }
+.resultado { display: flex; justify-content: space-between; font-size: 13px; color: var(--gris); padding: 8px 14px; background: #f8fafc; border-top: 1px solid var(--borde); }
+.pie-fijo { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid var(--borde); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+.pie-fijo .interior { max-width: 640px; margin: 0 auto; display: grid; gap: 8px; }
+.pie-fijo .interior.dos { grid-template-columns: 1fr 1fr; }
+.pie-fijo .boton + .boton { margin-top: 0; }
+.firma-area { border: 1.5px dashed #94a3b8; border-radius: 12px; background: #fff; touch-action: none; width: 100%; height: 190px; display: block; }
+.opcion { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-top: 10px; }
+.opcion input { width: 22px; height: 22px; flex: 0 0 auto; }
+.volver { background: none; border: 0; color: var(--azul); font-size: 15px; padding: 4px 0 10px; font-weight: 600; }
+.datos { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+.datos dt { color: var(--gris); }
+.datos dd { margin: 0; font-weight: 600; }
+.cargando { text-align: center; padding: 30px; color: var(--gris); }
