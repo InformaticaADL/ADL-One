@@ -720,7 +720,7 @@ export const FichaDetailView = () => {
     const fomasVisita = fomas.filter((d: any) => d.visita && !d.punto);
     const fomasPunto = fomas.filter((d: any) => d.punto);
     const fomasSueltos = fomas.filter((d: any) => !d.visita && !d.punto);
-    type FilaFoma = { doc?: any; nombre: string; hora?: string | null; actual?: boolean; enviado: { veces: number; fecha: string | null } | null };
+    type FilaFoma = { doc?: any; nombre: string; hora?: string | null; enviado: { veces: number; fecha: string | null } | null };
     const tablaFoma = (filas: FilaFoma[]) => (
         <div className={TABLA_CAJA}>
             <table className={TABLA}>
@@ -732,12 +732,11 @@ export const FichaDetailView = () => {
                     </tr>
                 </thead>
                 <tbody>
-                    {filas.map(({ doc, nombre, hora, actual, enviado }, i) => (
+                    {filas.map(({ doc, nombre, hora, enviado }, i) => (
                         <tr key={doc?.ruta || `sin-${i}`}>
                             <th scope="row" className={cn(TD, 'font-normal')}>
                                 <span className="font-medium">{nombre}</span>
                                 {hora && <span className="ml-2 text-xs text-muted-foreground">{hora}</span>}
-                                {actual && <span className={cn(PILL_BASE, PILL.neutro, 'ml-2')}>Punto abierto</span>}
                                 {doc && <div className="mt-1 break-all text-xs text-muted-foreground">{doc.nombre}</div>}
                                 {doc?.enmienda && (
                                     <span className={cn(PILL_BASE, doc.desactualizado ? PILL.peligro : PILL.neutro, 'mt-1.5')}>
@@ -1180,7 +1179,7 @@ export const FichaDetailView = () => {
                                 {hayVisita && fomasVisita.length > 0 && (
                                     <div className="flex flex-col gap-2">
                                         <h3 className={SUBTITULO}>De toda la visita</h3>
-                                        {tablaFoma(fomasVisita.map((doc: any) => ({ doc, nombre: doc.label, enviado: fomaYaEnviado })))}
+                                        {tablaFoma(fomasVisita.map((doc: any) => ({ doc, nombre: doc.label, enviado: Object.values(enviadoPorPunto).find(Boolean) ?? fomaYaEnviado })))}
                                     </div>
                                 )}
                                 <div className="flex flex-col gap-2">
@@ -1188,7 +1187,7 @@ export const FichaDetailView = () => {
                                     {hayVisita
                                         ? tablaFoma(puntosVisita.filter((p) => !p.pendiente).map((p) => {
                                             const doc = fomasPunto.find((d: any) => Number(d.id_ficha) === p.idFicha && agendaDe(d.correlativo) === agendaDe(p.correlativo));
-                                            return { doc, nombre: p.nombre, hora: p.hora, actual: clavePunto(p) === claveActual, enviado: enviadoPorPunto[`${p.idFicha}|${p.correlativo}`] ?? null };
+                                            return { doc, nombre: p.nombre, hora: p.hora, enviado: enviadoPorPunto[`${p.idFicha}|${p.correlativo}`] ?? null };
                                         }))
                                         : tablaFoma(fomasSueltos.map((doc: any) => ({ doc, nombre: fomasSueltos.length > 1 ? doc.label : (ficha?.punto_muestreo || doc.label), enviado: fomaYaEnviado })))}
                                 </div>

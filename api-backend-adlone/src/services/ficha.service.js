@@ -6510,8 +6510,22 @@ class FichaIngresoService {
                         const vistos = new Set((media.documentos || []).map((d) => d.nombre));
                         const docsVisita = [];
                         // En una visita, el FoMa que hay en la carpeta del punto es solo el suyo
+                        // El FoMa de cada punto trae en su nombre la ficha y la agenda (FoMa_<ficha>-<n>-<estado>-<agenda>.pdf). Se atribuye por el nombre,
+                        // no por la carpeta donde quedó guardado: los FoMa de varios puntos pueden estar en la carpeta de uno solo.
+                        const todos = [propio, ...hermanos];
+                        const puntoDeFoma = (archivo) => {
+                            const m = /^foma_(\d+)-\d+-[a-z]+-(\d+)/i.exec(archivo);
+                            if (!m) return null;
+                            return todos.find((x) => String(x.id_fichaingresoservicio) === m[1] && String(x.id_agendamam) === m[2]) || null;
+                        };
+                        const marcarFomaPunto = (doc, pt) => {
+                            doc.label = pt === propio ? 'FoMa de este punto' : 'FoMa de ' + (pt.punto || 'otro punto');
+                            doc.punto = pt.punto || null;
+                            doc.correlativo = String(pt.frecuencia_correlativo || '').trim();
+                            doc.id_ficha = Number(pt.id_fichaingresoservicio) || null;
+                        };
                         (media.documentos || []).forEach((d) => {
-                            if (d.tipo === 'FoMa') { d.label = 'FoMa de este punto'; d.punto = propio.punto || null; d.correlativo = String(propio.frecuencia_correlativo || '').trim(); d.id_ficha = Number(propio.id_fichaingresoservicio) || null; }
+                            if (d.tipo === 'FoMa') marcarFomaPunto(d, puntoDeFoma(d.nombre) || propio);
                         });
                         for (const punto of [propio, ...hermanos]) {
                             const base = String(punto.frecuencia_correlativo || '').trim();
@@ -6531,7 +6545,9 @@ class FichaIngresoService {
                                     const ruta = '/fotos/' + carpeta + '/' + archivo;
                                     if (esFomaPunto) {
                                         // FoMa propio de otro punto de la visita: se muestra en este detalle con el nombre de su punto
-                                        docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: 'FoMa de ' + (punto.punto || 'otro punto'), punto: punto.punto || null, correlativo: String(punto.frecuencia_correlativo || '').trim(), id_ficha: Number(punto.id_fichaingresoservicio) || null, hora: punto.ma_muestreo_horai || null });
+                                        const doc = { nombre: archivo, tipo: 'FoMa', ruta };
+                                        marcarFomaPunto(doc, puntoDeFoma(archivo) || punto);
+                                        docsVisita.push(doc);
                                         continue;
                                     }
                                     if (esFoma) {
