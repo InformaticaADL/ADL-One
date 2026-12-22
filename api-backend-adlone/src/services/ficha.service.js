@@ -6510,7 +6510,9 @@ class FichaIngresoService {
                         const vistos = new Set((media.documentos || []).map((d) => d.nombre));
                         const docsVisita = [];
                         // En una visita, el FoMa que hay en la carpeta del punto es solo el suyo
-                        (media.documentos || []).forEach((d) => { if (d.tipo === 'FoMa') d.label = 'FoMa de este punto'; });
+                        (media.documentos || []).forEach((d) => {
+                            if (d.tipo === 'FoMa') { d.label = 'FoMa de este punto'; d.punto = propio.punto || null; d.correlativo = String(propio.frecuencia_correlativo || '').trim(); d.id_ficha = Number(propio.id_fichaingresoservicio) || null; }
+                        });
                         for (const punto of [propio, ...hermanos]) {
                             const base = String(punto.frecuencia_correlativo || '').trim();
                             const candidatas = [...new Set([base, base.replace('Pendiente', 'Ejecutado'), base.replace('Ejecutado', 'Pendiente')])];
@@ -6521,11 +6523,17 @@ class FichaIngresoService {
                                     const minus = archivo.toLowerCase();
                                     if (!minus.endsWith('.pdf') || vistos.has(archivo)) continue;
                                     const esFomaGrupo = minus.startsWith('foma_grupo_');
+                                    const esFomaPunto = minus.startsWith('foma_') && !esFomaGrupo && !minus.startsWith('foma_visita_');
                                     const esFoma = esFomaGrupo || minus.startsWith('foma_visita_');
                                     const esCadena = minus.startsWith('cadenacustodiavisita_');
-                                    if (!esFoma && !esCadena) continue;
+                                    if (!esFoma && !esCadena && !esFomaPunto) continue;
                                     vistos.add(archivo);
                                     const ruta = '/fotos/' + carpeta + '/' + archivo;
+                                    if (esFomaPunto) {
+                                        // FoMa propio de otro punto de la visita: se muestra en este detalle con el nombre de su punto
+                                        docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: 'FoMa de ' + (punto.punto || 'otro punto'), punto: punto.punto || null, correlativo: String(punto.frecuencia_correlativo || '').trim(), id_ficha: Number(punto.id_fichaingresoservicio) || null, hora: punto.ma_muestreo_horai || null });
+                                        continue;
+                                    }
                                     if (esFoma) {
                                         docsVisita.push({ nombre: archivo, tipo: 'FoMa', ruta, label: esFomaGrupo ? 'FoMa de los puntos que comparten OI' : 'FoMa de la visita (todos los puntos)', visita: true });
                                     } else {

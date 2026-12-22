@@ -15,7 +15,7 @@ const ESTADO: Record<string, { texto: string; tono: keyof typeof PILL }> = {
 };
 
 /** Envíos del FoMa al cliente de esta visita: cuándo, quién, qué archivos y a quién; y los cambios hechos después de subir el muestreo. */
-export function HistorialEnvios({ idFicha, correlativo, recargar }: { idFicha: number; correlativo: string; recargar: number }) {
+export function HistorialEnvios({ idFicha, correlativo, recargar, titulo = 'Envíos al cliente' }: { idFicha: number; correlativo: string; recargar: number; titulo?: string }) {
     const [datos, setDatos] = useState<HistorialEnviosData | null>(null);
     const [error, setError] = useState(false);
     const [abierto, setAbierto] = useState<number | null>(null);
@@ -31,7 +31,7 @@ export function HistorialEnvios({ idFicha, correlativo, recargar }: { idFicha: n
 
     return (
         <div className="flex flex-col gap-2">
-            <h3 className={SUBTITULO}>Envíos al cliente</h3>
+            <h3 className={SUBTITULO}>{titulo}</h3>
             {error && <span className="text-[13px] text-destructive" role="alert">No se pudo leer el historial de envíos.</span>}
             {!error && !datos && <span className={NOTA} role="status">Leyendo el historial…</span>}
             {datos && datos.envios.length === 0 && <span className={NOTA}>Aún no se ha enviado nada al cliente.</span>}

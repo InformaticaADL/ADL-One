@@ -242,11 +242,14 @@ export const FichaDetailView = () => {
         setResendModalOpen(true);
         setOpcionesEnvio(null);
         setOpcionesElegidas([]);
-        fichaService.getOpcionesEnvioFoma(Number(selectedFichaId), selectedCorrelativo as string)
+        // El FoMa de otro punto de la visita se envía desde su propia ficha
+        const idF = Number(doc?.id_ficha || selectedFichaId);
+        const corr = String(doc?.correlativo || selectedCorrelativo);
+        fichaService.getOpcionesEnvioFoma(idF, corr)
             .then((lista) => { setOpcionesEnvio(lista); setOpcionesElegidas(lista.map((o, i) => (o.existe ? i : -1)).filter((i) => i >= 0)); })
             .catch(() => setOpcionesEnvio(null)); // sin la lista se envía todo, como siempre
         setFomaDestCargando(true);
-        fichaService.getFomaDestinatarios(Number(selectedFichaId), selectedCorrelativo as string)
+        fichaService.getFomaDestinatarios(idF, corr)
             .then(setFomaDest)
             .catch((e: any) => setResendError(e.response?.data?.message || 'No se pudieron leer los destinatarios del FoMa'))
             .finally(() => setFomaDestCargando(false));
@@ -260,8 +263,8 @@ export const FichaDetailView = () => {
         setResendLoading(true);
         try {
             await fichaService.enviarDocumentoManual({
-                idFicha: Number(selectedFichaId),
-                correlativo: selectedCorrelativo as string,
+                idFicha: Number(selectedDocument?.id_ficha || selectedFichaId),
+                correlativo: String(selectedDocument?.correlativo || selectedCorrelativo),
                 documento: selectedDocument,
                 // Solo si se eligieron algunos de los FoMa de la visita; sin esto van todos
                 idsPuntos: envioParcial && opcionesEnvio ? Array.from(new Set(opcionesElegidas.flatMap((i) => opcionesEnvio[i].ids))) : undefined,
@@ -379,6 +382,20 @@ export const FichaDetailView = () => {
         });
         return () => { cancelado = true; };
     }, [idAgendaActual, refrescos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Estado de envío del FoMa de cada punto ejecutado de la visita (clave = id de ficha + correlativo)
+    const [enviadoPorPunto, setEnviadoPorPunto] = useState<Record<string, { veces: number; fecha: string | null } | null>>({});
+    useEffect(() => {
+        const lista = barra?.ejecutados || [];
+        if (lista.length < 2) { setEnviadoPorPunto({}); return; }
+        let vigente = true;
+        Promise.all(lista.map((p) =>
+            fichaService.getFomaDestinatarios(p.id_ficha, p.correlativo)
+                .then((d) => [`${p.id_ficha}|${p.correlativo}`, d.ya_enviado] as const)
+                .catch(() => [`${p.id_ficha}|${p.correlativo}`, null] as const)
+        )).then((pares) => { if (vigente) setEnviadoPorPunto(Object.fromEntries(pares)); });
+        return () => { vigente = false; };
+    }, [barra, recargaEnvios]);
 
     // Vale mientras el muestreo abierto sea uno de los de la barra (el último tramo del correlativo es su agenda y no cambia)
     const agendaDe = (correlativo: string | null | undefined) => String(correlativo || '').trim().split('-').pop();
@@ -699,6 +716,54 @@ export const FichaDetailView = () => {
     const sinLimites = mediciones.length > 0 && mediciones.every((m) => m.cumplimiento === 'sin_limite');
     const fomas = (media?.documentos || []).filter((d: any) => d.tipo === 'FoMa');
     const cadenas = (media?.documentos || []).filter((d: any) => d.tipo === 'Cadena de Custodia');
+    // En una visita: el FoMa de toda la visita (o de los puntos con la misma OI) y el FoMa propio de cada punto
+    const fomasVisita = fomas.filter((d: any) => d.visita && !d.punto);
+    const fomasPunto = fomas.filter((d: any) => d.punto);
+    const fomasSueltos = fomas.filter((d: any) => !d.visita && !d.punto);
+    type FilaFoma = { doc?: any; nombre: string; hora?: string | null; actual?: boolean; enviado: { veces: number; fecha: string | null } | null };
+    const tablaFoma = (filas: FilaFoma[]) => (
+        <div className={TABLA_CAJA}>
+            <table className={TABLA}>
+                <thead>
+                    <tr>
+                        <th scope="col" className={cn(TH, 'w-[46%]')}>{hayVisita ? 'Punto o ámbito' : 'Punto de muestreo'}</th>
+                        <th scope="col" className={cn(TH, 'w-[16%]')}>Estado</th>
+                        <th scope="col" className={cn(TH, 'w-[38%]')}><span className="sr-only">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {filas.map(({ doc, nombre, hora, actual, enviado }, i) => (
+                        <tr key={doc?.ruta || `sin-${i}`}>
+                            <th scope="row" className={cn(TD, 'font-normal')}>
+                                <span className="font-medium">{nombre}</span>
+                                {hora && <span className="ml-2 text-xs text-muted-foreground">{hora}</span>}
+                                {actual && <span className={cn(PILL_BASE, PILL.neutro, 'ml-2')}>Punto abierto</span>}
+                                {doc && <div className="mt-1 break-all text-xs text-muted-foreground">{doc.nombre}</div>}
+                                {doc?.enmienda && (
+                                    <span className={cn(PILL_BASE, doc.desactualizado ? PILL.peligro : PILL.neutro, 'mt-1.5')}>
+                                        {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
+                                    </span>
+                                )}
+                            </th>
+                            <td className={TD}>
+                                {!doc ? <span className={cn(PILL_BASE, PILL.neutro)}>Sin FoMa</span>
+                                    : enviado ? <span className={cn(PILL_BASE, PILL.exito)}>Enviado</span> : <span className={cn(PILL_BASE, PILL.neutro)}>Sin enviar</span>}
+                            </td>
+                            <td className={TD}>
+                                {doc ? (
+                                    <div className="flex flex-wrap justify-end gap-2">
+                                        <button type="button" className={BOTON} aria-label={`${enviado ? 'Reenviar' : 'Enviar'} FoMa ${nombre} al cliente`} onClick={() => abrirReenvio(doc)}>{enviado ? 'Reenviar' : 'Enviar'}</button>
+                                        <button type="button" className={BOTON} aria-label={`Abrir FoMa ${nombre}`} onClick={() => window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank')}>Abrir</button>
+                                        <button type="button" className={BOTON} aria-label={`Descargar FoMa ${nombre}`} onClick={() => handleDownload(`${apiClient.defaults.baseURL}${doc.ruta}`, doc.nombre)}>Descargar</button>
+                                    </div>
+                                ) : <span className="text-xs text-muted-foreground">Aún no se genera</span>}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
     const exportarPdf = async () => {
         try {
             const pdfBlob = await fichaService.downloadPdf(Number(selectedFichaId));
@@ -1111,52 +1176,35 @@ export const FichaDetailView = () => {
                         </div>
 
                         {fomas.length > 0 && (
-                            <div className="flex flex-col gap-2">
-                                <h3 className={SUBTITULO}>{hayVisita ? 'FoMa por punto' : 'FoMa'}</h3>
-                                <div className={TABLA_CAJA}>
-                                    <table className={TABLA}>
-                                        <thead>
-                                            <tr>
-                                                <th scope="col" className={cn(TH, 'w-[46%]')}>Punto de muestreo</th>
-                                                <th scope="col" className={cn(TH, 'w-[16%]')}>Estado</th>
-                                                <th scope="col" className={cn(TH, 'w-[38%]')}><span className="sr-only">Acciones</span></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {fomas.map((doc: any) => {
-                                                const punto = doc.visita ? 'Toda la visita' : (fomas.length > 1 ? doc.label : (ficha?.punto_muestreo || doc.label));
-                                                return (
-                                                    <tr key={doc.ruta}>
-                                                        <th scope="row" className={cn(TD, 'font-normal')}>
-                                                            <span className="font-medium">{punto}</span>
-                                                            <div className="mt-1 break-all text-xs text-muted-foreground">{doc.nombre}</div>
-                                                            {doc.enmienda && (
-                                                                <span className={cn(PILL_BASE, doc.desactualizado ? PILL.peligro : PILL.neutro, 'mt-1.5')}>
-                                                                    {doc.desactualizado ? `Sin rehacer tras la enmienda ${doc.enmienda}` : `Vigente, con la enmienda ${doc.enmienda}`}
-                                                                </span>
-                                                            )}
-                                                        </th>
-                                                        <td className={TD}>
-                                                            {fomaYaEnviado ? <span className={cn(PILL_BASE, PILL.exito)}>Enviado</span> : <span className={cn(PILL_BASE, PILL.neutro)}>Sin enviar</span>}
-                                                        </td>
-                                                        <td className={TD}>
-                                                            <div className="flex flex-wrap justify-end gap-2">
-                                                                <button type="button" className={BOTON} aria-label={`${fomaYaEnviado ? 'Reenviar' : 'Enviar'} FoMa ${punto} al cliente`} onClick={() => abrirReenvio(doc)}>{fomaYaEnviado ? 'Reenviar' : 'Enviar'}</button>
-                                                                <button type="button" className={BOTON} aria-label={`Abrir FoMa ${punto}`} onClick={() => window.open(`${apiClient.defaults.baseURL}${doc.ruta}`, '_blank')}>Abrir</button>
-                                                                <button type="button" className={BOTON} aria-label={`Descargar FoMa ${punto}`} onClick={() => handleDownload(`${apiClient.defaults.baseURL}${doc.ruta}`, doc.nombre)}>Descargar</button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
+                            <>
+                                {hayVisita && fomasVisita.length > 0 && (
+                                    <div className="flex flex-col gap-2">
+                                        <h3 className={SUBTITULO}>De toda la visita</h3>
+                                        {tablaFoma(fomasVisita.map((doc: any) => ({ doc, nombre: doc.label, enviado: fomaYaEnviado })))}
+                                    </div>
+                                )}
+                                <div className="flex flex-col gap-2">
+                                    <h3 className={SUBTITULO}>{hayVisita ? 'FoMa de cada punto' : 'FoMa'}</h3>
+                                    {hayVisita
+                                        ? tablaFoma(puntosVisita.filter((p) => !p.pendiente).map((p) => {
+                                            const doc = fomasPunto.find((d: any) => Number(d.id_ficha) === p.idFicha && agendaDe(d.correlativo) === agendaDe(p.correlativo));
+                                            return { doc, nombre: p.nombre, hora: p.hora, actual: clavePunto(p) === claveActual, enviado: enviadoPorPunto[`${p.idFicha}|${p.correlativo}`] ?? null };
+                                        }))
+                                        : tablaFoma(fomasSueltos.map((doc: any) => ({ doc, nombre: fomasSueltos.length > 1 ? doc.label : (ficha?.punto_muestreo || doc.label), enviado: fomaYaEnviado })))}
                                 </div>
-                            </div>
+                            </>
                         )}
 
-                        {selectedFichaId && selectedCorrelativo && (
-                            <HistorialEnvios idFicha={Number(selectedFichaId)} correlativo={selectedCorrelativo as string} recargar={recargaEnvios} />
+                        {hayVisita && selectedFichaId && selectedCorrelativo ? (
+                            <div className="flex flex-col gap-5">
+                                {puntosVisita.filter((p) => !p.pendiente).map((p) => (
+                                    <HistorialEnvios key={clavePunto(p)} titulo={`Envíos al cliente: ${p.nombre}`} idFicha={p.idFicha} correlativo={p.correlativo} recargar={recargaEnvios} />
+                                ))}
+                            </div>
+                        ) : (
+                            selectedFichaId && selectedCorrelativo && (
+                                <HistorialEnvios idFicha={Number(selectedFichaId)} correlativo={selectedCorrelativo as string} recargar={recargaEnvios} />
+                            )
                         )}
 
                         {cadenas.length > 0 && (
@@ -1211,7 +1259,7 @@ export const FichaDetailView = () => {
                     </section>
 
                     <section className="flex flex-col gap-3">
-                        <h2 className={TITULO}>Firmas</h2>
+                        <h2 className={TITULO}>{hayVisita ? 'Firmas de la visita' : 'Firmas'}</h2>
                         {isPuntual ? (
                             <FirmasBloque proceso={procesos?.instalacion} nombreOrigen="instalacion" />
                         ) : (
