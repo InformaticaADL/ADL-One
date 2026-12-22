@@ -12,7 +12,6 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { Radio } from '@/components/ui/radio';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
@@ -164,7 +163,6 @@ export const FichaDetailView = () => {
     // A qué puntos de la visita va el OI: solo este, toda la visita o los que se elijan. El valor por defecto depende del programa
     // (Certificación ASC: un OI para toda la visita; el resto, un OI por punto).
     const [oiOpciones, setOiOpciones] = useState<{ programa: string | null; modoPorDefecto: 'punto' | 'visita'; puntos: { id_agenda: number; id_ficha: number; punto: string | null; retiro_completado: boolean; caso_adlab: string | null }[] } | null>(null);
-    const [oiAlcance, setOiAlcance] = useState<'punto' | 'visita' | 'puntos'>('punto');
     const [oiIdsElegidos, setOiIdsElegidos] = useState<number[]>([]);
 
     useEffect(() => {
@@ -173,7 +171,7 @@ export const FichaDetailView = () => {
         setOiOpciones(null);
         setOiIdsElegidos([]);
         fichaService.getOpcionesOi(Number(data.ficha.id_agendamam))
-            .then((o) => { if (cancelado) return; setOiOpciones(o); setOiAlcance(o?.modoPorDefecto === 'visita' ? 'visita' : 'punto'); })
+            .then((o) => { if (cancelado) return; setOiOpciones(o); setOiIdsElegidos(o?.modoPorDefecto === 'visita' ? o.puntos.map((p) => p.id_agenda) : []); })
             .catch(() => { if (!cancelado) setOiOpciones(null); }); // sin las opciones el OI se asigna como siempre (valor por defecto del servidor)
         return () => { cancelado = true; };
     }, [confirmModalOpen, data?.ficha?.id_agendamam]);
@@ -427,6 +425,12 @@ export const FichaDetailView = () => {
         }
     };
 
+    // Los demás puntos de la visita que recibirán este mismo OI (el punto abierto siempre lo recibe). Sin ninguno, el OI es solo de este punto;
+    // con todos, de toda la visita; con algunos, de los elegidos.
+    const alcanceOi: 'punto' | 'visita' | 'puntos' = !oiOpciones || oiOpciones.puntos.length === 0 || oiIdsElegidos.length === 0
+        ? 'punto'
+        : oiIdsElegidos.length === oiOpciones.puntos.length ? 'visita' : 'puntos';
+
     const handleConfirmRealizado = async () => {
         if (!ficha?.id_agendamam) return;
 
@@ -452,7 +456,7 @@ export const FichaDetailView = () => {
             const hayOtrosPuntos = !!oiOpciones && oiOpciones.puntos.length > 0;
             const oiRes = await fichaService.updateCasoAdlab(
                 Number(ficha.id_agendamam), fullCode,
-                hayOtrosPuntos ? { alcance: oiAlcance, idsAgenda: oiAlcance === 'puntos' ? oiIdsElegidos : [] } : undefined,
+                hayOtrosPuntos ? { alcance: alcanceOi, idsAgenda: alcanceOi === 'puntos' ? oiIdsElegidos : [] } : undefined,
             );
             // En una visita con varios puntos el OI se aplica al mismo muestreo de los demás puntos que ya tienen el retiro completado.
             const oiAplicados: number = oiRes?.data?.aplicados ?? 1;
@@ -947,7 +951,11 @@ export const FichaDetailView = () => {
                             <IconAlertTriangle size={16} className="mt-0.5 shrink-0" />
                             <div className="text-[13px]">
                                 <p className="m-0">
-                                    Estás a punto de marcar como <strong>Realizado por GEM</strong> este muestreo.
+                                    {oiOpciones && oiOpciones.puntos.length > 0 ? (
+                                        <>Estás a punto de marcar como <strong>Realizado por GEM</strong> el punto <strong>{ficha?.punto_muestreo || `Ficha ${ficha?.id_fichaingresoservicio}`}</strong>, de una visita de {oiOpciones.puntos.length + 1} puntos.</>
+                                    ) : (
+                                        <>Estás a punto de marcar como <strong>Realizado por GEM</strong> este muestreo.</>
+                                    )}
                                     Esto significa que la información ya fue ingresada <strong>correctamente</strong> en el sistema{' '}
                                     <strong>ADL Soft</strong>.
                                 </p>
@@ -993,40 +1001,44 @@ export const FichaDetailView = () => {
                             )}
                         </div>
 
-                        {/* A qué puntos de la visita va este OI (solo si la visita tiene más puntos) */}
+                        {/* A qué puntos de la visita va este OI (solo si la visita tiene más puntos): todos se ven, con su nombre */}
                         {oiOpciones && oiOpciones.puntos.length > 0 && (
                             <div>
-                                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">¿A qué puntos de la visita aplica este OI?</span>
-                                <div className="flex flex-col gap-2">
-                                    {([
-                                        { v: 'punto', t: 'Solo este punto', d: 'Cada punto tiene su propio OI y su propio informe.' },
-                                        { v: 'visita', t: `Toda la visita (${oiOpciones.puntos.length + 1} puntos)`, d: 'Un solo OI y un informe con todos los puntos.' },
-                                        { v: 'puntos', t: 'Elegir puntos', d: 'Agrupa en este OI solo los puntos que elijas.' },
-                                    ] as const).map((o) => (
-                                        <label key={o.v} className="flex cursor-pointer items-start gap-2">
-                                            <Radio checked={oiAlcance === o.v} onChange={() => setOiAlcance(o.v)} className="mt-0.5" />
-                                            <div>
-                                                <span className="block text-[13px]">{o.t}{o.v === oiOpciones.modoPorDefecto ? <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">(lo habitual en {oiOpciones.programa || 'este programa'})</span> : null}</span>
-                                                <span className="text-[11px] text-muted-foreground">{o.d}</span>
-                                            </div>
-                                        </label>
-                                    ))}
+                                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Puntos de la visita que llevan este OI</span>
+                                    <span className="flex gap-3 text-[12px]">
+                                        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setOiIdsElegidos(oiOpciones.puntos.map((p) => p.id_agenda))}>Toda la visita</button>
+                                        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setOiIdsElegidos([])}>Solo el punto abierto</button>
+                                    </span>
                                 </div>
-                                {oiAlcance === 'puntos' && (
-                                    <div className="mt-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2.5">
-                                        {oiOpciones.puntos.map((p) => (
-                                            <label key={p.id_agenda} className="flex cursor-pointer items-center gap-2 text-[13px]">
+                                <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
+                                    <li className="flex items-center gap-2 px-3 py-2 text-[13px]">
+                                        <Checkbox checked disabled aria-label="Punto abierto, siempre lleva el OI" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="font-medium">{ficha?.punto_muestreo || `Ficha ${ficha?.id_fichaingresoservicio}`}</span>
+                                            <span className="block text-[11px] text-muted-foreground">Punto abierto: es el que se marca como Realizado por GEM</span>
+                                        </span>
+                                    </li>
+                                    {oiOpciones.puntos.map((p) => (
+                                        <li key={p.id_agenda}>
+                                            <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[13px]">
                                                 <Checkbox
                                                     checked={oiIdsElegidos.includes(p.id_agenda)}
                                                     onCheckedChange={(c) => setOiIdsElegidos((prev) => c === true ? [...prev, p.id_agenda] : prev.filter((x) => x !== p.id_agenda))}
                                                 />
-                                                <span>{p.punto || `Ficha ${p.id_ficha}`}</span>
-                                                {p.caso_adlab ? <span className="text-[11px] text-muted-foreground">· ya tiene {p.caso_adlab}</span> : null}
-                                                {!p.retiro_completado ? <span className="text-[11px] text-warning">· retiro pendiente</span> : null}
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="font-medium">{p.punto || `Ficha ${p.id_ficha}`}</span>
+                                                    {p.caso_adlab ? <span className="block text-[11px] text-muted-foreground">Ya tiene {p.caso_adlab}</span> : null}
+                                                    {!p.retiro_completado ? <span className="block text-[11px] text-warning">Retiro pendiente: el OI se aplicará cuando se complete</span> : null}
+                                                </span>
                                             </label>
-                                        ))}
-                                    </div>
-                                )}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <span className="mt-1.5 block text-[11px] text-muted-foreground">
+                                    {alcanceOi === 'visita' ? 'Un solo OI y un informe con todos los puntos.' : alcanceOi === 'punto' ? 'Cada punto tiene su propio OI y su propio informe.' : 'Estos puntos comparten OI; los demás tienen el suyo.'}
+                                    {oiOpciones.programa ? ` Lo habitual en ${oiOpciones.programa}: ${oiOpciones.modoPorDefecto === 'visita' ? 'un OI para toda la visita' : 'un OI por punto'}.` : ''}
+                                </span>
                             </div>
                         )}
 
@@ -1062,7 +1074,7 @@ export const FichaDetailView = () => {
                         </Button>
                         <Button
                             className="bg-primary text-white hover:bg-primary/90"
-                            disabled={realizadoLoading || !oiNumero.trim() || (oiAlcance === 'puntos' && !!oiOpciones && oiOpciones.puntos.length > 0 && oiIdsElegidos.length === 0)}
+                            disabled={realizadoLoading || !oiNumero.trim()}
                             onClick={handleConfirmRealizado}
                         >
                             {realizadoLoading && <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
