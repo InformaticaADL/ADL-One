@@ -2,6 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo
 import {
     IconTemperature, IconDeviceFloppy, IconFileTypePdf, IconSignature, IconArrowBackUp,
     IconBan, IconCircleCheck, IconAlertTriangle, IconInfoCircle, IconLock, IconChevronDown, IconLayoutColumns, IconX, IconTrash, IconRestore,
+    IconClock,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -69,6 +70,51 @@ const horaAhora = () => {
     const d = new Date();
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
+// Hora correlativa del rango (igual que el servidor): la 1.ª lectura toma la hora real; la 2.ª a la 5.ª, la de la 1.ª
+// más 1, 2, 3 y 4 minutos. Cada rango parte de nuevo con la hora real de su 1.ª lectura.
+const horaCorrelativa = (horaPrimera: string | undefined, i: number) => {
+    if (i === 0 || !/^\d{1,2}:\d{2}$/.test(horaPrimera ?? '')) return horaAhora();
+    const [h, m] = (horaPrimera as string).split(':').map(Number);
+    const t = (((h * 60 + m + i) % 1440) + 1440) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Reloj para las mediciones: la hora actual (con segundos) y, al llenar, cuál es la siguiente lectura y a qué hora
+ * queda (la 1.ª del rango a la hora real; las demás, correlativas). Se actualiza solo, sin redibujar el formulario.
+ */
+const RelojMediciones: React.FC<{ lecturas: LecturasTexto | null; editable: boolean; compacto?: boolean }> = ({ lecturas, editable, compacto }) => {
+    const [ahora, setAhora] = useState(() => new Date());
+    useEffect(() => {
+        const t = setInterval(() => setAhora(new Date()), 1000);
+        return () => clearInterval(t);
+    }, []);
+    const hhmmss = [ahora.getHours(), ahora.getMinutes(), ahora.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+    let siguiente: string | null = null;
+    let esperar = false;
+    if (editable && lecturas) {
+        for (const r of ['0', '15', '30'] as Rango[]) {
+            const i = lecturas[r].findIndex((f) => !f.hora);
+            if (i < 0) continue;
+            const primera = lecturas[r][0]?.hora;
+            // Rango anterior completo y este sin empezar: esperar la estabilización antes de medir.
+            esperar = r !== '0' && lecturas[r].every((f) => !f.hora);
+            siguiente = esperar
+                ? 'espere que el equipo se estabilice'
+                : `${r} °C · lectura ${i + 1} · ${i > 0 && primera ? horaCorrelativa(primera, i) : 'hora real'}`;
+            break;
+        }
+    }
+    return (
+        <div className={cn('flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3', compacto ? 'py-1' : 'py-1.5')} role="timer" aria-live="off">
+            <IconClock size={compacto ? 16 : 18} className="text-primary" />
+            <div className="leading-tight">
+                <p className={cn('font-semibold tabular-nums text-foreground', compacto ? 'text-sm' : 'text-lg')}>{hhmmss}</p>
+                {siguiente && <p className={cn('text-[11px]', esperar ? 'font-medium text-warning' : 'text-muted-foreground')}>Siguiente: {siguiente}</p>}
+            </div>
+        </div>
+    );
+};
 
 const mensajeError = (err: unknown, def: string) =>
     (err as { response?: { data?: { message?: string } } })?.response?.data?.message || def;
@@ -120,6 +166,8 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const [observacion, setObservacion] = useState('');
     const [antecedentes, setAntecedentes] = useState<AntecedentesTexto>(() => antecedentesTexto(null));
     const [lecturas, setLecturas] = useState<LecturasTexto | null>(null);
+    // Aviso al terminar las 5 lecturas de un rango (0 °C o 15 °C): esperar antes de medir el siguiente.
+    const [esperaRango, setEsperaRango] = useState<{ terminado: Rango; siguiente: Rango } | null>(null);
     const [sucio, setSucio] = useState(false);
     const [verAntecedentes, setVerAntecedentes] = useState(!compacto);
 
@@ -224,9 +272,16 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     // actual y queda bloqueada.
     const registrarTp = (r: Rango, i: number, valor: string) => {
         if (parseNum(valor) === null) return;
+        // Al completar las 5 lecturas de 0 °C o de 15 °C: aviso de esperar antes de pasar al rango siguiente.
+        const siguienteRango: Rango | null = r === '0' ? '15' : r === '15' ? '30' : null;
+        if (lecturas && siguienteRango && !lecturas[r][i]?.hora
+            && lecturas[r].every((f, k) => k === i || !!f.hora)
+            && !lecturas[siguienteRango].some((f) => !!f.hora)) {
+            setEsperaRango({ terminado: r, siguiente: siguienteRango });
+        }
         setLecturas((prev) => prev && ({
             ...prev,
-            [r]: prev[r].map((f, k) => (k === i && !f.hora ? { ...f, tp: valor, hora: horaAhora() } : f)),
+            [r]: prev[r].map((f, k) => (k === i && !f.hora ? { ...f, tp: valor, hora: horaCorrelativa(prev[r][0]?.hora, i) } : f)),
         }));
         marcar();
         programarAutoguardado();
@@ -415,10 +470,27 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                             : `${v.codigo_equipo} · ${v.nombre_equipo} · Sede ${v.sede} · ${nombrePeriodo(v.periodo)} · Ficha N° ${v.id_verificacion}`}
                     </p>
                 </div>
+                <RelojMediciones lecturas={lecturas} editable={editable} compacto={compacto} />
                 {calc.cumple !== null && compacto && <Badge variant={calc.cumple ? 'success' : 'destructive'}>{calc.cumple ? 'Cumple' : 'No cumple'}</Badge>}
                 {meta && <Badge variant={meta.badge}>{meta.label}</Badge>}
                 {sucio && editable && <span className="text-xs text-warning">Sin guardar</span>}
             </div>
+            <Dialog open={!!esperaRango} onOpenChange={(o) => { if (!o) setEsperaRango(null); }}>
+                <DialogContent className="max-w-md gap-5">
+                    <DialogHeader className="items-center text-center sm:text-center">
+                        <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-warning/15 text-warning">
+                            <IconClock size={26} />
+                        </div>
+                        <DialogTitle>Mediciones de {esperaRango ? fmt1(Number(esperaRango.terminado)) : ''} °C terminadas</DialogTitle>
+                        <DialogDescription>
+                            Espere antes de realizar la siguiente medición: deje que el equipo y el termómetro patrón se estabilicen. Luego registre la primera lectura de ese rango; tomará la hora en que la registre.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="sm:justify-center">
+                        <Button onClick={() => setEsperaRango(null)}>Entendido</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
             {compacto && (
                 <div className="h-1 shrink-0 bg-muted" title={`${lecturasHechas} de 15 lecturas`}>
                     <div
@@ -628,6 +700,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                                 const c = d.filas[i];
                                                 const registrada = !!f.hora;
                                                 const fuera = registrada && c.error !== null && Math.abs(c.error) > TOLERANCIA;
+                                                // Con la 1.ª lectura del rango registrada, las demás ya muestran su hora correlativa.
+                                                const primera = lecturas[k][0]?.hora;
+                                                const horaFila = f.hora || (i > 0 && primera ? horaCorrelativa(primera, i) : '');
                                                 return (
                                                     <tr key={i} className="border-b border-border/60 last:border-0">
                                                         <td className="text-center text-xs text-muted-foreground">{i + 1}</td>
@@ -647,8 +722,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                                         <td className="bg-muted/50 px-1 text-center text-sm tabular-nums text-muted-foreground">{fmt1(errPatron[r])}</td>
                                                         <td className="bg-muted/50 px-1 text-center text-sm tabular-nums">{registrada ? fmt1(c.tfp) : ''}</td>
                                                         <td className="p-1"><CeldaNum value={f.tc} disabled={!editable} onChange={(x) => setTc(k, i, x)} destacar={registrada} celda={`tc-${k}-${i}`} onNavegar={navegarCelda} /></td>
-                                                        <td className={cn('px-1 text-center text-xs tabular-nums', registrada ? 'font-medium' : 'text-muted-foreground')} title={registrada ? `TP registrada a las ${f.hora}` : 'Se marca al escribir la TP'}>
-                                                            {f.hora || '—'}
+                                                        <td className={cn('px-1 text-center text-xs tabular-nums', horaFila ? 'font-medium' : 'text-muted-foreground')}
+                                                            title={registrada ? `TP registrada a las ${f.hora}` : horaFila ? `Hora correlativa: queda a las ${horaFila} al registrar la TP` : 'Se marca al escribir la TP'}>
+                                                            {horaFila || '—'}
                                                         </td>
                                                         <td className={cn('bg-muted/50 px-1 text-center font-semibold tabular-nums', fuera && 'text-destructive')}>{registrada ? fmt1(c.error) : ''}</td>
                                                     </tr>

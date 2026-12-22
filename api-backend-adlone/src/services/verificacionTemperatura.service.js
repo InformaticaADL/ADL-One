@@ -167,14 +167,26 @@ const horaActual = () => {
     const p = partesChile();
     return `${p.hour}:${p.minute}`;
 };
-const bloquearTpRegistradas = (previas, nuevas) => {
+// «HH:MM» más n minutos (da la vuelta a medianoche).
+const sumarMinutos = (hhmm, n) => {
+    const [h, m] = String(hhmm).split(':').map(Number);
+    const t = (((h * 60 + m + n) % 1440) + 1440) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+// Hora correlativa del rango: la 1.ª lectura toma la hora real; la 2.ª a la 5.ª, la de la 1.ª más 1, 2, 3 y 4 minutos.
+// Cada rango (0, 15, 30 °C) parte de nuevo con la hora real de su 1.ª lectura.
+const horaCorrelativa = (filas, i, propia) => (i > 0 && /^\d{1,2}:\d{2}$/.test(String(filas[0]?.hora || ''))
+    ? sumarMinutos(filas[0].hora, i) : propia);
+export const bloquearTpRegistradas = (previas, nuevas) => {
     for (const r of Object.keys(nuevas)) {
-        nuevas[r] = nuevas[r].map((f, i) => {
+        const salida = [];
+        nuevas[r].forEach((f, i) => {
             const prev = previas[r]?.[i];
-            if (prev?.hora) return f.hora ? { ...f, tp: prev.tp, hora: prev.hora } : { ...f, tp: Number(r), hora: '' };
-            if (f.hora || (prev && f.tp !== prev.tp)) return { ...f, hora: f.hora || horaActual() };
-            return f;
+            if (prev?.hora) salida.push(f.hora ? { ...f, tp: prev.tp, hora: prev.hora } : { ...f, tp: Number(r), hora: '' });
+            else if (f.hora || (prev && f.tp !== prev.tp)) salida.push({ ...f, hora: horaCorrelativa(salida, i, f.hora || horaActual()) });
+            else salida.push(f);
         });
+        nuevas[r] = salida;
     }
     return nuevas;
 };
