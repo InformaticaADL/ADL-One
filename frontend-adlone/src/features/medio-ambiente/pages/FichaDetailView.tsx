@@ -1,5 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { fichaService } from '../services/ficha.service';
+import { fichaService, type OpcionEnvioFoma } from '../services/ficha.service';
+import { HistorialEnvios } from '../components/muestreo/HistorialEnvios';
+import { EditorFotos } from '../components/muestreo/EditorFotos';
+import { EditorDatos } from '../components/muestreo/EditorDatos';
 import { informeLabService, type InformeLaboratorio } from '../services/informeLab.service';
 import { InformeLaboratorioPanel } from '../components/InformeLaboratorioPanel';
 import { Button } from '@/components/ui/button';
@@ -53,6 +56,7 @@ import { SelectorPunto } from '../components/muestreo/SelectorPunto';
 import { TodosLosPuntos, clavePunto, type PuntoVisita } from '../components/muestreo/TodosLosPuntos';
 import { VisorFotos, type FotoVisor } from '../components/muestreo/VisorFotos';
 import { armarMediciones, normalizar } from '../utils/medicionesPunto';
+import { formatearCoordenadasUtm } from '../utils/coordenadasUtm';
 
 // Pestaña abierta: se recuerda en la sesión, así al recargar o volver al muestreo se sigue donde se estaba
 const CLAVE_PESTANA = 'ma-muestreo-pestana';
@@ -95,6 +99,9 @@ export const FichaDetailView = () => {
     const { hasPermission, user } = useAuth();
     const { showToast } = useToast();
     const isGemMamPm = hasPermission('GEM_REALIZADO');
+    const puedeEditarMuestreo = hasPermission('EDITAR_MUESTREO');
+    const [editorFotosAbierto, setEditorFotosAbierto] = useState(false);
+    const [editorDatosAbierto, setEditorDatosAbierto] = useState(false);
 
     const [loading, setLoading] = useState(true);
     // Ya hay un punto en pantalla: al pasar a otro no se vuelve a la pantalla de carga
@@ -116,6 +123,9 @@ export const FichaDetailView = () => {
     // El FoMa va al cliente: se muestra a quién llegará y se pide confirmar antes de enviar (igual que en ADL SAMPLING)
     const [resendPaso, setResendPaso] = useState<1 | 2>(1);
     const [fomaDest, setFomaDest] = useState<{ centro: string | null; ya_enviado: { veces: number; fecha: string | null } | null; para: string[]; cc: string[]; por_confirmar: string[] } | null>(null);
+    const [opcionesEnvio, setOpcionesEnvio] = useState<OpcionEnvioFoma[] | null>(null);
+    const [opcionesElegidas, setOpcionesElegidas] = useState<number[]>([]);
+    const [recargaEnvios, setRecargaEnvios] = useState(0);
     const [fomaYaEnviado, setFomaYaEnviado] = useState<{ veces: number; fecha: string | null } | null>(null);
     const [fomaDestCargando, setFomaDestCargando] = useState(false);
     const [resendLoading, setResendLoading] = useState(false);
@@ -230,12 +240,20 @@ export const FichaDetailView = () => {
         setResendPaso(1);
         setFomaDest(null);
         setResendModalOpen(true);
+        setOpcionesEnvio(null);
+        setOpcionesElegidas([]);
+        fichaService.getOpcionesEnvioFoma(Number(selectedFichaId), selectedCorrelativo as string)
+            .then((lista) => { setOpcionesEnvio(lista); setOpcionesElegidas(lista.map((o, i) => (o.existe ? i : -1)).filter((i) => i >= 0)); })
+            .catch(() => setOpcionesEnvio(null)); // sin la lista se envía todo, como siempre
         setFomaDestCargando(true);
         fichaService.getFomaDestinatarios(Number(selectedFichaId), selectedCorrelativo as string)
             .then(setFomaDest)
             .catch((e: any) => setResendError(e.response?.data?.message || 'No se pudieron leer los destinatarios del FoMa'))
             .finally(() => setFomaDestCargando(false));
     };
+
+    const envioParcial = !!opcionesEnvio && opcionesEnvio.length > 1 && opcionesElegidas.length < opcionesEnvio.filter((o) => o.existe).length;
+    const sinSeleccion = !!opcionesEnvio && opcionesEnvio.length > 1 && opcionesElegidas.length === 0;
 
     const handleResend = async () => {
         setResendError('');
@@ -245,8 +263,11 @@ export const FichaDetailView = () => {
                 idFicha: Number(selectedFichaId),
                 correlativo: selectedCorrelativo as string,
                 documento: selectedDocument,
+                // Solo si se eligieron algunos de los FoMa de la visita; sin esto van todos
+                idsPuntos: envioParcial && opcionesEnvio ? Array.from(new Set(opcionesElegidas.flatMap((i) => opcionesEnvio[i].ids))) : undefined,
             });
             setResendSuccess(true);
+            setRecargaEnvios((n) => n + 1);
         } catch (e: any) {
             setResendError(e.response?.data?.message || 'Error al enviar el FoMa');
             setResendPaso(1);
@@ -717,6 +738,9 @@ export const FichaDetailView = () => {
                     </div>
                 </div>
                 <div className="flex gap-2">
+                    {puedeEditarMuestreo && (
+                        <button type="button" className={BOTON} onClick={() => setEditorDatosAbierto(true)}>Corregir datos</button>
+                    )}
                     {hasPermission('FI_EXP_MC') && (
                         <button type="button" className={BOTON_PRINCIPAL} onClick={exportarPdf} title={isRechazada ? 'Atención: esta ficha fue rechazada' : undefined}>Exportar PDF</button>
                     )}
@@ -1002,7 +1026,7 @@ export const FichaDetailView = () => {
                                 <span>{isPuntual ? `Tomado a las ${fmt(ficha?.ma_muestreo_horai)}` : `Desde ${horaPunto}`}</span>
                                 {pestana === 'resultados' && (
                                     <>
-                                        {(ficha?.ma_coordenadas || ficha?.latitud) && <span className="tabular-nums">{ficha?.ma_coordenadas || `${ficha.latitud}, ${ficha.longitud}`}</span>}
+                                        {(ficha?.ma_coordenadas || ficha?.latitud) && <span className="tabular-nums">{formatearCoordenadasUtm(ficha?.ma_coordenadas) || `${ficha.latitud}, ${ficha.longitud}`}</span>}
                                         {ficha?.referencia_googlemaps && (
                                             <a href={ficha.referencia_googlemaps} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">Ver en el mapa</a>
                                         )}
@@ -1020,13 +1044,18 @@ export const FichaDetailView = () => {
                             {(modoTodos ? !todosConLimites : sinLimites) && <span className={NOTA}>Sin límites definidos</span>}
                         </div>
                         {modoTodos
-                            ? <TodosLosPuntos puntos={puntosVisita} onConLimites={setTodosConLimites} />
+                            ? <TodosLosPuntos puntos={puntosVisita} onConLimites={setTodosConLimites} onVerFotos={verFotos} />
                             : <MedicionesPunto mediciones={mediciones} todasLasFotos={todasLasFotos} onVerFotos={verFotos} />}
                     </section>
                     {!modoTodos && (
                         <div className="flex flex-wrap gap-x-16 gap-y-8 pt-2">
                             <section className="flex flex-col gap-3">
-                                <h2 className={TITULO}>Fotos del punto</h2>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <h2 className={TITULO}>Fotos del punto</h2>
+                                    {puedeEditarMuestreo && (
+                                        <button type="button" className={BOTON} onClick={() => setEditorFotosAbierto(true)}>Editar fotos</button>
+                                    )}
+                                </div>
                                 {fotosDelPunto.length > 0 ? (
                                     <div className="flex flex-wrap gap-3">
                                         {fotosDelPunto.map((f) => (
@@ -1124,6 +1153,10 @@ export const FichaDetailView = () => {
                                     </table>
                                 </div>
                             </div>
+                        )}
+
+                        {selectedFichaId && selectedCorrelativo && (
+                            <HistorialEnvios idFicha={Number(selectedFichaId)} correlativo={selectedCorrelativo as string} recargar={recargaEnvios} />
                         )}
 
                         {cadenas.length > 0 && (
@@ -1239,6 +1272,14 @@ export const FichaDetailView = () => {
                 </DialogContent>
             </Dialog>
 
+            {puedeEditarMuestreo && selectedFichaId && selectedCorrelativo && ficha && (
+                <EditorDatos abierto={editorDatosAbierto} onCerrar={() => setEditorDatosAbierto(false)} idFicha={Number(selectedFichaId)} correlativo={selectedCorrelativo as string}
+                    onGuardado={() => { recargarDocumentos(); setRecargaEnvios((n) => n + 1); }} />
+            )}
+            {puedeEditarMuestreo && selectedFichaId && selectedCorrelativo && (
+                <EditorFotos abierto={editorFotosAbierto} onCerrar={() => setEditorFotosAbierto(false)} idFicha={Number(selectedFichaId)} correlativo={selectedCorrelativo as string}
+                    onCambio={() => { recargarDocumentos(); setRecargaEnvios((n) => n + 1); }} />
+            )}
             <VisorFotos fotos={visor.fotos} indice={visor.indice} onCambiar={(i) => setVisor((v) => ({ ...v, indice: i }))} />
 
             <Dialog open={resendModalOpen} onOpenChange={setResendModalOpen}>
@@ -1282,9 +1323,29 @@ export const FichaDetailView = () => {
                                     <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
                                         <IconMailForward size={16} className="mt-0.5 shrink-0" />
                                         <span className="text-[13px]">
-                                            Este correo llega a clientes reales. Se adjuntan todos los FoMa de la visita, no solo este punto.
+                                            Este correo llega a clientes reales. {opcionesEnvio && opcionesEnvio.length > 1 ? 'Elige qué FoMa se adjuntan.' : 'Se adjuntan todos los FoMa de la visita, no solo este punto.'}
                                         </span>
                                     </div>
+
+                                    {opcionesEnvio && opcionesEnvio.length > 1 && (
+                                        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+                                            <legend className="mb-1 p-0 text-[13px] font-semibold">Qué enviar</legend>
+                                            {opcionesEnvio.map((o, i) => {
+                                                const nombre = o.todos ? 'Toda la visita' : (o.puntos.filter(Boolean).join(', ') || 'FoMa del punto');
+                                                return (
+                                                    <label key={i} className={cn('flex min-h-11 items-center gap-3 text-sm', !o.existe && 'opacity-50')}>
+                                                        <Checkbox
+                                                            checked={opcionesElegidas.includes(i)}
+                                                            disabled={!o.existe}
+                                                            onCheckedChange={(v) => setOpcionesElegidas((act) => (v ? [...act, i] : act.filter((x) => x !== i)))}
+                                                        />
+                                                        <span>{nombre}{o.enviado ? <span className={NOTA}> · ya enviado antes</span> : null}{!o.existe ? <span className={NOTA}> · falta generarlo</span> : null}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                            {sinSeleccion && <span className="text-[13px] text-destructive" role="alert">Elige al menos un FoMa para enviar.</span>}
+                                        </fieldset>
+                                    )}
 
                                     {fomaDest && fomaDest.ya_enviado && (
                                         <div className="flex items-start gap-2 rounded-lg border border-success/40 bg-success/10 p-3 text-[13px]">
@@ -1326,7 +1387,7 @@ export const FichaDetailView = () => {
                                         <Button variant="outline" onClick={() => setResendModalOpen(false)}>Cancelar</Button>
                                         <Button
                                             className="bg-success text-white hover:bg-success/90"
-                                            disabled={fomaDestCargando || !fomaDest || fomaDest.para.length === 0}
+                                            disabled={fomaDestCargando || !fomaDest || fomaDest.para.length === 0 || sinSeleccion}
                                             onClick={() => setResendPaso(2)}
                                         >
                                             <IconSend size={16} /> Continuar

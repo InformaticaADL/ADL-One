@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNumeroUtm, parseZona, utmALatLon, bandaDeLatitud, enlaceGoogleMaps, ubicacionDesdeUtm } from './utm.js';
+import { parseNumeroUtm, parseZona, utmALatLon, bandaDeLatitud, enlaceGoogleMaps, ubicacionDesdeUtm, formatearCoordenadasUtm } from './utm.js';
 
 const cerca = (a, b, tol) => Math.abs(a - b) <= tol;
 
@@ -105,4 +105,11 @@ for (const r of REFERENCIA) {
 test('el enlace de Google Maps lleva latitud y longitud con 6 decimales', () => {
     const p = ubicacionDesdeUtm({ zona: '18G', utmNorte: '5407100.532', utmEste: '671818.687' });
     assert.equal(p.enlace, 'https://www.google.com/maps?q=-41.469300,-72.942400');
+});
+
+test('formatearCoordenadasUtm muestra Norte y Este del formato guardado y deja igual lo que no es coordenada', () => {
+    assert.equal(formatearCoordenadasUtm('18G UTM 5322628E 694953S'), '18G UTM 5322628N 694953E');
+    assert.equal(formatearCoordenadasUtm('18G UTM 5.322.628E 694.953S'), '18G UTM 5.322.628N 694.953E');
+    assert.equal(formatearCoordenadasUtm('No Aplica'), 'No Aplica');
+    assert.equal(formatearCoordenadasUtm(null), '');
 });

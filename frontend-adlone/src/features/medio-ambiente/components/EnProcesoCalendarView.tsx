@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import apiClient from '../../../config/axios.config';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -223,6 +224,9 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
     const [detailFichaId, setDetailFichaId] = useState<number | null>(null);
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+    // Al cancelar el último punto activo de una visita: aviso para generar y enviar el FoMa de cancelación.
+    const [avisoFoma, setAvisoFoma] = useState<{ lote: string } | null>(null);
+    const [generandoFoma, setGenerandoFoma] = useState(false);
     const [queHacer, setQueHacer] = useState<'muestreo' | 'visita' | null>(null); // pregunta previa a quitar o cancelar
     const [showQuitarAsig, setShowQuitarAsig] = useState(false);
     // Visita (varios puntos del mismo grupo, día y servicio) abierta como un todo, y sus acciones.
@@ -240,6 +244,7 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
     const [cancellationReasons, setCancellationReasons] = useState<any[]>([]);
     const [selectedReasonId, setSelectedReasonId] = useState<number | ''>('');
     // Otros puntos de la misma visita que se pueden cancelar junto con este muestreo.
+    const [cargandoPreviaFoma, setCargandoPreviaFoma] = useState(false);
     const [puntosVisita, setPuntosVisita] = useState<{ id_agenda: number; id_ficha: number; punto: string | null }[]>([]);
     const [puntosACancelar, setPuntosACancelar] = useState<Set<number>>(new Set());
     const [isSavingEvent, setIsSavingEvent] = useState(false);
@@ -1951,6 +1956,29 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setShowCancelConfirm(false)}>No, Volver</Button>
                         <Button
+                            variant="outline"
+                            disabled={!cancelReason.trim() || !selectedReasonId || isSavingEvent || cargandoPreviaFoma}
+                            title="Muestra cómo quedaría el FoMa de la visita con estos puntos cancelados. No cancela nada."
+                            onClick={async () => {
+                                if (!selectedEvent) return;
+                                setCargandoPreviaFoma(true);
+                                try {
+                                    const motivo = cancellationOptions.find((o: { value: string; label: string }) => o.value === String(selectedReasonId))?.label || '';
+                                    const r = await fichaService.vistaPreviaFomaCancelacion({
+                                        idAgenda: selectedEvent.id_agenda, cancelar: [selectedEvent.id_agenda, ...puntosACancelar], motivo, observacion: cancelReason.trim(),
+                                    });
+                                    const bytes = Uint8Array.from(atob(r.pdf_base64), (c) => c.charCodeAt(0));
+                                    window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
+                                } catch (err: any) {
+                                    showToast({ type: 'warning', message: err?.response?.data?.message || 'No se pudo preparar la vista previa del FoMa.' });
+                                } finally {
+                                    setCargandoPreviaFoma(false);
+                                }
+                            }}
+                        >
+                            {cargandoPreviaFoma ? 'Preparando…' : 'Ver FoMa provisional'}
+                        </Button>
+                        <Button
                             variant="destructive"
                             disabled={!cancelReason.trim() || !selectedReasonId || isSavingEvent}
                             onClick={async () => {
@@ -1978,6 +2006,15 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                                     setSelectedReasonId('');
                                     setSelectedEvent(null);
                                     loadData();
+                                    // ¿Quedó la visita sin puntos activos? Entonces corresponde un FoMa de cancelación: se ofrece generarlo ahora.
+                                    try {
+                                        const lista = (await apiClient.get(`/api/fichas/agenda/${selectedEvent.id_agenda}/cancelaciones`)).data?.data ?? [];
+                                        const vigente = lista.find((c: { deshecha_en: string | null }) => !c.deshecha_en);
+                                        if (vigente) {
+                                            const est = (await apiClient.get(`/api/fichas/cancelaciones/${vigente.lote}/foma`)).data?.data;
+                                            if (est?.requiere && !est.enviado) setAvisoFoma({ lote: vigente.lote });
+                                        }
+                                    } catch { /* sin el aviso, el FoMa se genera desde la ficha como siempre */ }
                                 } catch (err) {
                                     console.error(err);
                                     showToast({ type: 'error', message: 'Error al cancelar.' });
@@ -1988,6 +2025,43 @@ export const EnProcesoCalendarView: React.FC<Props> = ({ onBackToMenu }) => {
                         >
                             {isSavingEvent && <div className="h-4 w-4 animate-spin rounded-full border-2 border-destructive-foreground border-t-transparent" />}
                             Sí, Cancelar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={avisoFoma !== null} onOpenChange={(abierto) => { if (!abierto && !generandoFoma) setAvisoFoma(null); }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>La visita quedó sin puntos activos</DialogTitle>
+                    </DialogHeader>
+                    <p className="text-[13px]">
+                        El cliente recibe un FoMa que deja constancia de que el muestreo no se realizó. Como se cancela desde la oficina, sale sin firmas.
+                        ¿Generarlo y enviarlo ahora?
+                    </p>
+                    <DialogFooter>
+                        <Button variant="outline" disabled={generandoFoma} onClick={() => setAvisoFoma(null)}>Después</Button>
+                        <Button
+                            disabled={generandoFoma}
+                            onClick={async () => {
+                                if (!avisoFoma) return;
+                                setGenerandoFoma(true);
+                                try {
+                                    const r = await apiClient.post(`/api/fichas/cancelaciones/${avisoFoma.lote}/foma`, {});
+                                    const d = r.data?.data;
+                                    showToast(d?.enviado
+                                        ? { type: 'success', message: 'FoMa de cancelación enviado al cliente.' }
+                                        : { type: 'info', message: d?.motivo || 'FoMa de cancelación generado, no se envió.' });
+                                    setAvisoFoma(null);
+                                } catch (e) {
+                                    const mensaje = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
+                                    showToast({ type: 'error', message: mensaje || 'No se pudo generar el FoMa de la cancelación. Puede hacerlo desde la ficha.' });
+                                } finally {
+                                    setGenerandoFoma(false);
+                                }
+                            }}
+                        >
+                            {generandoFoma ? 'Enviando…' : 'Generar y enviar'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

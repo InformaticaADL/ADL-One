@@ -8,6 +8,7 @@ import apiClient from '../../../config/axios.config';
 
 interface Cancelacion {
     id_cancelacion: number;
+    lote: string;
     origen: 'APP' | 'ADL';
     nombre_usuario: string | null;
     observacion: string | null;
@@ -18,6 +19,15 @@ interface Cancelacion {
     fotos: { id_foto: number; nombre_archivo: string }[];
 }
 
+interface EstadoFoma {
+    requiere: boolean;
+    firmado: boolean;
+    folio: number | null;
+    enviado: boolean;
+    enviado_a: string[];
+    origen: 'terreno' | 'oficina' | null;
+}
+
 const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 interface Props {
@@ -25,6 +35,81 @@ interface Props {
     /** Se llama después de reactivar, para recargar la vista. */
     onReactivado?: () => void;
 }
+
+/** FoMa de la visita cancelada: hace falta cuando la visita quedó sin ningún punto activo. Desde la oficina sale sin firmas. */
+const FomaCancelacion: React.FC<{ lote: string }> = ({ lote }) => {
+    const { showToast } = useToast();
+    const [estado, setEstado] = useState<EstadoFoma | null>(null);
+    const [error, setError] = useState(false);
+    const [trabajando, setTrabajando] = useState(false);
+    const [version, setVersion] = useState(0);
+
+    useEffect(() => {
+        let activo = true;
+        setError(false);
+        apiClient.get(`/api/fichas/cancelaciones/${lote}/foma`)
+            .then((r) => { if (activo) setEstado(r.data?.data ?? null); })
+            .catch(() => { if (activo) setError(true); });
+        return () => { activo = false; };
+    }, [lote, version]);
+
+    const generar = async () => {
+        setTrabajando(true);
+        try {
+            const r = await apiClient.post(`/api/fichas/cancelaciones/${lote}/foma`, {});
+            const d = r.data?.data;
+            if (d?.enviado) showToast({ type: 'success', message: 'FoMa de cancelación enviado al cliente.' });
+            else showToast({ type: 'info', message: d?.motivo || 'FoMa de cancelación generado, no se envió.' });
+            setVersion((v) => v + 1);
+        } catch (e) {
+            const mensaje = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
+            showToast({ type: 'error', message: mensaje || 'No se pudo generar el FoMa de la cancelación.' });
+        } finally {
+            setTrabajando(false);
+        }
+    };
+
+    const verPdf = async () => {
+        try {
+            const r = await apiClient.get(`/api/fichas/cancelaciones/${lote}/foma/pdf`, { responseType: 'blob' });
+            const url = URL.createObjectURL(r.data);
+            window.open(url, '_blank', 'noopener');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch {
+            showToast({ type: 'error', message: 'No se pudo abrir el FoMa de la cancelación.' });
+        }
+    };
+
+    if (error) return <p role="alert" className="text-[13px] text-destructive">No se pudo consultar el FoMa de la cancelación.</p>;
+    if (!estado || !estado.requiere) return null;
+
+    return (
+        <div className="rounded-md border p-3 text-[13px]">
+            <div className="font-semibold">FoMa de la cancelación{estado.folio ? ` · Folio ${estado.folio}` : ''}</div>
+            {!estado.firmado && (
+                <p className="mt-1 text-muted-foreground">
+                    La visita quedó sin puntos activos, así que el cliente recibe un FoMa que deja constancia de que no se realizó. Como se cancela desde la oficina, sale sin firmas.
+                </p>
+            )}
+            {estado.firmado && (
+                <p className="mt-1 text-muted-foreground">
+                    {estado.origen === 'terreno' ? 'Firmado en terreno por el muestreador. ' : 'Generado desde la oficina, sin firmas. '}
+                    {estado.enviado ? `Enviado a ${estado.enviado_a.join(', ')}.` : 'Aún no se envió al cliente.'}
+                </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+                {estado.firmado && <Button variant="outline" size="sm" onClick={verPdf}>Ver FoMa</Button>}
+                {!estado.enviado && (
+                    <ProtectedContent permission="MA_CALENDARIO_CANCELAR">
+                        <Button size="sm" disabled={trabajando} onClick={generar}>
+                            {trabajando ? 'Enviando…' : estado.firmado ? 'Enviar al cliente' : 'Generar y enviar al cliente'}
+                        </Button>
+                    </ProtectedContent>
+                )}
+            </div>
+        </div>
+    );
+};
 
 export const CancelacionesMuestreo: React.FC<Props> = ({ idAgenda, onReactivado }) => {
     const { showToast } = useToast();
@@ -96,6 +181,7 @@ export const CancelacionesMuestreo: React.FC<Props> = ({ idAgenda, onReactivado 
                     {c.deshecha_en && <div className="mt-1 text-muted-foreground">Deshecha por {c.deshecha_por || 'sin nombre'} el {fechaHora(c.deshecha_en)}</div>}
                 </div>
             ))}
+            {vigente && <FomaCancelacion lote={vigente.lote} />}
             {vigente && (
                 <ProtectedContent permission="MA_CALENDARIO_CANCELAR">
                     {confirmando ? (

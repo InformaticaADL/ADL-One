@@ -103,3 +103,15 @@ export function ubicacionDesdeUtm({ zona, utmNorte, utmEste } = {}) {
     if (!p) return null;
     return { lat: p.lat, lon: p.lon, enlace: enlaceGoogleMaps(p.lat, p.lon), banda: bandaDeLatitud(p.lat), alReves };
 }
+
+/**
+ * Las fichas guardan la ubicación como «<zona> UTM <norte>E <este>S» (formato antiguo: la «E» y la «S» son solo separadores; el primer número
+ * es el UTM Norte y el segundo el UTM Este). Para mostrarla en documentos: «<zona> UTM <norte>N <este>E». Lo que no calza (por ejemplo
+ * «No aplica» o solo la zona) se devuelve igual.
+ */
+export function formatearCoordenadasUtm(texto) {
+    const s = String(texto ?? '');
+    const m = s.match(/^\s*(.*?)\s*UTM\s+([\d.,]+)\s*E\s+([\d.,]+)\s*S\s*$/i);
+    if (!m) return s;
+    return `${m[1] ? `${m[1]} ` : ''}UTM ${m[2]}N ${m[3]}E`;
+}

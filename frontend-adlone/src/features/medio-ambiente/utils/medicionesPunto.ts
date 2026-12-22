@@ -45,7 +45,7 @@ export interface DatosPunto {
     ficha: Record<string, any>;
     analisis?: Analisis[];
     equipos?: Equipo[];
-    media?: { fotos_medicion?: Array<{ ruta: string; parametro: string; fase: string | null }> } | null;
+    media?: { ma_fotografia?: string | null; fotos_medicion?: Array<{ ruta: string; parametro: string; fase: string | null }> } | null;
     documentos?: { historial?: Historial[] } | null;
 }
 
@@ -190,4 +190,18 @@ export function armarMediciones(datos: DatosPunto): { mediciones: Medicion[]; ot
     mediciones.sort((x, y) => orden(x) - orden(y));
     const otrasFotos = fotos.filter((f) => !usadas.has(f.ruta)).map((f) => ({ ruta: f.ruta, etiqueta: f.parametro }));
     return { mediciones, otrasFotos };
+}
+
+/** Todas las fotos de un punto, en el orden de la vista del punto: primero las de cada medición y luego las del punto (instalación/retiro o «muestreo»). */
+export function fotosDelPuntoDe(datos: DatosPunto): Array<{ ruta: string; etiqueta: string }> {
+    const { mediciones, otrasFotos } = armarMediciones(datos);
+    const puntual = normalizar(datos.ficha?.tipo_fichaingresoservicio) === 'puntual';
+    const rutas = String(datos.media?.ma_fotografia || '').split(';').filter(Boolean);
+    const esInstalacion = (p: string) => p.toLowerCase().includes('instalacion') || /_muestreo\.[a-z0-9]+$/i.test(p);
+    const esRetiro = (p: string) => p.toLowerCase().includes('retiro');
+    const unicas = (l: string[]) => l.filter((p, i) => l.indexOf(p) === i);
+    const generales = puntual
+        ? unicas(rutas.filter((p) => esInstalacion(p) || esRetiro(p))).map((ruta) => ({ ruta, etiqueta: 'Foto del punto' }))
+        : [...rutas.filter(esInstalacion).map((ruta) => ({ ruta, etiqueta: 'Instalación' })), ...rutas.filter(esRetiro).map((ruta) => ({ ruta, etiqueta: 'Retiro' }))];
+    return [...mediciones.flatMap((m) => m.fotos), ...generales, ...otrasFotos];
 }

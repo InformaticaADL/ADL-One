@@ -1,4 +1,5 @@
 import express from 'express';
+import multer from 'multer';
 import fichaController from '../controllers/ficha.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { protectInternalService } from '../middlewares/protectInternalService.js';
@@ -36,6 +37,9 @@ router.post('/:id/approve-visita/tecnica', authenticate, verifyPermission('FI_AP
 router.post('/:id/approve-visita/coordinacion', authenticate, verifyPermission('FI_APROBAR_COO'), validateRequest(fichaValidationSchemas.approveCoordinacion), (req, res) => fichaController.aprobarVisita(Object.assign(req, { params: { ...req.params, etapa: 'coordinacion' } }), res));
 router.get('/agenda/:idAgenda/cancelaciones', authenticate, fichaController.cancelacionesDeAgenda);
 router.get('/cancelaciones/foto/:idFoto', authenticate, fichaController.fotoDeCancelacion);
+router.get('/cancelaciones/:lote/foma', authenticate, fichaController.estadoFomaCancelacion);
+router.post('/cancelaciones/:lote/foma', authenticate, verifyPermission('MA_CALENDARIO_CANCELAR'), fichaController.generarFomaCancelacion);
+router.get('/cancelaciones/:lote/foma/pdf', authenticate, fichaController.pdfFomaCancelacion);
 router.post('/agenda/:idAgenda/reactivar', authenticate, verifyPermission('MA_CALENDARIO_CANCELAR'), fichaController.reactivarMuestreo);
 router.post('/:id/cancelar-visita', authenticate, verifyPermission(['FI_EDITAR', 'MA_CALENDARIO_CANCELAR']), fichaController.cancelarVisita);
 router.post('/:id/quitar-puntos', authenticate, verifyPermission('FI_EDITAR'), fichaController.quitarPuntosVisita);
@@ -52,14 +56,25 @@ router.post('/:id/reject', authenticate, verifyPermission('FI_RECHAZAR_TEC'), va
 router.post('/:id/approve-coordinacion', authenticate, verifyPermission('FI_APROBAR_COO'), validateRequest(fichaValidationSchemas.approveCoordinacion), fichaController.approveCoordinacion);
 router.post('/:id/review-coordinacion', authenticate, verifyPermission('FI_RECHAZAR_COO'), validateRequest(fichaValidationSchemas.reviewCoordinacion), fichaController.reviewCoordinacion);
 router.post('/batch-agenda', authenticate, verifyPermission(['FI_GEST_ASIG', 'MA_RUTA_CREAR']), validateRequest(fichaValidationSchemas.batchUpdateAgenda), fichaController.batchUpdateAgenda);
+router.post('/foma-vista-previa', authenticate, verifyPermission('MA_CALENDARIO_CANCELAR'), fichaController.vistaPreviaFomaCancelacion);
 router.post('/cancel-sampling', authenticate, verifyPermission('MA_CALENDARIO_CANCELAR'), fichaController.cancelSampling);
 router.post('/:id/cancel-ficha', authenticate, verifyPermission(['FI_EDITAR', 'MA_CALENDARIO_CANCELAR']), fichaController.cancelFicha);
 router.post('/unassign-agenda', authenticate, verifyPermission(['FI_GEST_ASIG', 'MA_CALENDARIO_CANCELAR']), fichaController.unassignAgenda);
 router.post('/enviar-documento-manual', authenticate, fichaController.enviarDocumentoManual);
 router.get('/foma-destinatarios', authenticate, fichaController.getFomaDestinatarios);
+router.get('/foma-opciones-envio', authenticate, fichaController.getOpcionesEnvioFoma);
+router.get('/historial-envios', authenticate, fichaController.getHistorialEnvios);
+// Edición de datos y fotos de un muestreo: solo con el permiso EDITAR_MUESTREO (administradores). Las fotos no van al cliente: no hay enmienda.
+const subidaFoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
+router.get('/fotos-edicion', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.getFotosEdicion);
+router.post('/fotos-edicion/agregar', authenticate, verifyPermission('EDITAR_MUESTREO'), subidaFoto.single('foto'), fichaController.agregarFotoEdicion);
+router.post('/fotos-edicion/reemplazar', authenticate, verifyPermission('EDITAR_MUESTREO'), subidaFoto.single('foto'), fichaController.reemplazarFotoEdicion);
+router.post('/fotos-edicion/quitar', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.quitarFotoEdicion);
+router.post('/fotos-edicion/mover', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.moverFotoEdicion);
 router.get('/enmienda-estado', authenticate, fichaController.getEstadoEnmienda);
-router.post('/enmendar', authenticate, fichaController.enmendarMuestreo);
-router.post('/enmienda-borrador', authenticate, fichaController.borradorEnmienda);
+router.get('/visita-edicion', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.getVisitaEdicion);
+router.post('/enmendar', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.enmendarMuestreo);
+router.post('/enmienda-borrador', authenticate, verifyPermission('EDITAR_MUESTREO'), fichaController.borradorEnmienda);
 router.post('/regenerar-documentos', authenticate, fichaController.regenerarDocumentos);
 router.get('/cadena-opciones', authenticate, fichaController.getCadenasOpciones);
 router.post('/cadena-generar', authenticate, fichaController.generarCadena);

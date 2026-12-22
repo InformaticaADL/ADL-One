@@ -16,7 +16,7 @@ import path from 'path';
 import PDFDocument from 'pdfkit-table';
 import ExcelJS from 'exceljs';
 import { getTransporter } from '../config/mailer.js';
-import { ubicacionDesdeUtm } from '../utils/utm.js';
+import { ubicacionDesdeUtm, formatearCoordenadasUtm } from '../utils/utm.js';
 import { resolverGoogleMapsLink } from '../utils/resolverGoogleMapsLink.js';
 import { sqlAnalisisVigentes, sqlQuitarSobrantes, muestreoSinEmpezar, tieneCopiaDeAnalisis, sqlMuestreosDeLaFicha, sqlBorrarCopiaSinResultado, sqlInsertarVigentes } from '../utils/analisisDelMuestreo.js';
 import { sumarIndicacion, completarHistorial, LARGO_INDICACION } from '../utils/indicacionMuestreador.js';
@@ -5516,7 +5516,7 @@ class FichaIngresoService {
         addTwoColumnDetail('Objetivo Muestreo', ficha.nombre_objetivomuestreo_ma, 'Instrumento Ambiental', ficha.instrumento_ambiental);
         addTwoColumnDetail('¿Es ETFA?', ficha.etfa === 'S' || ficha.etfa === true ? 'Sí' : 'No', 'Inspector Ambiental', ficha.agenda?.nombre_inspector || '-');
         addTwoColumnDetail('Componente Ambiental', ficha.nombre_tipomuestra_ma || ficha.nombre_tipomuestra, 'Sub Área', ficha.nombre_subarea);
-        addTwoColumnDetail('Punto Muestreo', ficha.ma_punto_muestreo, 'Zona / Coordenadas', ficha.ma_coordenadas);
+        addTwoColumnDetail('Punto Muestreo', ficha.ma_punto_muestreo, 'Zona / Coordenadas', formatearCoordenadasUtm(ficha.ma_coordenadas));
 
         // --- MUESTREO Y PLANIFICACION ---
         addSectionTitle('Detalles de Muestreo y Planificación');
@@ -6682,6 +6682,47 @@ class FichaIngresoService {
         return body;
     }
 
+    /** Igual que _llamarAppMam pero enviando un archivo (multipart): `campos` son los datos y `archivo` { buffer, nombre, tipo }. */
+    async _subirArchivoAppMam(ruta, { campos = {}, archivo }) {
+        const baseUrl = process.env.APP_MAM_API_URL;
+        if (!baseUrl || !process.env.INTERNAL_API_KEY) throw new Error('No está configurada la conexión con ADL SAMPLING (APP_MAM_API_URL / INTERNAL_API_KEY).');
+        const form = new FormData();
+        for (const [k, v] of Object.entries(campos)) if (v !== undefined && v !== null) form.append(k, String(v));
+        form.append('foto', new Blob([archivo.buffer], { type: archivo.tipo || 'image/jpeg' }), archivo.nombre || 'foto.jpg');
+        const r = await fetch(`${baseUrl}${ruta}`, { method: 'POST', headers: { 'x-internal-key': process.env.INTERNAL_API_KEY }, body: form, signal: AbortSignal.timeout(120000) });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            const e = new Error(body.message || `ADL SAMPLING respondió HTTP ${r.status}`);
+            e.statusCode = [400, 404, 409].includes(r.status) ? r.status : 502;
+            throw e;
+        }
+        return body;
+    }
+
+    // Edición de fotos de un muestreo (solo con el permiso EDITAR_MUESTREO). La lógica vive en ADL SAMPLING; las fotos no van al cliente, así que no hay enmienda.
+    _usuarioDe(user) { return (user && (user.nombre || user.name || user.username || user.email)) || 'ADL ONE'; }
+
+    async getFotosEdicion({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/fotos-visita', { consulta: { id_agendamam: idAgenda } });
+    }
+
+    async agregarFotoEdicion({ idAgendamam, fase, archivo, user }) {
+        return this._subirArchivoAppMam('/ficha/interno/foto-agregar', { campos: { id_agendamam: idAgendamam, fase, usuario: this._usuarioDe(user) }, archivo });
+    }
+
+    async reemplazarFotoEdicion({ idAgendamam, nombre, archivo, user }) {
+        return this._subirArchivoAppMam('/ficha/interno/foto-reemplazar', { campos: { id_agendamam: idAgendamam, nombre, usuario: this._usuarioDe(user) }, archivo });
+    }
+
+    async quitarFotoEdicion({ idAgendamam, nombre, user }) {
+        return this._llamarAppMam('/ficha/interno/foto-quitar', { metodo: 'POST', cuerpo: { id_agendamam: idAgendamam, nombre, usuario: this._usuarioDe(user) } });
+    }
+
+    async moverFotoEdicion({ idAgendamam, nombre, idAgendamamDestino, user }) {
+        return this._llamarAppMam('/ficha/interno/foto-mover', { metodo: 'POST', cuerpo: { id_agendamam: idAgendamam, nombre, id_agendamam_destino: idAgendamamDestino, usuario: this._usuarioDe(user) } });
+    }
+
     // Id de agenda (id_agendamam) de un muestreo a partir de su ficha y correlativo.
     async _idAgendaDe(idFicha, correlativo) {
         const pool = await getConnection();
@@ -6700,19 +6741,31 @@ class FichaIngresoService {
         return this._llamarAppMam('/ficha/interno/enmienda-estado', { consulta: { id_agendamam: idAgenda } });
     }
 
-    async enmendarMuestreo({ idFicha, correlativo, motivo, cambios, tecnicas, user }) {
+    /** Todo lo que ingresó el muestreador en cada punto de la visita (valores, coordenadas, equipos, termómetro y parámetros de terreno), para corregirlo punto por punto. */
+    async getVisitaEdicion({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/enmienda-visita', { consulta: { id_agendamam: idAgenda } });
+    }
+
+    /** El FoMa de la visita como quedaría si se cancelan esos puntos (PDF en base64), sin cancelar nada. */
+    async vistaPreviaFomaCancelacion({ idAgenda, cancelar, motivo, observacion, user }) {
+        const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL';
+        return this._llamarAppMam('/ficha/interno/foma-vista-previa', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, cancelar, motivo, observacion, usuario } });
+    }
+
+    async enmendarMuestreo({ idFicha, correlativo, motivo, cambios, tecnicas, coordenadas, user }) {
         const idAgenda = await this._idAgendaDe(idFicha, correlativo);
         const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL';
-        const r = await this._llamarAppMam('/ficha/interno/enmendar', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, usuario } });
+        const r = await this._llamarAppMam('/ficha/interno/enmendar', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, coordenadas, usuario } });
         logger.info(`Enmienda ${r.enmienda && r.enmienda.numero} de la agenda ${idAgenda} hecha desde ADL ONE por ${usuario}`);
         return r;
     }
 
     /** El FoMa real (PDF en base64) como quedaría con la enmienda, sin guardar nada. */
-    async borradorEnmienda({ idFicha, correlativo, motivo, cambios, tecnicas, user }) {
+    async borradorEnmienda({ idFicha, correlativo, motivo, cambios, tecnicas, coordenadas, user }) {
         const idAgenda = await this._idAgendaDe(idFicha, correlativo);
         const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL';
-        return this._llamarAppMam('/ficha/interno/enmienda-borrador', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, usuario } });
+        return this._llamarAppMam('/ficha/interno/enmienda-borrador', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, motivo, cambios, tecnicas, coordenadas, usuario } });
     }
 
     /** A quién irá el FoMa de un muestreo: contacto de empresa, contactos confirmados del centro y copia interna. */
@@ -6727,16 +6780,30 @@ class FichaIngresoService {
      * La cadena de custodia no se envía por correo.
      */
     async enviarDocumentosManual(data) {
-        const { idFicha, correlativo, documento, user } = data;
+        const { idFicha, correlativo, documento, user, idsPuntos } = data;
         if (!documento || documento.tipo !== 'FoMa') {
             const e = new Error('Solo el FoMa se envía por correo. La cadena de custodia se puede ver y descargar.');
             e.statusCode = 400;
             throw e;
         }
         const idAgenda = await this._idAgendaDe(idFicha, correlativo);
-        const r = await this._llamarAppMam('/ficha/interno/enviar-foma', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda } });
+        const usuario = (user && (user.nombre || user.name || user.username || user.email)) || 'ADL ONE';
+        const ids = Array.isArray(idsPuntos) ? idsPuntos.map(Number).filter(Boolean) : [];
+        const r = await this._llamarAppMam('/ficha/interno/enviar-foma', { metodo: 'POST', cuerpo: { id_agendamam: idAgenda, usuario, ids_puntos: ids.length ? ids : undefined } });
         logger.info(`FoMa de la agenda ${idAgenda} enviado desde ADL ONE por ${user && (user.username || user.email || user.id)} a ${r.enviado_a}`);
         return { success: true, message: 'FoMa enviado al cliente.', enviado_a: r.enviado_a };
+    }
+
+    /** Qué FoMa tiene la visita de este muestreo (uno por punto o el de toda la visita) y si ya se enviaron: para elegir cuáles enviar. */
+    async getOpcionesEnvioFoma({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/opciones-envio-foma', { consulta: { id_agendamam: idAgenda } });
+    }
+
+    /** Historial de envíos al cliente y de cambios posteriores a la subida de la visita de este muestreo. */
+    async getHistorialEnvios({ idFicha, correlativo }) {
+        const idAgenda = await this._idAgendaDe(idFicha, correlativo);
+        return this._llamarAppMam('/ficha/interno/historial-envios', { consulta: { id_agendamam: idAgenda } });
     }
 
     // Cadenas de custodia a pedido (laboratorio y formato): la regla y los PDF son los de ADL SAMPLING.

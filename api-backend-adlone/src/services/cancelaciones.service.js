@@ -96,3 +96,37 @@ export const reactivarMuestreo = async (idAgenda, user) => {
         throw error;
     }
 };
+
+// ── FoMa de una visita cancelada desde la oficina ──
+// El documento (formulario tachado, sin firmas, con folio) lo arma y lo envía ADL SAMPLING (api-app-mam) con la clave de servicio; aquí solo se llama.
+const LOTE = /^[0-9a-f-]{36}$/i;
+const validarLote = (lote) => {
+    if (!LOTE.test(String(lote || ''))) throw Object.assign(new Error('Cancelación no válida.'), { statusCode: 400 });
+    return String(lote);
+};
+const llamarMam = async (ruta, { metodo = 'GET', cuerpo, binario = false } = {}) => {
+    const baseUrl = process.env.APP_MAM_API_URL;
+    if (!baseUrl || !process.env.INTERNAL_API_KEY) throw new Error('No está configurada la conexión con ADL SAMPLING (APP_MAM_API_URL / INTERNAL_API_KEY).');
+    const r = await fetch(`${baseUrl}${ruta}`, {
+        method: metodo,
+        headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_KEY },
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+        signal: AbortSignal.timeout(120000),
+    });
+    if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw Object.assign(new Error(body.message || `ADL SAMPLING respondió HTTP ${r.status}`), { statusCode: [400, 404, 409].includes(r.status) ? r.status : 502 });
+    }
+    return binario ? Buffer.from(await r.arrayBuffer()) : r.json();
+};
+
+/** Si la cancelación necesita FoMa, si ya se generó (folio) y a quién se envió. */
+export const estadoFomaCancelacion = (lote) => llamarMam(`/cancelaciones/interno/lote/${validarLote(lote)}`);
+
+/** Genera el FoMa sin firmas y lo envía a los contactos del cliente (igual que el FoMa de un muestreo normal). */
+export const generarFomaCancelacion = async (lote, user, { enviar = true } = {}) => {
+    const r = await llamarMam(`/cancelaciones/interno/lote/${validarLote(lote)}/foma`, { metodo: 'POST', cuerpo: { enviar } });
+    return r;
+};
+
+export const pdfFomaCancelacion = (lote) => llamarMam(`/cancelaciones/interno/lote/${validarLote(lote)}/pdf`, { binario: true });

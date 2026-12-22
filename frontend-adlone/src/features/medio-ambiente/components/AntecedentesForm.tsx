@@ -1392,16 +1392,18 @@ export const AntecedentesForm = forwardRef<AntecedentesFormHandle, {
                     />
                     <TextInput
                         size="sm"
-                        label={<FieldLabel label="UTM Norte" help="Coordenada Norte en sistema de coordenadas UTM. Es el valor de latitud expresado en metros. Ejemplo: 5837000. Debe ser un número de 7 dígitos aproximadamente." />}
-                        value={utmNorte}
-                        onChange={(e: any) => { setUtmNorte(e.target.value); markDirty('utmNorte'); autoRef(zona, e.target.value, utmEste); }}
+                        label={<FieldLabel label="UTM Este (E)" help="Coordenada Este en sistema UTM. Es el valor de longitud expresado en metros. Ejemplo: 672000. Debe ser un número de 6 dígitos aproximadamente. Se escribe solo el número; la letra E va al final y se agrega sola." />}
+                        value={utmEste}
+                        onChange={(e: any) => { setUtmEste(e.target.value); markDirty('utmEste'); autoRef(zona, utmNorte, e.target.value); }}
+                        rightSection={<span className="text-xs font-semibold text-muted-foreground">E</span>}
                         disabled={!zona || isNoAplicaValue(zona, zonasUTMData)}
                     />
                     <TextInput
                         size="sm"
-                        label={<FieldLabel label="UTM Este" help="Coordenada Este en sistema UTM. Es el valor de longitud expresado en metros. Ejemplo: 672000. Debe ser un número de 6 dígitos aproximadamente." />}
-                        value={utmEste}
-                        onChange={(e: any) => { setUtmEste(e.target.value); markDirty('utmEste'); autoRef(zona, utmNorte, e.target.value); }}
+                        label={<FieldLabel label="UTM Norte (N)" help="Coordenada Norte en sistema de coordenadas UTM. Es el valor de latitud expresado en metros. Ejemplo: 5837000. Debe ser un número de 7 dígitos aproximadamente. Se escribe solo el número; la letra N va al final y se agrega sola." />}
+                        value={utmNorte}
+                        onChange={(e: any) => { setUtmNorte(e.target.value); markDirty('utmNorte'); autoRef(zona, e.target.value, utmEste); }}
+                        rightSection={<span className="text-xs font-semibold text-muted-foreground">N</span>}
                         disabled={!zona || isNoAplicaValue(zona, zonasUTMData)}
                     />
                     </>)}

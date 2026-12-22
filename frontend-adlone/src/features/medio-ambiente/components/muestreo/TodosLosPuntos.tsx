@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import apiClient from '../../../../config/axios.config';
-import { armarMediciones, type Medicion } from '../../utils/medicionesPunto';
+import { armarMediciones, fotosDelPuntoDe, type Medicion } from '../../utils/medicionesPunto';
+import type { FotoVisor } from './VisorFotos';
 import { TABLA, TABLA_CAJA, TD, TH, TH_FILA } from './estilos';
 
 export interface PuntoVisita { idFicha: number; correlativo: string; nombre: string; hora: string | null; pendiente: boolean }
@@ -10,13 +11,15 @@ interface Props {
     puntos: PuntoVisita[];
     /** Avisa si alguna medición de la visita tiene límite, para el texto del encabezado. */
     onConLimites?: (conLimites: boolean) => void;
+    /** Abre el visor de fotos con la lista de fotos de un punto, en la foto indicada. */
+    onVerFotos?: (fotos: FotoVisor[], indice: number) => void;
 }
 
-type Fila = { mediciones: Medicion[] } | 'error';
+type Fila = { mediciones: Medicion[]; fotos: FotoVisor[] } | 'error';
 export const clavePunto = (p: { idFicha: number; correlativo: string }) => `${p.idFicha}|${p.correlativo}`;
 
 /** Toda la visita en una tabla: una fila por medición y una columna por punto. En rojo, lo fuera de norma. */
-export function TodosLosPuntos({ puntos, onConLimites }: Props) {
+export function TodosLosPuntos({ puntos, onConLimites, onVerFotos }: Props) {
     const [filas, setFilas] = useState<Record<string, Fila>>({});
     const [intento, setIntento] = useState(0);
     const ejecutados = puntos.filter((p) => !p.pendiente);
@@ -28,8 +31,10 @@ export function TodosLosPuntos({ puntos, onConLimites }: Props) {
         ejecutados.forEach((p) => {
             apiClient.get(`/api/fichas/${p.idFicha}/execution-detail`, { params: { correlativo: p.correlativo } })
                 .then((r) => {
-                    const { mediciones } = armarMediciones(r.data.data || r.data);
-                    if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: { mediciones } }));
+                    const datos = r.data.data || r.data;
+                    const { mediciones } = armarMediciones(datos);
+                    const fotos = fotosDelPuntoDe(datos);
+                    if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: { mediciones, fotos } }));
                 })
                 .catch(() => { if (vigente) setFilas((prev) => ({ ...prev, [clavePunto(p)]: 'error' })); });
         });
@@ -94,6 +99,32 @@ export function TodosLosPuntos({ puntos, onConLimites }: Props) {
                     </tbody>
                 </table>
             </div>
+            <FotosDeLaVisita puntos={puntos} datosDe={datosDe} cargando={cargando} onVerFotos={onVerFotos} />
         </div>
+    );
+}
+
+/** Las fotos de cada punto de la visita, juntas bajo la tabla; cada foto se amplía en el visor con las demás de su punto. */
+function FotosDeLaVisita({ puntos, datosDe, cargando, onVerFotos }: { puntos: PuntoVisita[]; datosDe: (p: PuntoVisita) => { fotos: FotoVisor[] } | null; cargando: boolean; onVerFotos?: Props['onVerFotos'] }) {
+    const grupos = puntos.map((p) => ({ p, fotos: datosDe(p)?.fotos ?? [] })).filter((g) => g.fotos.length > 0);
+    if (grupos.length === 0) return cargando ? null : <section className="flex flex-col gap-3"><h2 className="m-0 text-base font-semibold">Fotos de la visita</h2><p className="m-0 text-sm text-muted-foreground">No hay fotos en esta visita.</p></section>;
+    return (
+        <section className="flex flex-col gap-4">
+            <h2 className="m-0 text-base font-semibold">Fotos de la visita</h2>
+            {grupos.map(({ p, fotos }) => (
+                <div key={clavePunto(p)} className="flex flex-col gap-2">
+                    <h3 className="m-0 text-sm font-medium text-muted-foreground">{p.nombre} <span className="font-normal">({fotos.length} {fotos.length === 1 ? 'foto' : 'fotos'})</span></h3>
+                    <div className="flex flex-wrap gap-3">
+                        {fotos.map((f, i) => (
+                            <button key={f.ruta} type="button" onClick={() => onVerFotos?.(fotos, i)}
+                                className="h-[108px] w-40 shrink-0 overflow-hidden rounded-lg border border-border bg-background p-0 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-ring"
+                                aria-label={`Ampliar foto de ${p.nombre}: ${f.etiqueta}`} title={f.etiqueta}>
+                                <img src={`${apiClient.defaults.baseURL}${f.ruta}`} alt="" className="block h-full w-full object-cover" loading="lazy" />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            ))}
+        </section>
     );
 }

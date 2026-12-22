@@ -62,8 +62,8 @@ export const PuntosVisitaEditor: React.FC<Props> = ({ filas, inicial, onChange, 
                             <th className="w-10 px-3 py-2">#</th>
                             <th className="min-w-[180px] px-2 py-2">Punto de muestreo *</th>
                             <th className="min-w-[150px] px-2 py-2">Zona UTM</th>
-                            <th className="min-w-[110px] px-2 py-2">UTM Norte</th>
-                            <th className="min-w-[110px] px-2 py-2">UTM Este</th>
+                            <th className="min-w-[110px] px-2 py-2">UTM Este (E)</th>
+                            <th className="min-w-[110px] px-2 py-2">UTM Norte (N)</th>
                             <th className="min-w-[200px] px-2 py-2">Referencia (mapa)</th>
                             {onQuitar && <th className="w-24 px-2 py-2" />}
                         </tr>
@@ -78,8 +78,8 @@ export const PuntosVisitaEditor: React.FC<Props> = ({ filas, inicial, onChange, 
                                     <td className="px-3 py-1.5 text-muted-foreground">{i + 1}</td>
                                     <td className="px-2 py-1.5"><Input aria-label={`Nombre del punto ${i + 1}`} disabled={quitado} value={f.punto} onChange={(e) => cambiar(f.id, 'punto', e.target.value)} aria-invalid={!f.punto.trim()} /></td>
                                     <td className="px-2 py-1.5"><Combobox disabled={quitado} options={opcionesZona} value={f.zona || undefined} onValueChange={(v) => cambiar(f.id, 'zona', v || '')} placeholder="Sin zona" /></td>
-                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Norte del punto ${i + 1}`} inputMode="numeric" value={f.utmNorte} disabled={sinCoord || quitado} onChange={(e) => cambiar(f.id, 'utmNorte', e.target.value)} /></td>
-                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Este del punto ${i + 1}`} inputMode="numeric" value={f.utmEste} disabled={sinCoord || quitado} onChange={(e) => cambiar(f.id, 'utmEste', e.target.value)} /></td>
+                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Este (E) del punto ${i + 1}`} inputMode="numeric" value={f.utmEste} disabled={sinCoord || quitado} onChange={(e) => cambiar(f.id, 'utmEste', e.target.value)} /></td>
+                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Norte (N) del punto ${i + 1}`} inputMode="numeric" value={f.utmNorte} disabled={sinCoord || quitado} onChange={(e) => cambiar(f.id, 'utmNorte', e.target.value)} /></td>
                                     <td className="px-2 py-1.5"><div className="flex items-center gap-1"><Input aria-label={`Referencia del punto ${i + 1}`} disabled={quitado} value={f.refGoogle} onChange={(e) => cambiar(f.id, 'refGoogle', e.target.value)} placeholder="Opcional (se genera de las UTM)" /><Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={`Ver en el mapa el punto ${i + 1}`} title="Ver en el mapa lo que resulta de la zona y las UTM" onClick={() => setMapaDe(f)}><IconMapPin size={16} /></Button></div></td>
                                     {onQuitar && (
                                         <td className="px-2 py-1.5 text-right">

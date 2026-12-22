@@ -116,8 +116,8 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                             <th className="w-10 px-3 py-2">#</th>
                             <th className="px-3 py-2">Punto de muestreo *</th>
                             <th className="w-40 px-3 py-2">Zona UTM</th>
-                            <th className="w-36 px-3 py-2">UTM Norte</th>
-                            <th className="w-36 px-3 py-2">UTM Este</th>
+                            <th className="w-36 px-3 py-2">UTM Este (E)</th>
+                            <th className="w-36 px-3 py-2">UTM Norte (N)</th>
                             <th className="px-3 py-2">Referencia Google Maps</th>
                             <th className="w-10 px-3 py-2" />
                         </tr>
@@ -132,8 +132,8 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                                     <td className="px-2 py-1.5">
                                         <Combobox options={opcionesZona} value={p.zona || undefined} onValueChange={(v) => cambiar(p.id, 'zona', v || '')} placeholder="Sin zona" />
                                     </td>
-                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Norte del punto ${i + 1}`} inputMode="numeric" value={p.utmNorte} disabled={sinCoord} onChange={(e) => cambiar(p.id, 'utmNorte', e.target.value)} /></td>
-                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Este del punto ${i + 1}`} inputMode="numeric" value={p.utmEste} disabled={sinCoord} onChange={(e) => cambiar(p.id, 'utmEste', e.target.value)} /></td>
+                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Este (E) del punto ${i + 1}`} inputMode="numeric" value={p.utmEste} disabled={sinCoord} onChange={(e) => cambiar(p.id, 'utmEste', e.target.value)} /></td>
+                                    <td className="px-2 py-1.5"><Input aria-label={`UTM Norte (N) del punto ${i + 1}`} inputMode="numeric" value={p.utmNorte} disabled={sinCoord} onChange={(e) => cambiar(p.id, 'utmNorte', e.target.value)} /></td>
                                     <td className="px-2 py-1.5"><div className="flex items-center gap-1"><Input aria-label={`Referencia del punto ${i + 1}`} value={p.refGoogle} onChange={(e) => cambiar(p.id, 'refGoogle', e.target.value)} placeholder="Opcional (se genera de las UTM)" /><Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={`Ver en el mapa el punto ${i + 1}`} title="Ver en el mapa lo que resulta de la zona y las UTM" onClick={() => setMapaDe(p)}><IconMapPin size={16} /></Button></div></td>
                                     <td className="px-1 py-1.5 text-center">
                                         <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el punto ${i + 1}`} onClick={() => quitar(p.id)}><IconTrash size={16} /></Button>
@@ -159,7 +159,7 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                     <DialogHeader>
                         <DialogTitle>Pegar puntos desde Excel</DialogTitle>
                         <DialogDescription>
-                            Copie las celdas en Excel y péguelas aquí. Una fila por punto, con las columnas en este orden: Punto, Zona, UTM Norte, UTM Este, Referencia Google Maps. Solo el punto es obligatorio; lo que falte puede completarse después.
+                            Copie las celdas en Excel y péguelas aquí. Una fila por punto, con las columnas en este orden: Punto, Zona, UTM Este, UTM Norte, Referencia Google Maps. Solo el punto es obligatorio; lo que falte puede completarse después.
                         </DialogDescription>
                     </DialogHeader>
                     <Textarea

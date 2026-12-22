@@ -55,6 +55,31 @@ export interface CadenasDeMuestreo {
     cadenas?: CadenaDelPlan[];
 }
 
+export interface OpcionEnvioFoma { ids: number[]; puntos: string[]; todos: boolean; archivo: string | null; existe: boolean; enviado: boolean }
+export interface HistorialEnviosData {
+    envios: Array<{
+        id_envio_doc: number; fecha: string; usuario: string | null; origen: string; asunto: string | null; modo: string; estado: string; error: string | null;
+        numero_enmienda: number | null; puntos: number[]; adjuntos: Array<{ nombre: string; bytes: number | null }>;
+        destinatarios: Array<{ tipo: string; correo: string; cliente: boolean; resultado: string | null; detalle: string | null; fecha_rebote: string | null }>;
+    }>;
+    cambios: Array<{ id_cambio: number; fecha: string; entidad: string; campo: string | null; accion: string; valor_anterior: string | null; valor_nuevo: string | null; usuario: string | null; numero_enmienda: number | null }>;
+}
+
+export interface FotoEdicion { nombre: string; tipo: 'general' | 'medicion'; fase: string; numero: number | null; bytes: number; fecha: string; ruta: string }
+export interface PuntoConFotos { id_agendamam: number; punto: string; frecuencia: string; puntual: boolean; fotos: FotoEdicion[] }
+
+export interface CambioPedido { id_agendamam: number; campo: string; valor: string; antes?: string | null }
+export interface EquipoEdicion { id_equipo: number; nombre: string; codigo: string | null; tipoequipo: string | null; que_mide: string | null; error0: number | null; error15: number | null; error30: number | null; usado_instalacion: string; usado_retiro: string }
+export interface EquiposEnmienda { equipos: EquipoEdicion[]; usados: Record<string, number[]>; termometros: Record<string, number | null>; temperatura_fc: number | null }
+export interface TecnicaPedida { id_agendamam: number; id_tecnica: number; valor: string; antes?: string | null }
+export interface TecnicaEdicion { id_tecnica: number; nombre: string; valor: string; cumplimiento: string | null; opciones: string[] | null }
+export interface PuntoEdicion {
+    id_agendamam: number; punto: string; correlativo: string; cancelado: boolean; tipo: string; ma_coordenadas: string | null;
+    campos: Record<string, string | null>; equipos: EquiposEnmienda | null; tecnicas: TecnicaEdicion[];
+}
+export interface CoordenadaPedida { id_agendamam: number; zona: string; utmNorte: string; utmEste: string }
+export interface EstadoEnmienda { enmendable: boolean; modo: 'edicion' | 'enmienda' | null; codigo: string | null; razon: string | null; siguiente: number; pendientesDeEnvio: number[] }
+
 export const fichaService = {
     getAll: async () => {
         const response = await apiClient.get('/api/fichas/');
@@ -277,6 +302,11 @@ export const fichaService = {
         return response.data.data;
     },
     // `tambien`: agendas de otros puntos de la misma visita que se cancelan junto con esta (mismo motivo y observación).
+    /** El FoMa de la visita como quedaría si se cancelan esos puntos, sin cancelar nada. */
+    vistaPreviaFomaCancelacion: async (data: { idAgenda: number; cancelar: number[]; motivo: string; observacion: string }) => {
+        const response = await apiClient.post('/api/fichas/foma-vista-previa', data);
+        return (response.data.data || response.data) as { nombre: string; pdf_base64: string };
+    },
     cancelAgendaSampling: async (idAgenda: number, idFicha: number, user: FichaUser, motivo_cancelacion: string, idMotivoCancelacion: number, tambien: number[] = []) => {
         const response = await apiClient.post('/api/fichas/cancel-sampling', { idAgenda, idFicha, user, motivo_cancelacion, idMotivoCancelacion, tambien });
         return response.data;
@@ -330,9 +360,59 @@ export const fichaService = {
         return response.data;
     },
     // El FoMa va al cliente: los destinatarios los define el servidor (contacto de empresa, contactos del centro y copia interna).
-    enviarDocumentoManual: async (data: { idFicha: number; correlativo: string; documento: any }) => {
+    enviarDocumentoManual: async (data: { idFicha: number; correlativo: string; documento: any; idsPuntos?: number[] }) => {
         const response = await apiClient.post('/api/fichas/enviar-documento-manual', data);
         return response.data;
+    },
+    // Corrección de datos de un muestreo ya subido (solo con el permiso EDITAR_MUESTREO): edición si el FoMa no se envió, enmienda si ya se envió.
+    getEstadoEnmienda: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/enmienda-estado', { params: { idFicha, correlativo } });
+        return (response.data.data || response.data) as EstadoEnmienda;
+    },
+    getVisitaEdicion: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/visita-edicion', { params: { idFicha, correlativo } });
+        return ((response.data.data || response.data) as { puntos: PuntoEdicion[] }).puntos;
+    },
+    enmendarMuestreo: async (data: { idFicha: number; correlativo: string; motivo: string; cambios: CambioPedido[]; tecnicas?: TecnicaPedida[]; coordenadas?: CoordenadaPedida[] }) => {
+        const response = await apiClient.post('/api/fichas/enmendar', data);
+        return (response.data.data || response.data) as { modo: 'edicion' | 'enmienda'; enmienda: { numero: number | null; resumen: string }; documentos?: unknown };
+    },
+    borradorEnmienda: async (data: { idFicha: number; correlativo: string; motivo: string; cambios: CambioPedido[]; tecnicas?: TecnicaPedida[]; coordenadas?: CoordenadaPedida[] }) => {
+        const response = await apiClient.post('/api/fichas/enmienda-borrador', data);
+        return (response.data.data || response.data) as { nombre: string; pdf_base64: string };
+    },
+    // Edición de fotos de un muestreo (solo con el permiso EDITAR_MUESTREO). Las fotos no van al cliente: no hay enmienda ni documentos que rehacer.
+    getFotosEdicion: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/fotos-edicion', { params: { idFicha, correlativo } });
+        return ((response.data.data || response.data).puntos || []) as PuntoConFotos[];
+    },
+    agregarFotoEdicion: async (idAgendamam: number, fase: string, archivo: File) => {
+        const form = new FormData();
+        form.append('idAgendamam', String(idAgendamam)); form.append('fase', fase); form.append('foto', archivo);
+        const response = await apiClient.post('/api/fichas/fotos-edicion/agregar', form);
+        return response.data.data || response.data;
+    },
+    reemplazarFotoEdicion: async (idAgendamam: number, nombre: string, archivo: File) => {
+        const form = new FormData();
+        form.append('idAgendamam', String(idAgendamam)); form.append('nombre', nombre); form.append('foto', archivo);
+        const response = await apiClient.post('/api/fichas/fotos-edicion/reemplazar', form);
+        return response.data.data || response.data;
+    },
+    quitarFotoEdicion: async (idAgendamam: number, nombre: string) => {
+        const response = await apiClient.post('/api/fichas/fotos-edicion/quitar', { idAgendamam, nombre });
+        return response.data.data || response.data;
+    },
+    moverFotoEdicion: async (idAgendamam: number, nombre: string, idAgendamamDestino: number) => {
+        const response = await apiClient.post('/api/fichas/fotos-edicion/mover', { idAgendamam, nombre, idAgendamamDestino });
+        return response.data.data || response.data;
+    },
+    getOpcionesEnvioFoma: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/foma-opciones-envio', { params: { idFicha, correlativo } });
+        return ((response.data.data || response.data).opciones || []) as OpcionEnvioFoma[];
+    },
+    getHistorialEnvios: async (idFicha: number, correlativo: string) => {
+        const response = await apiClient.get('/api/fichas/historial-envios', { params: { idFicha, correlativo } });
+        return (response.data.data || response.data) as HistorialEnviosData;
     },
     getFomaDestinatarios: async (idFicha: number, correlativo: string) => {
         const response = await apiClient.get('/api/fichas/foma-destinatarios', { params: { idFicha, correlativo } });

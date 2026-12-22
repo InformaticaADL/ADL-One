@@ -1,4 +1,4 @@
-import { cancelacionesDeAgenda, rutaDeFoto, reactivarMuestreo } from '../services/cancelaciones.service.js';
+import { cancelacionesDeAgenda, rutaDeFoto, reactivarMuestreo, estadoFomaCancelacion, generarFomaCancelacion, pdfFomaCancelacion } from '../services/cancelaciones.service.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import fichaService from '../services/ficha.service.js';
@@ -17,6 +17,13 @@ const resolvedUrlCache = new Map();
 // mes/vista del calendario en ese momento.
 function notificarCalendarioActualizado() {
     if (global.io) global.io.emit('calendario:actualizado');
+}
+
+// Respuesta de error de las acciones con fotos (función suelta: los métodos del controlador se pasan a Express sin `this`)
+function errorFoto(res, err, nombre) {
+    if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+    logger.error(`Error in ${nombre} controller:`, err);
+    return errorResponse(res, err.message || 'No se pudo completar la acción con la foto', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
 }
 
 class FichaIngresoController {
@@ -376,6 +383,39 @@ class FichaIngresoController {
         } catch (err) {
             logger.error('Error in fotoDeCancelacion:', err);
             return errorResponse(res, 'Error al abrir la foto', 500, err.message);
+        }
+    }
+
+    // FoMa de una visita cancelada (sin firmas cuando se cancela desde la oficina): estado, generar y enviar, y ver el PDF
+    async estadoFomaCancelacion(req, res) {
+        try {
+            return successResponse(res, await estadoFomaCancelacion(req.params.lote), 'Estado del FoMa de la cancelación');
+        } catch (err) {
+            logger.error('Error in estadoFomaCancelacion:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'No se pudo consultar el FoMa de la cancelación', err.statusCode || 500, err.message);
+        }
+    }
+
+    async generarFomaCancelacion(req, res) {
+        try {
+            const r = await generarFomaCancelacion(req.params.lote, req.user || { id: 0 }, { enviar: req.body?.enviar !== false });
+            logger.info(`FoMa de cancelación ${req.params.lote} generado desde ADL ONE por ${req.user && (req.user.username || req.user.email || req.user.id)}; enviado=${r.enviado}`);
+            return successResponse(res, r, r.enviado ? 'FoMa de cancelación enviado al cliente' : 'FoMa de cancelación generado');
+        } catch (err) {
+            logger.error('Error in generarFomaCancelacion:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'No se pudo generar el FoMa de la cancelación', err.statusCode || 500, err.message);
+        }
+    }
+
+    async pdfFomaCancelacion(req, res) {
+        try {
+            const pdf = await pdfFomaCancelacion(req.params.lote);
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', 'inline; filename="FoMa-cancelacion.pdf"');
+            return res.send(pdf);
+        } catch (err) {
+            logger.error('Error in pdfFomaCancelacion:', err);
+            return errorResponse(res, err.statusCode ? err.message : 'No se pudo abrir el FoMa de la cancelación', err.statusCode || 500, err.message);
         }
     }
 
@@ -906,7 +946,7 @@ class FichaIngresoController {
 
     async enviarDocumentoManual(req, res) {
         try {
-            const { idFicha, correlativo, documento } = req.body;
+            const { idFicha, correlativo, documento, idsPuntos } = req.body;
             const userData = req.user || { id: 0 };
             
             if (!idFicha || !correlativo || !documento) {
@@ -918,6 +958,7 @@ class FichaIngresoController {
                 idFicha, 
                 correlativo, 
                 documento,
+                idsPuntos,
                 user: userData 
             });
             
@@ -945,6 +986,79 @@ class FichaIngresoController {
         }
     }
 
+    // Qué FoMa se pueden enviar de la visita (para elegir) y el historial de envíos al cliente.
+    async getOpcionesEnvioFoma(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [idFicha] });
+            return successResponse(res, await fichaService.getOpcionesEnvioFoma({ idFicha, correlativo }), 'Opciones de envío del FoMa');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in getOpcionesEnvioFoma controller:', err);
+            return errorResponse(res, err.message || 'No se pudieron leer las opciones de envío', [400, 404, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async getHistorialEnvios(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            await acotarCuerpoGem(req, { fichas: [idFicha] });
+            return successResponse(res, await fichaService.getHistorialEnvios({ idFicha, correlativo }), 'Historial de envíos');
+        } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
+            logger.error('Error in getHistorialEnvios controller:', err);
+            return errorResponse(res, err.message || 'No se pudo leer el historial', [400, 404, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    // Edición de fotos de un muestreo (permiso EDITAR_MUESTREO en la ruta). Las fotos no van al cliente: no hay enmienda.
+    async getFotosEdicion(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            return successResponse(res, await fichaService.getFotosEdicion({ idFicha, correlativo }), 'Fotos de la visita');
+        } catch (err) { return errorFoto(res, err, 'getFotosEdicion'); }
+    }
+
+    async agregarFotoEdicion(req, res) {
+        try {
+            const { idAgendamam, fase } = req.body || {};
+            if (!Number(idAgendamam) || !req.file) return errorResponse(res, 'Faltan datos requeridos (punto, fase y foto)', 400);
+            const r = await fichaService.agregarFotoEdicion({ idAgendamam: Number(idAgendamam), fase, archivo: { buffer: req.file.buffer, nombre: req.file.originalname, tipo: req.file.mimetype }, user: req.user });
+            return successResponse(res, r, 'Foto agregada');
+        } catch (err) { return errorFoto(res, err, 'agregarFotoEdicion'); }
+    }
+
+    async reemplazarFotoEdicion(req, res) {
+        try {
+            const { idAgendamam, nombre } = req.body || {};
+            if (!Number(idAgendamam) || !nombre || !req.file) return errorResponse(res, 'Faltan datos requeridos (punto, foto y archivo nuevo)', 400);
+            const r = await fichaService.reemplazarFotoEdicion({ idAgendamam: Number(idAgendamam), nombre, archivo: { buffer: req.file.buffer, nombre: req.file.originalname, tipo: req.file.mimetype }, user: req.user });
+            return successResponse(res, r, 'Foto reemplazada');
+        } catch (err) { return errorFoto(res, err, 'reemplazarFotoEdicion'); }
+    }
+
+    async quitarFotoEdicion(req, res) {
+        try {
+            const { idAgendamam, nombre } = req.body || {};
+            if (!Number(idAgendamam) || !nombre) return errorResponse(res, 'Faltan datos requeridos (punto y foto)', 400);
+            return successResponse(res, await fichaService.quitarFotoEdicion({ idAgendamam: Number(idAgendamam), nombre, user: req.user }), 'Foto quitada');
+        } catch (err) { return errorFoto(res, err, 'quitarFotoEdicion'); }
+    }
+
+    async moverFotoEdicion(req, res) {
+        try {
+            const { idAgendamam, nombre, idAgendamamDestino } = req.body || {};
+            if (!Number(idAgendamam) || !Number(idAgendamamDestino) || !nombre) return errorResponse(res, 'Faltan datos requeridos (punto, foto y destino)', 400);
+            return successResponse(res, await fichaService.moverFotoEdicion({ idAgendamam: Number(idAgendamam), nombre, idAgendamamDestino: Number(idAgendamamDestino), user: req.user }), 'Foto movida');
+        } catch (err) { return errorFoto(res, err, 'moverFotoEdicion'); }
+    }
+
     // Enmiendas (ver ficha.service.js): ¿se puede corregir este muestreo y qué ya se corrigió?
     async getEstadoEnmienda(req, res) {
         try {
@@ -961,12 +1075,38 @@ class FichaIngresoController {
         }
     }
 
+    async getVisitaEdicion(req, res) {
+        try {
+            const idFicha = Number(req.query.idFicha);
+            const correlativo = String(req.query.correlativo || '');
+            if (!Number.isInteger(idFicha) || idFicha <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
+            const result = await fichaService.getVisitaEdicion({ idFicha, correlativo });
+            return successResponse(res, result, 'Datos de la visita para corregir');
+        } catch (err) {
+            logger.error('Error in getVisitaEdicion controller:', err);
+            return errorResponse(res, err.message || 'No se pudieron cargar los datos de la visita', [400, 404, 409, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
+    async vistaPreviaFomaCancelacion(req, res) {
+        try {
+            const { idAgenda, cancelar, motivo, observacion } = req.body || {};
+            const ids = Array.isArray(cancelar) ? cancelar.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+            if (!Number.isInteger(Number(idAgenda)) || Number(idAgenda) <= 0 || !ids.length) return errorResponse(res, 'Faltan datos requeridos (idAgenda, cancelar)', 400);
+            const result = await fichaService.vistaPreviaFomaCancelacion({ idAgenda: Number(idAgenda), cancelar: ids, motivo, observacion, user: req.user });
+            return successResponse(res, result, 'Vista previa del FoMa');
+        } catch (err) {
+            logger.error('Error in vistaPreviaFomaCancelacion controller:', err);
+            return errorResponse(res, err.message || 'No se pudo generar la vista previa del FoMa', [400, 404, 409, 429, 502].includes(err.statusCode) ? err.statusCode : 500, err.message);
+        }
+    }
+
     async enmendarMuestreo(req, res) {
         try {
-            const { idFicha, correlativo, motivo, cambios, tecnicas } = req.body || {};
+            const { idFicha, correlativo, motivo, cambios, tecnicas, coordenadas } = req.body || {};
             if (!Number.isInteger(Number(idFicha)) || Number(idFicha) <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
             await acotarCuerpoGem(req, { fichas: [Number(idFicha)] });
-            const result = await fichaService.enmendarMuestreo({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, user: req.user });
+            const result = await fichaService.enmendarMuestreo({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, coordenadas, user: req.user });
             return successResponse(res, result, 'Enmienda guardada');
         } catch (err) {
             if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);
@@ -977,10 +1117,10 @@ class FichaIngresoController {
 
     async borradorEnmienda(req, res) {
         try {
-            const { idFicha, correlativo, motivo, cambios, tecnicas } = req.body || {};
+            const { idFicha, correlativo, motivo, cambios, tecnicas, coordenadas } = req.body || {};
             if (!Number.isInteger(Number(idFicha)) || Number(idFicha) <= 0 || !correlativo) return errorResponse(res, 'Faltan datos requeridos (idFicha, correlativo)', 400);
             await acotarCuerpoGem(req, { fichas: [Number(idFicha)] });
-            const result = await fichaService.borradorEnmienda({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, user: req.user });
+            const result = await fichaService.borradorEnmienda({ idFicha: Number(idFicha), correlativo: String(correlativo), motivo, cambios, tecnicas, coordenadas, user: req.user });
             return successResponse(res, result, 'PDF provisional');
         } catch (err) {
             if (err.statusCode === 403 || err.statusCode === 503) return responderErrorGem(res, err);

@@ -711,8 +711,8 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
                                                     {!esVisita && (
                                                         <Seccion titulo="Ubicación del punto">
                                                             <Dato label="Zona UTM" value={zona || 'Sin zona'} />
-                                                            <Dato label="UTM Norte" value={m?.[2]} />
-                                                            <Dato label="UTM Este" value={m?.[3]} />
+                                                            <Dato label="UTM Este (E)" value={m?.[3]} />
+                                                            <Dato label="UTM Norte (N)" value={m?.[2]} />
                                                         </Seccion>
                                                     )}
                                                 </div>

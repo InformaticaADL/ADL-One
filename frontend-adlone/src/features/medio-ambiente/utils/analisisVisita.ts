@@ -373,13 +373,24 @@ export function generarPuntos(nombres: string, replicas: number, base: Partial<P
     return filas;
 }
 
-/** Pegar desde Excel: columnas separadas por tabulador, en el orden Punto, Zona, UTM Norte, UTM Este, Referencia. */
+/** «5.322.628» o «694953» → número (null si no es un número). */
+const numeroUtm = (t: string) => { const n = Number(String(t || '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) && String(t || '').trim() !== '' ? n : null; };
+
+/**
+ * Pegar desde Excel: columnas separadas por tabulador, en el orden Punto, Zona, UTM Este, UTM Norte, Referencia.
+ * Red de seguridad: un Norte de Chile tiene 7 cifras y un Este 6; si vienen al revés (hojas antiguas con Norte primero) se acomodan solas.
+ */
 export function puntosDesdeTexto(texto: string, base: Partial<PuntoFila> = {}): PuntoFila[] {
     return texto
         .split(/\r?\n/)
         .map((l) => l.split('\t').map((c) => c.trim()))
         .filter((c) => c.some(Boolean) && c[0])
-        .map((c) => nuevoPunto({ ...base, puntoMuestreo: c[0], ...(c[1] ? { zona: c[1] } : {}), utmNorte: c[2] || '', utmEste: c[3] || '', refGoogle: c[4] || '' }));
+        .map((c) => {
+            let este = c[2] || '', norte = c[3] || '';
+            const a = numeroUtm(este), b = numeroUtm(norte);
+            if (a !== null && b !== null && a >= 1_000_000 && b < 1_000_000) [este, norte] = [norte, este];
+            return nuevoPunto({ ...base, puntoMuestreo: c[0], ...(c[1] ? { zona: c[1] } : {}), utmEste: este, utmNorte: norte, refGoogle: c[4] || '' });
+        });
 }
 
 export function problemasDePuntos(puntos: PuntoFila[], zonaNoAplica: (zona: string) => boolean): string[] {
@@ -394,7 +405,7 @@ export function problemasDePuntos(puntos: PuntoFila[], zonaNoAplica: (zona: stri
         vistos.set(k, i);
         // La zona UTM y las coordenadas son opcionales: zona vacía = «no tengo la información» (se completa después);
         // «No aplica» = el punto no lleva zona. Si se escribe una coordenada debe venir la otra.
-        if (p.zona && !zonaNoAplica(p.zona) && !!p.utmNorte.trim() !== !!p.utmEste.trim()) r.push(`«${nombre}»: complete UTM Norte y UTM Este, o deje ambas vacías.`);
+        if (p.zona && !zonaNoAplica(p.zona) && !!p.utmNorte.trim() !== !!p.utmEste.trim()) r.push(`«${nombre}»: complete UTM Este y UTM Norte, o deje ambas vacías.`);
     });
     return r;
 }
