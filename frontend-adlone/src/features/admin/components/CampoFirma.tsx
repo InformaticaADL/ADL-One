@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { IconCircleCheck, IconFileImport, IconX } from '@tabler/icons-react';
+import { IconCircleCheck, IconFileImport, IconPhotoUp, IconX } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -48,6 +48,8 @@ interface Props {
     importable?: boolean;
     /** Sin marco propio, para usarlo dentro de otra tarjeta. */
     plano?: boolean;
+    /** Ofrece subir una imagen (PNG o JPG) con la firma (por defecto no). */
+    subirImagen?: boolean;
     /**
      * Cada vez que cambia la firma: la imagen dibujada, importada o recibida del celular
      * (o null si está en blanco) y si se usa la guardada.
@@ -64,7 +66,7 @@ const ALTO_AREA = 'h-32';
  * usar la guardada en el perfil de quien llena, importar la firma registrada de la persona (solo
  * si la tiene) o recibirla del celular (código QR, ver FirmaCelularDialog).
  */
-export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre, guardada, usarGuardadaInicial = true, importable = true, plano = false, onChange }, ref) => {
+export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre, guardada, usarGuardadaInicial = true, importable = true, plano = false, subirImagen = false, onChange }, ref) => {
     const pad = useRef<SignaturePadHandle>(null);
     const [usarGuardada, setUsarGuardada] = useState(!!guardada && usarGuardadaInicial);
     const [fija, setFija] = useState<{ imagen: string; etiqueta: string } | null>(null);
@@ -72,6 +74,7 @@ export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre,
     const [registradas, setRegistradas] = useState<FirmaRegistrada[]>([]);
     const [importando, setImportando] = useState(false);
     const [errorImportar, setErrorImportar] = useState<string | null>(null);
+    const archivoRef = useRef<HTMLInputElement>(null);
 
     const fijar = (imagen: string, etiqueta = 'Firmada desde el celular') => {
         setFija({ imagen, etiqueta });
@@ -110,6 +113,17 @@ export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre,
         }
     };
 
+    // Imagen de la firma subida desde el equipo: PNG o JPG de hasta 2 MB.
+    const desdeArchivo = (f: File | undefined) => {
+        if (!f) return;
+        if (!['image/png', 'image/jpeg'].includes(f.type)) { setErrorImportar('La firma debe ser una imagen PNG o JPG.'); return; }
+        if (f.size > 2 * 1024 * 1024) { setErrorImportar('La imagen de la firma puede pesar hasta 2 MB.'); return; }
+        const lector = new FileReader();
+        lector.onload = () => fijar(String(lector.result), `Firma importada desde ${f.name}`);
+        lector.onerror = () => setErrorImportar('No se pudo leer la imagen.');
+        lector.readAsDataURL(f);
+    };
+
     const quitar = () => { setFija(null); setDibujada(false); onChange(null, false); };
 
     const usandoGuardada = !!guardada && usarGuardada && !fija;
@@ -146,7 +160,7 @@ export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre,
             )}
 
             {/* Opciones */}
-            {(origen || guardada || coincidencias.length > 0) && (
+            {(origen || guardada || coincidencias.length > 0 || subirImagen) && (
                 <div className="flex flex-col gap-1.5">
                     {origen && (
                         <div className="flex items-center justify-between gap-2">
@@ -174,6 +188,14 @@ export const CampoFirma = forwardRef<CampoFirmaHandle, Props>(({ titulo, nombre,
                                 options={coincidencias.map((r) => ({ value: `${r.tipo}:${r.id}`, label: r.cargo ? `${r.nombre} · ${r.cargo}` : r.nombre }))}
                             />
                         )
+                    )}
+                    {subirImagen && !fija && (
+                        <>
+                            <input ref={archivoRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { desdeArchivo(e.target.files?.[0]); e.target.value = ''; }} />
+                            <Button type="button" variant="outline" size="sm" className="w-full justify-start" onClick={() => archivoRef.current?.click()}>
+                                <IconPhotoUp size={14} /> Importar imagen de firma
+                            </Button>
+                        </>
                     )}
                     {errorImportar && <span className="text-xs text-destructive">{errorImportar}</span>}
                 </div>

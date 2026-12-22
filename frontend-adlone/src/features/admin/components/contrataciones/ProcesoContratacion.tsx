@@ -473,14 +473,14 @@ const pendientesEsquema = (e: Esquema, d: Datos) => {
 };
 
 /** Firma de un campo del esquema: dibujarla, usar la registrada o firmar con el celular (QR). */
-const FirmaEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ c, d, set, firmaGuardada, nombreUsuario }) => {
+const FirmaEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string; firmasExtra?: boolean }> = ({ c, d, set, firmaGuardada, nombreUsuario, firmasExtra }) => {
     const ref = useRef<CampoFirmaHandle | null>(null);
     const [qr, setQr] = useState(false);
     const nombre = (c.nombreDe ? str(d[c.nombreDe]) : '') || nombreUsuario;
     const titulo = c.etiqueta ?? 'Firma';
     return (
         <div className={cn('flex flex-col gap-2 rounded-md', vac(d[c.clave]) && 'outline outline-2 outline-offset-2 outline-amber-400')}>
-            <CampoFirma ref={ref} titulo={titulo} nombre={nombre} guardada={firmaGuardada} usarGuardadaInicial={false} importable={false}
+            <CampoFirma ref={ref} titulo={titulo} nombre={nombre} guardada={firmaGuardada} usarGuardadaInicial={false} importable={!!firmasExtra} subirImagen={!!firmasExtra}
                 onChange={(f, usar) => set(c.clave, usar ? firmaGuardada : f)} />
             <Button type="button" variant="outline" size="sm" className="self-start gap-1.5" onClick={() => setQr(true)}>
                 <IconDeviceMobile size={15} /> Firmar con el celular (QR)
@@ -492,7 +492,7 @@ const FirmaEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown)
     );
 };
 
-const CampoDeEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ c, d, set, firmaGuardada, nombreUsuario }) => {
+const CampoDeEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string; firmasExtra?: boolean }> = ({ c, d, set, firmaGuardada, nombreUsuario, firmasExtra }) => {
     const etiqueta = <>{c.etiqueta ?? c.clave}{c.requerido ? ' *' : ''}{c.confidencial && <Conf />}</>;
     const v = d[c.clave];
     switch (c.tipo) {
@@ -518,7 +518,7 @@ const CampoDeEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknow
                 </label>
             );
         case 'firma':
-            return <FirmaEsquema c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} />;
+            return <FirmaEsquema c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} firmasExtra={firmasExtra} />;
         case 'tabla': {
             const valores = objetoDe(v);
             const obs = objetoDe(d[`${c.clave}_obs`]);
@@ -623,7 +623,8 @@ const CampoDeEsquema: React.FC<{ c: CampoE; d: Datos; set: (k: string, v: unknow
 };
 
 /** Formulario OI-FoGe-Rhu armado desde su esquema. El Rhu-06 (paso 9) y el Rhu-35 (paso 11) piden además la decisión del flujo. */
-const FormEsquema: React.FC<{ esquema: Esquema; paso: number; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string }> = ({ esquema, paso, d, set, firmaGuardada, nombreUsuario }) => {
+// `firmasExtra`: las firmas ofrecen además importar la registrada de la persona o una imagen (Competencias).
+export const FormEsquema: React.FC<{ esquema: Esquema; paso: number; d: Datos; set: (k: string, v: unknown) => void; firmaGuardada: string | null; nombreUsuario: string; firmasExtra?: boolean }> = ({ esquema, paso, d, set, firmaGuardada, nombreUsuario, firmasExtra }) => {
     const claves = new Set(esquema.secciones.flatMap((s) => s.campos.map((c) => c.clave)));
     const pideAprueba = esquema.codigo === 'Rhu-06' && paso === PASO_EVALUACION && !claves.has('aprueba');
     const pideCumple = esquema.codigo === 'Rhu-35' && paso === PASO_MONITOREO && !claves.has('cumple');
@@ -635,7 +636,7 @@ const FormEsquema: React.FC<{ esquema: Esquema; paso: number; d: Datos; set: (k:
             {esquema.secciones.map((s, i) => (
                 <Seccion key={i} titulo={s.titulo}>
                     {s.nota && <p className="text-[11px] text-muted-foreground">{s.nota}</p>}
-                    {s.campos.map((c) => <CampoDeEsquema key={c.clave} c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} />)}
+                    {s.campos.map((c) => <CampoDeEsquema key={c.clave} c={c} d={d} set={set} firmaGuardada={firmaGuardada} nombreUsuario={nombreUsuario} firmasExtra={firmasExtra} />)}
                 </Seccion>
             ))}
             {(pideAprueba || pideCumple) && (

@@ -194,6 +194,18 @@ router.get('/muestreadores/:id/competencias/flujo', verifyToken, verifyPermissio
 router.post('/muestreadores/:id/competencias/flujo/documentos', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'),
     recibir(subirFlujo.single('archivo'), MAX_MB_DOC_MUESTREADOR), conManejo(async (req, res) =>
         successResponse(res, await flujo.subirDocumento(req.params.id, req.body || {}, req.file, req.user), 'Documento adjuntado'), 'No se pudo adjuntar el documento'));
+// Rellenar en pantalla un formulario del flujo (Rhu-09, 11, 05, 06, 20, 35, 04, 39): esquemas y guardado (genera el PDF).
+router.get('/competencias/flujo/formatos', verifyToken, verifyPermission(VER_FLUJO), conManejo(async (req, res) =>
+    successResponse(res, flujo.formatos()), 'No se pudieron leer los formularios'));
+router.post('/competencias/flujo/vista-previa/:codigo', verifyToken, verifyPermission('MU_COMPETENCIAS'), conManejo(async (req, res) => {
+    const pdf = await flujo.vistaPrevia(req.params.codigo, req.body?.datos, req.body?.fecha_documento);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pdf);
+}, 'No se pudo generar la vista previa'));
+router.post('/muestreadores/:id/competencias/flujo/formulario', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.rellenarFormulario(req.params.id, req.body || {}, req.user), 'Formulario guardado'), 'No se pudo guardar el formulario'));
 router.get('/muestreadores/:id/competencias/contrataciones', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), conManejo(async (req, res) =>
     successResponse(res, await flujo.candidatosContrataciones(req.params.id)), 'No se pudieron buscar los documentos en Contrataciones'));
 router.post('/muestreadores/:id/competencias/contrataciones', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id'), conManejo(async (req, res) =>
@@ -217,6 +229,9 @@ router.post('/muestreadores/:id/competencias/escaneo/:token/confirmar', verifyTo
     successResponse(res, await flujo.confirmarCarga(req.params.token, req.params.id, req.body || {}, req.user), 'Formularios guardados'), 'No se pudo guardar la carga'));
 router.post('/muestreadores/:id/competencias/:idCompetencia/ciclo', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id', 'idCompetencia'), conManejo(async (req, res) =>
     successResponse(res, await flujo.iniciarCiclo(req.params.id, req.params.idCompetencia, req.user), 'Capacitación iniciada'), 'No se pudo iniciar la capacitación'));
+// Cancelar la capacitación en curso: observación obligatoria (queda como motivo de cierre del ciclo).
+router.post('/muestreadores/:id/competencias/:idCompetencia/ciclo/cancelar', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('id', 'idCompetencia'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.cancelarCiclo(req.params.id, req.params.idCompetencia, req.body?.observacion, req.user), 'Capacitación cancelada'), 'No se pudo cancelar la capacitación'));
 router.get('/muestreadores/:id/competencias/:idCompetencia/expediente', verifyToken, verifyPermission(VER_FLUJO), idValido('id', 'idCompetencia'), conManejo(async (req, res) => {
     const r = await flujo.expediente(req.params.id, req.params.idCompetencia);
     if (r.omitidos.length) res.setHeader('X-Omitidos', encodeURIComponent(r.omitidos.join(' | ')).slice(0, 4000));

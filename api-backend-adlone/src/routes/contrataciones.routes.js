@@ -4,7 +4,7 @@ import multer from 'multer';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import contratacionesService, { CARPETA_TEMPORAL, tiposDocumento } from '../services/contrataciones.service.js';
 import { pdfFormulario } from '../services/contrataciones.pdf.js';
-import { ESQUEMAS } from '../services/formatosRhu/index.js';
+import { ESQUEMAS, esquemaPublico } from '../services/formatosRhu/index.js';
 import escaneoRemotoService, { urlEscaneo } from '../services/escaneoRemoto.service.js';
 import cargaCodigoService from '../services/cargaCodigo.service.js';
 import { completarConDocumento } from '../services/documentoCompleto.service.js';
@@ -70,17 +70,7 @@ const puedeEliminar = async (user) => puedeGc(await getConnection(), user?.id, P
 
 // Esquemas de llenado de los formularios (campos de la pantalla). Sin coordenadas: esas solo las usa el PDF. Antes de /:id.
 router.get('/formatos', permiso, manejar(async (req, res) => {
-    const sinPdf = (c) => {
-        const { pdf: _pdf, ...resto } = c;
-        if (Array.isArray(resto.opciones)) resto.opciones = resto.opciones.map(({ pdf: _p, x: _x, ...o }) => o);
-        if (Array.isArray(resto.filas)) resto.filas = resto.filas.map((f) => (typeof f === 'object' ? { clave: f.clave, texto: f.texto } : f));
-        if (Array.isArray(resto.columnas)) resto.columnas = resto.columnas.map(({ x: _x, ancho: _a, tamano: _t, ...col }) => col);
-        delete resto.obs;
-        return { ...resto, ...(c.obs ? { conObservacion: true } : {}) };
-    };
-    const formatos = Object.fromEntries(Object.entries(ESQUEMAS).map(([codigo, e]) => [codigo, {
-        ...e, secciones: (e.secciones ?? []).map((s) => ({ ...s, campos: (s.campos ?? []).map(sinPdf) })),
-    }]));
+    const formatos = Object.fromEntries(Object.entries(ESQUEMAS).map(([codigo, e]) => [codigo, esquemaPublico(e)]));
     return successResponse(res, formatos);
 }, 'No se pudieron leer los formatos de los formularios'));
 

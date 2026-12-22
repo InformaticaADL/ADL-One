@@ -15,6 +15,7 @@ import {
 } from '../utils/flujoCompetencia.js';
 import contratacionesService from './contrataciones.service.js';
 import { pdfFormulario, LLENADO } from './contrataciones.pdf.js';
+import { ESQUEMAS, esquemaPublico, faltantesObligatorios } from './formatosRhu/index.js';
 import { comoPdf } from './expedienteEquipo.service.js';
 import { leerHoja } from './codigoFormulario.js';
 import { formularioPorContenido } from './firmasPapel.js';
@@ -28,6 +29,8 @@ import { paginasPdf } from './cargaCodigo.service.js';
 // se vinculan y se leen desde su carpeta.
 
 const TC = 'mae_muestreador_competencia_ciclo';
+// Un ciclo sigue abierto mientras está en capacitación o autorizado; reprobado y cancelado quedan solo como registro.
+const esAbierto = (c) => c.estado === 'EN_CAPACITACION' || c.estado === 'AUTORIZADA';
 const TD = 'mae_muestreador_documento';
 const MIME = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
 export const TIPOS_FLUJO = Object.keys(MIME);
@@ -87,7 +90,7 @@ const docsFlujo = async (pool, idM) => (await pool.request().input('m', sql.Nume
 /** Ciclo abierto (en capacitación o autorizado) de la competencia; si no hay y `crear`, abre uno nuevo. */
 const cicloAbierto = async (pool, idM, idComp, usuario, { crear = true, fechaInicio = null } = {}) => {
     const ciclos = await ciclosDe(pool, idM, idComp);
-    const abierto = ciclos.find((c) => c.estado !== 'REPROBADA');
+    const abierto = ciclos.find(esAbierto);
     if (abierto || !crear) return abierto || null;
     const numero = (ciclos.at(-1)?.numero || 0) + 1;
     const r = await pool.request()
@@ -123,7 +126,7 @@ const marcarCompetencia = async (pool, idM, idComp, habilitar, observacion, usua
 const reevaluar = async (pool, idM, usuario, soloCompetencia = null) => {
     const docs = await docsFlujo(pool, idM);
     const persona = docs.filter((d) => esPasoPersona(d.paso));
-    const ciclos = (await ciclosDe(pool, idM, soloCompetencia)).filter((c) => c.estado !== 'REPROBADA');
+    const ciclos = (await ciclosDe(pool, idM, soloCompetencia)).filter(esAbierto);
     const cambios = [];
     for (const c of ciclos) {
         const e = estadoCiclo(c, docs.filter((d) => d.id_ciclo === c.id_ciclo), persona, hoy());
@@ -259,13 +262,13 @@ const competenciaFlujoService = {
             competencias: comps.map((c) => {
                 const suyos = ciclos.filter((k) => k.id_competencia === c.id_competencia)
                     .map((k) => estadoCiclo(k, docs.filter((d) => d.id_ciclo === k.id_ciclo), persona, fecha));
-                const actual = suyos.filter((k) => k.estado !== 'REPROBADA').at(-1) || null;
+                const actual = suyos.filter(esAbierto).at(-1) || null;
                 return {
                     id_competencia: c.id_competencia, nombre_competencia: c.nombre_competencia, activo: c.activo,
                     habilitada: c.habilitado === 'S', asignada: c.habilitado != null, observacion: c.observacion,
                     // Habilitada antes de este flujo, sin ciclo registrado.
                     sin_flujo: c.habilitado === 'S' && !suyos.length,
-                    estado: actual?.estado || (suyos.length ? 'REPROBADA' : null),
+                    estado: actual?.estado || suyos.at(-1)?.estado || null,
                     ciclo_actual: actual,
                     ciclos_anteriores: suyos.filter((k) => k !== actual).reverse(),
                 };
@@ -287,10 +290,37 @@ const competenciaFlujoService = {
     },
 
     /**
+     * Cancela la capacitación en curso de una competencia. La observación es obligatoria y queda en el ciclo (motivo de
+     * cierre, con quién la canceló); sus documentos quedan como registro y se puede iniciar una capacitación nueva.
+     */
+    async cancelarCiclo(idM, idComp, observacion, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        await muestreador(pool, idM);
+        const motivo = texto(observacion, 400);
+        if (motivo.length < 5) throw error('Escriba el motivo de la cancelación (al menos 5 caracteres).');
+        const ciclo = await cicloAbierto(pool, idM, idComp, usuario, { crear: false });
+        if (!ciclo || ciclo.estado !== 'EN_CAPACITACION') throw error('La competencia no tiene una capacitación en curso para cancelar.', 409);
+        const quien = texto(usuario?.name || usuario?.username || '', 80);
+        let upd;
+        try {
+            upd = await pool.request().input('id', sql.Int, ciclo.id_ciclo).input('f', sql.Date, hoy())
+                .input('mot', sql.NVarChar(500), `Capacitación cancelada${quien ? ` por ${quien}` : ''}: ${motivo}`)
+                .query(`UPDATE ${TC} SET estado = 'CANCELADA', fecha_cierre = @f, motivo_cierre = @mot WHERE id_ciclo = @id AND estado = 'EN_CAPACITACION'`);
+        } catch (e) {
+            // 547: la restricción CK_mmcc_estado todavía no admite CANCELADA.
+            if (e.number === 547) throw error('Falta ejecutar la migración add_ciclo_competencia_cancelada.sql (estado «cancelada» de la capacitación).', 503);
+            throw e;
+        }
+        if (!upd.rowsAffected[0]) throw error('La capacitación cambió mientras tanto; recargue e intente de nuevo.', 409);
+        return this.flujo(idM);
+    },
+
+    /**
      * Adjunta a mano el documento de un paso. `archivo`: el que dejó multer en la carpeta temporal. body: { paso,
      * id_competencia (no en Rhu-09/11/05), fecha_documento, resultado (Rhu-39), nombre_documento }.
      */
-    async subirDocumento(idM, body = {}, archivo, usuario) {
+    async subirDocumento(idM, body = {}, archivo, usuario, origen = 'MANUAL') {
         try {
             const pool = await getConnection();
             await exigirTablas(pool);
@@ -305,7 +335,7 @@ const competenciaFlujoService = {
             try {
                 await insertarDoc(pool, idM, {
                     paso: body.paso, idComp: body.id_competencia, idCiclo: ciclo?.id_ciclo, fecha: body.fecha_documento, resultado: body.resultado,
-                    nombre: body.nombre_documento || archivo.originalname, origen: 'MANUAL', rutaPrivada: relativa, mime: archivo.mimetype,
+                    nombre: body.nombre_documento || archivo.originalname, origen, rutaPrivada: relativa, mime: archivo.mimetype,
                 }, usuario);
             } catch (e) {
                 borrar(rutaAbsoluta(relativa));
@@ -316,6 +346,40 @@ const competenciaFlujoService = {
         } finally {
             borrar(archivo?.path);
         }
+    },
+
+    /** Formularios del flujo que se pueden rellenar en pantalla: su esquema (sin posiciones del PDF), por código. */
+    formatos() {
+        return Object.fromEntries(CODIGOS_FLUJO.filter((c) => ESQUEMAS[c] && LLENADO[c]).map((c) => [c, esquemaPublico(ESQUEMAS[c])]));
+    },
+
+    /** Vista previa del formulario con lo que lleva rellenado (no guarda nada). */
+    async vistaPrevia(codigo, datos = {}, fecha = null) {
+        if (!CODIGOS_FLUJO.includes(codigo) || !ESQUEMAS[codigo] || !LLENADO[codigo]) throw error('Formulario no válido.');
+        const d = datos && typeof datos === 'object' && !Array.isArray(datos) ? datos : {};
+        return pdfFormulario(codigo, d, { fecha: esFecha(fecha) ? fecha : null });
+    },
+
+    /**
+     * Rellena en pantalla el formulario de un paso (en vez de adjuntar el papel): con los datos se genera el PDF del
+     * formato vigente a la fecha del documento y queda como documento del paso, con origen FORMULARIO. body: { paso,
+     * id_competencia, fecha_documento, resultado (Rhu-39), datos }.
+     */
+    async rellenarFormulario(idM, body = {}, usuario) {
+        validarDatos(body);
+        const p = pasoPorClave(body.paso);
+        const esquema = ESQUEMAS[p.codigo];
+        if (!esquema || !LLENADO[p.codigo]) throw error(`El ${p.codigo} no se puede rellenar en pantalla: adjunte el documento.`);
+        const datos = body.datos && typeof body.datos === 'object' && !Array.isArray(body.datos) ? body.datos : {};
+        const faltan = faltantesObligatorios(esquema, datos);
+        if (faltan.length) throw error(`Faltan datos obligatorios: ${faltan.join(', ')}.`);
+        const pdf = await pdfFormulario(p.codigo, datos, { fecha: body.fecha_documento });
+        fs.mkdirSync(TEMPORAL_COMPETENCIAS, { recursive: true });
+        const ruta = path.join(TEMPORAL_COMPETENCIAS, `form-${crypto.randomBytes(8).toString('hex')}.pdf`);
+        fs.writeFileSync(ruta, pdf);
+        const nombre = `OI-FoGe-${p.codigo} ${p.nombre} (rellenado en ADL One)`.slice(0, 200);
+        return this.subirDocumento(idM, { ...body, nombre_documento: nombre },
+            { path: ruta, mimetype: 'application/pdf', originalname: `${nombre}.pdf` }, usuario, 'FORMULARIO');
     },
 
     /**
@@ -331,13 +395,14 @@ const competenciaFlujoService = {
         const ciclos = await ciclosDe(pool, d.id_muestreador);
         let deshacer = null;
         if (esPasoPersona(d.paso)) {
-            const cerrado = ciclos.find((c) => c.estado !== 'EN_CAPACITACION' && cuentaEnCiclo(d, c));
+            const cerrado = ciclos.find((c) => (c.estado === 'AUTORIZADA' || c.estado === 'REPROBADA') && cuentaEnCiclo(d, c));
             if (cerrado) throw error('Este documento respalda una competencia ya autorizada o cerrada: queda como registro y no se puede quitar.', 409);
         } else {
             const ciclo = ciclos.find((c) => c.id_ciclo === d.id_ciclo);
             if (ciclo?.estado === 'AUTORIZADA' && !esPasoMonitoreo(d.paso)) {
                 throw error('La competencia ya está autorizada: los documentos del primer año quedan como registro y no se pueden quitar.', 409);
             }
+            if (ciclo?.estado === 'CANCELADA') throw error('Este documento es de una capacitación cancelada: queda como registro y no se puede quitar.', 409);
             if (ciclo?.estado === 'REPROBADA') {
                 const siguiente = ciclos.find((c) => c.id_competencia === ciclo.id_competencia && c.numero === ciclo.numero + 1);
                 const vacio = siguiente && !(await pool.request().input('c', sql.Int, siguiente.id_ciclo)

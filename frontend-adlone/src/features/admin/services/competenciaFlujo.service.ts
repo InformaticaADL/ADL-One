@@ -1,4 +1,5 @@
 import apiClient from '../../../config/axios.config';
+import type { EsquemaFormulario } from './contrataciones.service';
 
 // Flujo de documentos por competencia (formularios OI-FoGe-Rhu-XX): primer año
 // (capacitación) y monitoreo anual. Todas las respuestas del backend vienen como
@@ -6,8 +7,8 @@ import apiClient from '../../../config/axios.config';
 
 export type PasoClave = 'RHU09' | 'RHU11' | 'RHU05' | 'RHU06P' | 'RHU20' | 'RHU06S' | 'RHU35' | 'RHU04' | 'MON35' | 'MON39';
 export type ResultadoMonitoreo = 'APROBADO' | 'REPROBADO';
-export type OrigenDocumento = 'MANUAL' | 'CONTRATACION' | 'ESCANEO';
-export type EstadoCiclo = 'EN_CAPACITACION' | 'AUTORIZADA' | 'REPROBADA';
+export type OrigenDocumento = 'MANUAL' | 'CONTRATACION' | 'ESCANEO' | 'FORMULARIO';
+export type EstadoCiclo = 'EN_CAPACITACION' | 'AUTORIZADA' | 'REPROBADA' | 'CANCELADA';
 export type EstadoMonitoreo = 'AL_DIA' | 'POR_VENCER' | 'VENCIDO';
 
 export interface PasoFlujo {
@@ -218,8 +219,24 @@ export const competenciaFlujoService = {
     obtener: async (idMuestreador: number) =>
         (await apiClient.get(`${base(idMuestreador)}/flujo`)).data.data as Flujo,
 
+    // Formularios del flujo que se pueden rellenar en pantalla (esquema por código, ej. «Rhu-09»).
+    formatos: async () =>
+        (await apiClient.get('/api/admin/competencias/flujo/formatos')).data.data as Record<string, EsquemaFormulario>,
+
+    // Vista previa del formulario con lo que lleva rellenado (no guarda nada): URL de un blob PDF.
+    vistaPreviaUrl: async (codigo: string, datos: Record<string, unknown>, fecha_documento: string) =>
+        URL.createObjectURL((await apiClient.post(`/api/admin/competencias/flujo/vista-previa/${encodeURIComponent(codigo)}`, { datos, fecha_documento }, { responseType: 'blob' })).data as Blob),
+
+    // Rellena un paso en pantalla: el servidor genera el PDF del formulario y lo guarda como documento del paso.
+    rellenarFormulario: async (idMuestreador: number, d: { paso: PasoClave; id_competencia?: number; fecha_documento: string; resultado?: ResultadoMonitoreo; datos: Record<string, unknown> }) =>
+        (await apiClient.post(`${base(idMuestreador)}/flujo/formulario`, d)).data.data as FlujoConCambios,
+
     iniciarCiclo: async (idMuestreador: number, idCompetencia: number) =>
         (await apiClient.post(`${base(idMuestreador)}/${idCompetencia}/ciclo`)).data.data as Flujo,
+
+    // Cancela la capacitación en curso; la observación es obligatoria y queda en el historial de ciclos.
+    cancelarCiclo: async (idMuestreador: number, idCompetencia: number, observacion: string) =>
+        (await apiClient.post(`${base(idMuestreador)}/${idCompetencia}/ciclo/cancelar`, { observacion })).data.data as Flujo,
 
     adjuntarDocumento: async (idMuestreador: number, d: DatosAdjuntarDocumento, onProgreso?: (porcentaje: number) => void) => {
         const form = new FormData();

@@ -3,7 +3,8 @@ import { getConnection } from '../config/database.js';
 import { errorResponse } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
-const PERMISOS_PREPARAR = ['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP'];
+// MU_COMPETENCIAS: quien rellena los formularios de competencias importa la firma registrada de quien firma cada uno.
+const PERMISOS_PREPARAR = ['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP', 'MU_COMPETENCIAS'];
 
 /**
  * Quién puede leer las firmas registradas para importarlas en una ficha: quien administra fichas de equipo y,

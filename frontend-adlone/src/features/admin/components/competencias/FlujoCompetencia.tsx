@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     IconCheck, IconCircleDashed, IconEye, IconTrash, IconPlus, IconPlayerPlay, IconDownload, IconChevronDown,
-    IconAlertTriangle, IconUsers, IconHistory, IconRefresh, IconLink, IconScan,
+    IconAlertTriangle, IconUsers, IconHistory, IconRefresh, IconLink, IconScan, IconPlayerStop, IconForms,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { useConfirmacion } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
@@ -13,6 +16,8 @@ import {
     type CicloFlujo, type CompetenciaFlujo, type DocumentoFlujo, type Flujo, type FlujoConCambios, type PasoCiclo, type PasoFlujo,
 } from '../../services/competenciaFlujo.service';
 import { AdjuntarPasoForm } from './AdjuntarPasoForm';
+import { RellenarPasoDialog } from './RellenarPasoDialog';
+import type { EsquemaFormulario } from '../../services/contrataciones.service';
 import { Spinner } from './campos';
 import { ETIQUETA_ORIGEN, ETIQUETA_RESULTADO } from './constantes';
 import { useVisorFlujo } from './useVisorFlujo';
@@ -27,6 +32,8 @@ export const EstadoCompetenciaBadges: React.FC<{ comp: CompetenciaFlujo; soloEst
         estado = <Badge variant="info">En capacitación</Badge>;
     } else if (comp.estado === 'REPROBADA') {
         estado = <Badge variant="destructive">Reprobada</Badge>;
+    } else if (comp.estado === 'CANCELADA') {
+        estado = <Badge variant="outline">Capacitación cancelada</Badge>;
     } else if (comp.sin_flujo && comp.habilitada) {
         estado = <Badge variant="outline">Sin flujo (habilitada antes)</Badge>;
     } else if (!comp.habilitada && !comp.asignada) {
@@ -60,6 +67,13 @@ interface Props {
     onEscaneo?: () => void;
 }
 
+// Formularios que se pueden rellenar en pantalla (se piden una vez por sesión de la página).
+let formatosCache: Promise<Record<string, EsquemaFormulario>> | null = null;
+const cargarFormatos = () => {
+    if (!formatosCache) formatosCache = competenciaFlujoService.formatos().catch((e) => { formatosCache = null; throw e; });
+    return formatosCache;
+};
+
 const nombreChip = (d: DocumentoFlujo) => <Badge variant="outline" className="px-1.5 py-0 text-[10px]">{ETIQUETA_ORIGEN[d.origen]}</Badge>;
 
 export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, onFlujo, bloqueado: bloqueadoProp, accionesExtra, onContrataciones, onEscaneo }) => {
@@ -71,6 +85,18 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
     const [eliminandoId, setEliminandoId] = useState<number | null>(null);
     const [descargando, setDescargando] = useState(false);
     const [verAnteriores, setVerAnteriores] = useState(false);
+    // Rellenar en pantalla el formulario de un paso (además de adjuntarlo).
+    const [formatos, setFormatos] = useState<Record<string, EsquemaFormulario>>({});
+    const [rellenando, setRellenando] = useState<PasoFlujo | null>(null);
+    useEffect(() => {
+        let vigente = true;
+        cargarFormatos().then((f) => { if (vigente) setFormatos(f); }).catch(() => undefined);
+        return () => { vigente = false; };
+    }, []);
+    // Cancelar la capacitación en curso: la observación es obligatoria.
+    const [cancelando, setCancelando] = useState(false);
+    const [motivoCancelar, setMotivoCancelar] = useState('');
+    const [enviandoCancelar, setEnviandoCancelar] = useState(false);
 
     const bloqueado = flujo.migracion_pendiente || !!bloqueadoProp;
     const ciclo = comp.ciclo_actual;
@@ -86,6 +112,22 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
             showToast({ type: 'error', message: await mensajeDeError(err, 'No se pudo iniciar la capacitación') });
         } finally {
             setIniciando(false);
+        }
+    };
+
+    const MIN_MOTIVO = 5;
+    const confirmarCancelar = async () => {
+        if (motivoCancelar.trim().length < MIN_MOTIVO) return;
+        setEnviandoCancelar(true);
+        try {
+            onFlujo(await competenciaFlujoService.cancelarCiclo(idMuestreador, comp.id_competencia, motivoCancelar.trim()));
+            showToast({ type: 'success', message: `Capacitación de «${comp.nombre_competencia}» cancelada` });
+            setCancelando(false);
+            setMotivoCancelar('');
+        } catch (err) {
+            showToast({ type: 'error', message: await mensajeDeError(err, 'No se pudo cancelar la capacitación') });
+        } finally {
+            setEnviandoCancelar(false);
         }
     };
 
@@ -154,9 +196,17 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
     );
 
     const botonAdjuntar = (paso: PasoFlujo, etiqueta: string) => (
-        <Button variant="outline" size="sm" className="h-7 shrink-0 px-2" disabled={bloqueado} onClick={() => setFormPaso(formPaso === paso.paso ? null : paso.paso)} aria-expanded={formPaso === paso.paso}>
-            <IconPlus size={13} /> {etiqueta}
-        </Button>
+        <span className="flex shrink-0 gap-1.5">
+            {formatos[paso.codigo] && (
+                <Button variant="outline" size="sm" className="h-7 shrink-0 px-2" disabled={bloqueado} onClick={() => { setFormPaso(null); setRellenando(paso); }}
+                    title={`Rellenar el ${paso.codigo} en pantalla`}>
+                    <IconForms size={13} /> {etiqueta.replace('Adjuntar', 'Rellenar')}
+                </Button>
+            )}
+            <Button variant="outline" size="sm" className="h-7 shrink-0 px-2" disabled={bloqueado} onClick={() => setFormPaso(formPaso === paso.paso ? null : paso.paso)} aria-expanded={formPaso === paso.paso}>
+                <IconPlus size={13} /> {etiqueta}
+            </Button>
+        </span>
     );
 
     const formulario = (paso: PasoFlujo, etiqueta?: string) => formPaso === paso.paso && (
@@ -255,9 +305,16 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
                 </div>
                 {enCapacitacion && ciclo && (
                     <div>
-                        <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                             <span>Capacitación (primer año) · ciclo {ciclo.numero}</span>
-                            <span className="tabular-nums">{ciclo.pasos.filter((p) => p.cumplido).length}/{ciclo.pasos.length} pasos</span>
+                            <span className="flex items-center gap-3">
+                                <span className="tabular-nums">{ciclo.pasos.filter((p) => p.cumplido).length}/{ciclo.pasos.length} pasos</span>
+                                {!bloqueado && (
+                                    <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setCancelando(true)}>
+                                        <IconPlayerStop size={14} /> Cancelar capacitación
+                                    </Button>
+                                )}
+                            </span>
                         </div>
                         <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={ciclo.pasos.length} aria-valuenow={ciclo.pasos.filter((p) => p.cumplido).length} aria-label="Avance de la capacitación">
                             <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(ciclo.pasos.filter((p) => p.cumplido).length / Math.max(1, ciclo.pasos.length)) * 100}%` }} />
@@ -274,7 +331,7 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
                     <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><IconPlayerPlay size={22} /></span>
                     <div>
                         <p className="text-sm font-semibold text-foreground">
-                            {comp.estado === 'REPROBADA' ? 'El ciclo anterior se cerró por reprobación' : comp.sin_flujo ? 'Habilitada antes del flujo de documentos' : 'Todavía no se inicia la capacitación'}
+                            {comp.estado === 'REPROBADA' ? 'El ciclo anterior se cerró por reprobación' : comp.estado === 'CANCELADA' ? 'La capacitación anterior se canceló' : comp.sin_flujo ? 'Habilitada antes del flujo de documentos' : 'Todavía no se inicia la capacitación'}
                         </p>
                         <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
                             Inicie la capacitación para registrar los formularios del primer año, o cargue documentos automáticamente desde Contrataciones o un PDF escaneado.
@@ -368,7 +425,7 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
                                 <div key={c.id_ciclo} className="flex flex-col gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-sm font-medium text-foreground">Ciclo {c.numero}</p>
-                                        <Badge variant={c.estado === 'REPROBADA' ? 'destructive' : 'outline'}>{c.estado === 'REPROBADA' ? 'Reprobada' : c.estado === 'AUTORIZADA' ? 'Autorizada' : 'En capacitación'}</Badge>
+                                        <Badge variant={c.estado === 'REPROBADA' ? 'destructive' : 'outline'}>{c.estado === 'REPROBADA' ? 'Reprobada' : c.estado === 'CANCELADA' ? 'Cancelada' : c.estado === 'AUTORIZADA' ? 'Autorizada' : 'En capacitación'}</Badge>
                                         <span className="text-[11px] text-muted-foreground">
                                             {[c.fecha_inicio && `Inicio ${formatFechaISO(c.fecha_inicio)}`, c.fecha_autorizacion && `Autorizada ${formatFechaISO(c.fecha_autorizacion)}`, c.fecha_cierre && `Cierre ${formatFechaISO(c.fecha_cierre)}`].filter(Boolean).join(' · ')}
                                         </span>
@@ -401,6 +458,49 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
 
             {visor.nodo}
             {dialogo}
+            {rellenando && formatos[rellenando.codigo] && (
+                <RellenarPasoDialog
+                    idMuestreador={idMuestreador}
+                    nombreMuestreador={flujo.muestreador.nombre}
+                    idCompetencia={comp.id_competencia}
+                    nombreCompetencia={comp.nombre_competencia}
+                    paso={rellenando}
+                    esquema={formatos[rellenando.codigo]}
+                    onCerrar={() => setRellenando(null)}
+                    onListo={(f) => { setRellenando(null); onFlujo(f); }}
+                />
+            )}
+            <Dialog open={cancelando} onOpenChange={(o) => { if (!enviandoCancelar) { setCancelando(o); if (!o) setMotivoCancelar(''); } }}>
+                <DialogContent className="max-w-[520px]">
+                    <DialogHeader>
+                        <DialogTitle>Cancelar capacitación</DialogTitle>
+                        <DialogDescription>
+                            «{comp.nombre_competencia}». El ciclo queda en el historial como cancelado, con sus documentos, y se puede iniciar una capacitación nueva.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="motivo-cancelar">Motivo de la cancelación *</Label>
+                        <Textarea
+                            id="motivo-cancelar"
+                            rows={4}
+                            maxLength={400}
+                            autoFocus
+                            placeholder="Ej.: el muestreador dejó la empresa / se inició por error / cambió de cargo…"
+                            value={motivoCancelar}
+                            onChange={(e) => setMotivoCancelar(e.target.value)}
+                        />
+                        <p className={cn('text-[11px]', motivoCancelar.trim().length < MIN_MOTIVO ? 'text-muted-foreground' : 'text-success')}>
+                            Obligatorio, al menos {MIN_MOTIVO} caracteres ({motivoCancelar.trim().length}/400). Queda registrado con su nombre y la fecha.
+                        </p>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setCancelando(false); setMotivoCancelar(''); }} disabled={enviandoCancelar}>Volver</Button>
+                        <Button variant="destructive" onClick={confirmarCancelar} disabled={enviandoCancelar || motivoCancelar.trim().length < MIN_MOTIVO}>
+                            {enviandoCancelar ? <Spinner /> : <IconPlayerStop size={14} />} Cancelar capacitación
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 };

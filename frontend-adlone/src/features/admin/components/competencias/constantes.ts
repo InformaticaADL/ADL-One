@@ -1,4 +1,4 @@
-export const ETIQUETA_ORIGEN = { MANUAL: 'Subido', CONTRATACION: 'Contrataciones', ESCANEO: 'Escaneado' } as const;
+export const ETIQUETA_ORIGEN = { MANUAL: 'Subido', CONTRATACION: 'Contrataciones', ESCANEO: 'Escaneado', FORMULARIO: 'Rellenado' } as const;
 
 export const ETIQUETA_RESULTADO = { APROBADO: 'Aprobado', REPROBADO: 'Reprobado' } as const;
 
