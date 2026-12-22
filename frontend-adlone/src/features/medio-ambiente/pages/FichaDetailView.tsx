@@ -717,9 +717,9 @@ export const FichaDetailView = () => {
     const fomas = (media?.documentos || []).filter((d: any) => d.tipo === 'FoMa');
     const cadenas = (media?.documentos || []).filter((d: any) => d.tipo === 'Cadena de Custodia');
     // En una visita: el FoMa de toda la visita (o de los puntos con la misma OI) y el FoMa propio de cada punto
-    const fomasVisita = fomas.filter((d: any) => d.visita && !d.punto);
-    const fomasPunto = fomas.filter((d: any) => d.punto);
-    const fomasSueltos = fomas.filter((d: any) => !d.visita && !d.punto);
+    const fomasVisita = fomas.filter((d: any) => d.visita && !d.id_ficha);
+    const fomasPunto = fomas.filter((d: any) => d.id_ficha);
+    const fomasSueltos = fomas.filter((d: any) => !d.visita && !d.id_ficha);
     type FilaFoma = { doc?: any; nombre: string; hora?: string | null; enviado: { veces: number; fecha: string | null } | null };
     const tablaFoma = (filas: FilaFoma[]) => (
         <div className={TABLA_CAJA}>
