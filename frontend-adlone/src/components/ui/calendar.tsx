@@ -12,6 +12,9 @@ function Calendar({ className, classNames, showOutsideDays = true, captionLayout
     <DayPicker
       showOutsideDays={showOutsideDays}
       captionLayout={captionLayout}
+      // Con los desplegables, la librería corta en diciembre del año en curso si no se le dice hasta dónde llegar.
+      startMonth={new Date(new Date().getFullYear() - 100, 0)}
+      endMonth={new Date(new Date().getFullYear() + 5, 11)}
       className={cn('p-3', className)}
       classNames={{
         months: 'flex flex-col sm:flex-row gap-2',
