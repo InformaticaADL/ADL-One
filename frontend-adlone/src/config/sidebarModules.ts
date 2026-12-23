@@ -50,6 +50,78 @@ export function canAccessModule(module: DynamicModule, hasPermission: (p: string
     return hasBasePermission;
 }
 
+/**
+ * Enriquece el menú dinámico del backend con las unidades/submódulos definidos en frontend
+ * (Gerencia Técnica, Biología Molecular y Estadística).
+ */
+export function enrichDynamicModules(
+    dynamicModules: DynamicModule[],
+    user: { username?: string | null; permissions?: string[] } | null | undefined,
+    hasPermission: (p: string) => boolean
+): DynamicModule[] {
+    const isFernandoB = (user?.username || '').trim().toUpperCase() === 'FERNANDOB';
+    const isInformatica = hasPermission('INF_ACCESO') || (user?.permissions || []).includes('INF_ACCESO');
+    const canAccessHistorico = isFernandoB || isInformatica;
+
+    const baseDynamicModules = [...dynamicModules];
+
+    if (!baseDynamicModules.some((m) => m.id === 'gerencia_tecnica')) {
+        baseDynamicModules.push({
+            id: 'gerencia_tecnica',
+            label: 'Gerencia Técnica',
+            icon: 'IconMicroscope',
+            group: 'unidades',
+            links: [],
+        });
+    }
+
+    if (!baseDynamicModules.some((m) => m.id === 'estadistica')) {
+        baseDynamicModules.push({
+            id: 'estadistica',
+            label: 'Estadística',
+            icon: 'IconChartPie',
+            group: 'unidades',
+            permission: 'EST_ACCESO',
+        });
+    }
+
+    return baseDynamicModules.map((m) => {
+        if (m.id === 'gerencia_tecnica') {
+            const links: DynamicModuleLink[] = [
+                { id: 'gt-tiempos-respuesta', label: 'Tiempos de Respuesta' },
+            ];
+            if (canAccessHistorico) {
+                links.unshift({ id: 'bm-historico', label: 'Biología Molecular Histórico' });
+            }
+            return {
+                ...m,
+                label: 'Gerencia Técnica',
+                icon: 'IconMicroscope',
+                group: 'unidades',
+                links: canAccessHistorico ? links : [],
+            };
+        }
+        if (m.id === 'biologia_molecular') {
+            return {
+                ...m,
+                links: [
+                    { id: 'bm-consulta', label: 'Consulta de Muestras', permission: 'BM_ACCESO' },
+                ],
+            };
+        }
+        if (m.id === 'estadistica') {
+            return {
+                ...m,
+                links: [
+                    { id: 'est-planillas-sernapesca', label: 'Planillas Sernapesca', permission: 'EST_ACCESO' },
+                    { id: 'est-confirmacion-sifa', label: 'Confirmación SIFA', permission: 'EST_ACCESO' },
+                ],
+            };
+        }
+        return m;
+    });
+}
+
 // Módulos con iconos de Tabler, fijos (no vienen del menú dinámico del backend).
 export const FIXED_TOP_MODULES: FixedModule[] = [
     { label: 'Solicitudes', icon: IconClipboardList, id: 'solicitudes' },

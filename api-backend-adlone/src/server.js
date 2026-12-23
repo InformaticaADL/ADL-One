@@ -43,6 +43,8 @@ import facturacionRoutes from './routes/facturacion.routes.js';
 import facturacionSaludRoutes from './routes/facturacion-salud.routes.js';
 import revisionDuplicadosRoutes from './routes/revision-duplicados.routes.js';
 import biologiaMolecularRoutes from './routes/biologia-molecular.routes.js';
+import gerenciaTecnicaRoutes from './routes/gerencia-tecnica.routes.js';
+import estadisticaRoutes from './routes/estadistica.routes.js';
 import verificacionTemperaturaRoutes from './routes/verificacionTemperatura.routes.js';
 import temperaturaMovilRoutes from './routes/temperaturaMovil.routes.js';
 import firmaRemotaRoutes from './routes/firmaRemota.routes.js';
@@ -298,6 +300,8 @@ app.use('/api/facturacion', facturacionRoutes);
 app.use('/api/facturacion-salud', facturacionSaludRoutes);
 app.use('/api/revision-duplicados', revisionDuplicadosRoutes);
 app.use('/api/biologia-molecular', biologiaMolecularRoutes);
+app.use('/api/gerencia-tecnica', gerenciaTecnicaRoutes);
+app.use('/api/estadistica', estadisticaRoutes);
 app.use('/api/verificaciones-temperatura', verificacionTemperaturaRoutes);
 
 // Avatares predefinidos del sistema: viven en el repo (van versionados en git),

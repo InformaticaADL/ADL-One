@@ -3,7 +3,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavStore } from '../../store/navStore';
 import { getIconComponent } from '../../config/iconRegistry';
-import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink } from '../../config/sidebarModules';
+import { FIXED_TOP_MODULES, hasAccess, canAccessModule, enrichDynamicModules, type DynamicModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
 import { CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command';
 
@@ -80,30 +80,9 @@ export function CommandMenu({ isCollapsed, onNavigate }: CommandMenuProps) {
             }
         };
 
-        const enrichedDynamicModules = dynamicModules.map((m) => {
-            if (m.id === 'biologia_molecular') {
-                const isFernandoB = (user?.username || '').trim().toUpperCase() === 'FERNANDOB';
-                const isInformatica = hasPermission('INF_ACCESO') || (user?.permissions || []).includes('INF_ACCESO');
-                const canAccessHistorico = isFernandoB || isInformatica;
-
-                const bmLinks: DynamicModuleLink[] = [
-                    { id: 'bm-consulta', label: 'Consulta de Muestras', permission: 'BM_ACCESO' }
-                ];
-
-                if (canAccessHistorico) {
-                    bmLinks.push({
-                        id: 'bm-historico',
-                        label: 'Biología Molecular Histórico'
-                    });
-                }
-
-                return {
-                    ...m,
-                    links: bmLinks
-                };
-            }
-            return m;
-        });
+        const enrichedDynamicModules = enrichDynamicModules(dynamicModules, user, hasPermission).filter(
+            (m) => m.id === 'admin_informacion' || (m.links && m.links.length > 0)
+        );
 
         for (const mod of enrichedDynamicModules.filter((m) => m.group === 'unidades')) pushDynamic(mod, 'Unidades');
         for (const mod of enrichedDynamicModules.filter((m) => m.group === 'gestion')) pushDynamic(mod, 'Gestión');

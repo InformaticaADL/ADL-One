@@ -200,6 +200,7 @@ export const RoleModal: React.FC<Props> = ({ role, isOpen, onClose, onSuccess })
         'Medio Ambiente': <IconLeaf size={16} />,
         'Admin. Info': <IconBuildingHospital size={16} />,
         'Gestión de Calidad': <IconChartBar size={16} />,
+        'Estadística': <IconChartBar size={16} />,
         'Laboratory': <IconFlask size={16} />,
         'Microscopía': <IconMicroscope size={16} />,
         'Otros': <IconInfoCircle size={16} />

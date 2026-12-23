@@ -18,6 +18,7 @@ import {
     IconActivity,
     IconDeviceDesktop,
     IconChartLine,
+    IconChartPie,
     IconAward,
     IconBuildingBank,
     type Icon,
@@ -70,6 +71,7 @@ const AREA_GROUPS: { title: string; areas: AdminArea[] }[] = [
         areas: [
             { id: 'informatica', label: 'Informática', icon: IconDeviceDesktop, permission: 'INF_ACCESO', description: 'Infraestructura y Sistemas' },
             { id: 'comercial', label: 'Comercial', icon: IconChartLine, permission: 'COM_ACCESO', description: 'Gestión de Clientes y Ventas', enabled: false },
+            { id: 'estadistica', label: 'Estadística', icon: IconChartPie, permission: 'EST_ACCESO', description: 'Indicadores y Análisis de Datos' },
             { id: 'gestion_calidad', label: 'Gestión de Calidad', icon: IconAward, permission: 'GC_ACCESO', description: 'Normativas y Auditorías' },
             { id: 'administracion', label: 'Administración', icon: IconBuildingBank, permission: 'ADM_ACCESO', description: 'Gestión General de Oficina', enabled: false },
         ],

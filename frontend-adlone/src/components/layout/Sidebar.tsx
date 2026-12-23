@@ -11,7 +11,7 @@ import { useNavStore } from '../../store/navStore';
 import API_CONFIG from '../../config/api.config';
 import axios from 'axios';
 import { getIconComponent } from '../../config/iconRegistry';
-import { FIXED_TOP_MODULES, hasAccess, canAccessModule, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
+import { FIXED_TOP_MODULES, hasAccess, canAccessModule, enrichDynamicModules, type DynamicModule, type DynamicModuleLink, type FixedModule } from '../../config/sidebarModules';
 import { cn } from '@/lib/utils';
 import { VER_CALIDAD, VER_CONTRATACIONES } from '../../features/admin/utils/permisosGc';
 import { AREAS_MA, AREAS_SIN_UNIDAD, ID_CONTRATACIONES_GENERAL, ID_CONTRATACIONES_MA } from '../../features/admin/utils/rutaIngreso';
@@ -162,30 +162,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         }
     }, [activeModule]);
 
-    const enrichedDynamicModules = dynamicModules.map((m) => {
-        if (m.id === 'biologia_molecular') {
-            const isFernandoB = (user?.username || '').trim().toUpperCase() === 'FERNANDOB';
-            const isInformatica = hasPermission('INF_ACCESO') || (user?.permissions || []).includes('INF_ACCESO');
-            const canAccessHistorico = isFernandoB || isInformatica;
-
-            const bmLinks: DynamicModuleLink[] = [
-                { id: 'bm-consulta', label: 'Consulta de Muestras', permission: 'BM_ACCESO' }
-            ];
-
-            if (canAccessHistorico) {
-                bmLinks.push({
-                    id: 'bm-historico',
-                    label: 'Biología Molecular Histórico'
-                });
-            }
-
-            return {
-                ...m,
-                links: bmLinks
-            };
-        }
-        return m;
-    });
+    const enrichedDynamicModules = enrichDynamicModules(dynamicModules, user, hasPermission);
 
     const handleModuleClick = (moduleId: string) => {
         setActiveModule(moduleId);

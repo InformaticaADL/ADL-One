@@ -18,6 +18,7 @@ import { UsersManagementPage } from '../features/admin/pages/UsersManagementPage
 import { AdminMenuWebPage } from '../features/admin/pages/AdminMenuWebPage';
 import { MaestrosHub } from '../features/admin/pages/MaestrosHub';
 import { AdminMaHub } from '../features/admin/pages/AdminMaHub';
+import { AdminEstadisticaHub } from '../features/admin/pages/AdminEstadisticaHub';
 import { AdminGcHub } from '../features/admin/pages/AdminGcHub';
 import { MuestreadoresPage } from '../features/admin/pages/MuestreadoresPage';
 import { EscaneosGlobal } from '../features/admin/components/competencias/EscaneosGlobal';
@@ -64,6 +65,11 @@ import { NotificationsPage } from '../features/admin/pages/NotificationsPage';
 import { CorreosAdminPage } from '../features/admin/pages/CorreosAdminPage';
 import { BiologiaMolecularPage } from '../features/biologia-molecular/pages/BiologiaMolecularPage';
 import { HistoricoBiologiaMolecularPage } from '../features/biologia-molecular/pages/HistoricoBiologiaMolecularPage';
+import { TiemposRespuestaPage } from '../features/gerencia-tecnica/pages/TiemposRespuestaPage';
+import { EstadisticaResumenPage } from '../features/estadistica/pages/EstadisticaResumenPage';
+import { PlanillasSernapescaPage } from '../features/estadistica/pages/PlanillasSernapescaPage';
+import { ConfirmacionSifaPage } from '../features/estadistica/pages/ConfirmacionSifaPage';
+import { FirmasSernapescaPage } from '../features/estadistica/pages/FirmasSernapescaPage';
 
 
 
@@ -252,6 +258,28 @@ if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => 
             return <HistoricoBiologiaMolecularPage onBack={() => setActiveSubmodule('')} />;
         }
 
+        if (activeSubmodule === 'gt-tiempos-respuesta') {
+            return <TiemposRespuestaPage onBack={() => setActiveSubmodule('')} />;
+        }
+        if (activeSubmodule === 'est-planillas-sernapesca') {
+            if (!hasPermission(['EST_ACCESO', 'AI_ACCESO', 'INF_ACCESO'])) {
+                return <div className="dashboard-content" style={{ textAlign: 'center', padding: '3rem' }}><h1>🚫 Denegado</h1></div>;
+            }
+            return <PlanillasSernapescaPage onBack={() => setActiveSubmodule('')} />;
+        }
+        if (activeSubmodule === 'est-confirmacion-sifa') {
+            if (!hasPermission(['EST_ACCESO', 'AI_ACCESO', 'INF_ACCESO'])) {
+                return <div className="dashboard-content" style={{ textAlign: 'center', padding: '3rem' }}><h1>🚫 Denegado</h1></div>;
+            }
+            return <ConfirmacionSifaPage onBack={() => setActiveSubmodule('')} />;
+        }
+        if (activeSubmodule === 'est-resumen') {
+            if (!hasPermission(['EST_ACCESO', 'AI_ACCESO', 'INF_ACCESO'])) {
+                return <div className="dashboard-content" style={{ textAlign: 'center', padding: '3rem' }}><h1>🚫 Denegado</h1></div>;
+            }
+            return <EstadisticaResumenPage onBack={() => setActiveSubmodule('')} />;
+        }
+
         // --- 2. Lógica Específica del Módulo de Administración ---
         if (activeModule === 'admin_informacion') {
             if (!hasAdminAccess()) return <div className="dashboard-content" style={{ textAlign: 'center', padding: '3rem' }}><h1>🚫 Denegado</h1></div>;
@@ -269,6 +297,8 @@ if (activeSubmodule === 'urs-new-request') return <NewRequestPage onBack={() => 
             }
 
             if (activeSubmodule === 'medio_ambiente') return <AdminMaHub onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
+            if (activeSubmodule === 'estadistica') return <AdminEstadisticaHub onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
+            if (activeSubmodule === 'admin-estadistica-firmas') return <FirmasSernapescaPage onBack={() => setActiveSubmodule('estadistica')} />;
             if (activeSubmodule === 'gestion_calidad') return <AdminGcHub seccion="mam" onNavigate={(v) => setActiveSubmodule(v)} onBack={() => setActiveSubmodule('')} />;
 
             // RESTAURADO: Si estamos en Admin Info pero sin submódulo específico, mostrar el Hub original con las opciones
