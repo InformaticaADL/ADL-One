@@ -2648,6 +2648,9 @@ class FichaIngresoService {
         const ids = grupo.puntos.map((p) => Number(p.id_fichaingresoservicio));
         const pool = await getConnection();
         const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const quien = user?.nombre_usuario || user?.usuario || user?.nombre || 'Usuario';
+        // El contexto se lee antes: al cancelar, los puntos salen del grupo y ya no se sabría que era una visita.
+        const contexto = await this.getFichaContextForNotification(ids[0], quien, 'Cancelación', pool);
         const transaction = new sql.Transaction(pool);
         const despues = []; // auditorías que se escriben solo si la transacción se confirma
         await transaction.begin();
@@ -2664,6 +2667,7 @@ class FichaIngresoService {
             }
             await transaction.commit();
             despues.forEach((fn) => { try { fn(); } catch (e) { logger.warn(`[cancelarVisita] auditoría: ${e.message}`); } });
+            this._avisarCancelacion({ idFicha: ids[0], contexto, alcance: 'visita', puntos: grupo.puntos.map((p) => String(p.punto || '').trim()).filter(Boolean), idMotivo, observacion, user });
             return { success: true, canceladas: ids, id_grupo: grupo.id_grupo };
         } catch (error) {
             try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
@@ -2690,6 +2694,9 @@ class FichaIngresoService {
 
         const pool = await getConnection();
         const userId = user ? (user.id_usuario || user.id || 0) : 0;
+        const quien = user?.nombre_usuario || user?.usuario || user?.nombre || 'Usuario';
+        // El contexto se lee antes: al cancelar, los puntos salen del grupo y ya no se sabría que era una visita.
+        const contexto = await this.getFichaContextForNotification(aQuitar[0], quien, 'Cancelación', pool);
         const transaction = new sql.Transaction(pool);
         const despues = []; // auditorías que se escriben solo si la transacción se confirma
         await transaction.begin();
@@ -2715,6 +2722,7 @@ class FichaIngresoService {
             await transaction.commit();
             despues.forEach((fn) => { try { fn(); } catch (e) { logger.warn(`[quitarPuntosDeVisita] auditoría: ${e.message}`); } });
             await this._regenerarDocumentosDe(quedan);
+            this._avisarCancelacion({ idFicha: aQuitar[0], contexto, alcance: 'puntos', puntos: grupo.puntos.filter((p) => aQuitar.includes(Number(p.id_fichaingresoservicio))).map((p) => String(p.punto || '').trim()).filter(Boolean), idMotivo, observacion, user });
             return { success: true, quitados: aQuitar, quedan, grupoDisuelto, reenviados, id_grupo: grupo.id_grupo };
         } catch (error) {
             try { await transaction.rollback(); } catch (_) { /* ya revertida */ }
@@ -3742,6 +3750,33 @@ class FichaIngresoService {
         return r.recordset;
     }
 
+    // Avisa que se cancelaron desde la oficina fichas completas (una ficha, una visita o puntos quitados de una visita). Usa el mismo evento
+    // que la cancelación desde el calendario, así que los destinatarios son los mismos. Nunca hace fallar la cancelación, que ya está grabada.
+    async _avisarCancelacion({ idFicha, contexto, alcance, puntos = [], idMotivo, observacion, user }) {
+        try {
+            const pool = await getConnection();
+            const userId = user ? (user.id_usuario || user.id || 0) : 0;
+            const quien = user?.nombre_usuario || user?.usuario || user?.nombre || 'Usuario';
+            const base = contexto || await this.getFichaContextForNotification(idFicha, quien, 'Cancelación', pool);
+            const motivo = (await pool.request().input('m', sql.Int, Number(idMotivo))
+                .query('SELECT nombre_motivo FROM mae_motivocancelacion WHERE id_motivocancelacion = @m')).recordset[0]?.nombre_motivo;
+            const nombres = puntos.length > 0 ? puntos : [base.PUNTO_PROPIO].filter(Boolean);
+            await unsService.trigger('FICHA_MUESTREO_CANCELADO', {
+                ...base,
+                USUARIO: quien,
+                usuario_cancela: quien,
+                correlativo: String(idFicha),
+                id_usuario_accion: userId,
+                ALCANCE_CANCELACION: alcance,
+                CANTIDAD_CANCELADOS: nombres.length || 1,
+                PUNTOS_CANCELADOS: nombres.join(', '),
+                OBSERVACION: [motivo, String(observacion || '').trim()].filter(Boolean).join('. '),
+            });
+        } catch (e) {
+            logger.warn(`[aviso cancelación] ficha ${idFicha}: ${e.message}`);
+        }
+    }
+
     // Cancela una ficha completa con motivo (p. ej. una ficha creada dos veces). No borra nada: la ficha pasa a «CANCELADO» (7), sus
     // servicios sin ejecutar quedan cancelados con el mismo motivo y todo queda en el historial. Desde ahí desaparece de las bandejas
     // de Técnica, Coordinación y Asignación. No se permite si algún servicio ya se ejecutó o empezó, si ya tiene caso de laboratorio
@@ -3801,6 +3836,7 @@ class FichaIngresoService {
             });
             // Con transacción externa (visita) la auditoría espera al commit de quien llama; sin ella, se escribe ya.
             if (trExterna) { if (Array.isArray(despues)) despues.push(auditar); } else auditar();
+            if (!trExterna) this._avisarCancelacion({ idFicha, alcance: 'ficha', idMotivo, observacion, user });
             return { success: true, id: idFicha, agendasCanceladas: agendas.length };
         } catch (error) {
             if (!trExterna) { try { await transaction.rollback(); } catch (_) { /* ya cerrada */ } }
