@@ -2737,8 +2737,18 @@ class FichaIngresoService {
     async agregarPuntosAVisita(id, { antecedentes, puntos, observaciones = '' }, user) {
         if (!antecedentes || typeof antecedentes !== 'object') throw this._errorDatos('Faltan los antecedentes de la visita.');
         if (!Array.isArray(puntos) || puntos.length === 0) throw this._errorDatos('No hay puntos nuevos que agregar.');
-        const grupo = await this.getGrupoDeFicha(id);
-        if (!grupo) throw this._errorDatos('La ficha no forma parte de una visita.');
+        const pool = await getConnection();
+        let grupo = await this.getGrupoDeFicha(id);
+        // Una ficha suelta pasa a ser una visita al agregarle puntos: ella queda como el primero. El grupo se crea dentro de la transacción.
+        let suelta = null;
+        if (!grupo) {
+            suelta = (await pool.request().input('id', sql.Numeric(10, 0), Number(id)).query(
+                'SELECT id_fichaingresoservicio id, id_empresa, id_centro, ma_punto_muestreo punto FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio = @id'
+            )).recordset[0];
+            if (!suelta) throw this._errorDatos('La ficha no existe.', 404);
+            await this._exigirSinEjecucion(pool, [Number(suelta.id)], 'agregar puntos');
+            grupo = { id_grupo: null, puntos: [{ id_fichaingresoservicio: Number(suelta.id), punto: suelta.punto }] };
+        }
         const existentes = grupo.puntos.map((p) => Number(p.id_fichaingresoservicio));
         const nombresExistentes = new Set(grupo.puntos.map((p) => String(p.punto || '').trim().toLowerCase()));
         const nuevos = puntos.map((p) => ({ ...p, puntoMuestreo: String(p.puntoMuestreo || '').trim() }));
@@ -2750,7 +2760,6 @@ class FichaIngresoService {
             vistos.add(k);
             if (!Array.isArray(p.analisis) || p.analisis.length === 0) throw this._errorDatos(`El punto "${p.puntoMuestreo}" no tiene análisis.`);
         }
-        const pool = await getConnection();
         const estados = (await pool.request().query(
             `SELECT id_fichaingresoservicio id, id_validaciontecnica v FROM App_Ma_FichaIngresoServicio_ENC WHERE id_fichaingresoservicio IN (${existentes.join(',')})`
         )).recordset;
@@ -2791,6 +2800,19 @@ class FichaIngresoService {
                 }, { transaction, sinNotificar: true });
                 creados.push(r.id);
                 despues.push(r.despuesDeConfirmar);
+            }
+            if (suelta) {
+                grupo.id_grupo = (await new sql.Request(transaction)
+                    .input('empresa', sql.Numeric(10, 0), suelta.id_empresa)
+                    .input('centro', sql.Numeric(10, 0), suelta.id_centro)
+                    .input('usuario', sql.Numeric(10, 0), userId || null)
+                    .query('INSERT INTO App_Ma_GrupoMuestreo (id_empresa, id_centro, creado_por) OUTPUT INSERTED.id_grupo VALUES (@empresa, @centro, @usuario)')).recordset[0].id_grupo;
+                await new sql.Request(transaction).input('g', sql.Int, grupo.id_grupo).input('f', sql.Numeric(10, 0), suelta.id)
+                    .query('INSERT INTO App_Ma_GrupoMuestreo_Ficha (id_grupo, id_fichaingresoservicio, orden) VALUES (@g, @f, 1)');
+                await this.logHistorial(transaction, {
+                    idFicha: Number(suelta.id), idUsuario: userId, accion: 'GRUPO_MUESTREO', estadoAnterior: '', estadoNuevo: '',
+                    observacion: `La ficha pasó a ser el primer punto de una visita (grupo de muestreo #${grupo.id_grupo}).`,
+                });
             }
             const mx = (await new sql.Request(transaction).input('g', sql.Int, grupo.id_grupo)
                 .query('SELECT ISNULL(MAX(orden), 0) AS mx FROM App_Ma_GrupoMuestreo_Ficha WHERE id_grupo = @g')).recordset[0].mx;

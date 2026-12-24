@@ -112,7 +112,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
     const topRef = useRef<HTMLDivElement>(null);
     const subir = () => topRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
 
-    // Una ficha suelta (de un solo punto) se edita con esta misma pantalla, pero sin quitar ni añadir puntos: no forma parte de ninguna visita.
+    // Una ficha suelta (de un solo punto) se edita con esta misma pantalla. No se le pueden quitar puntos; si se le añaden, pasa a ser una visita.
     const esUnica = grupo.total <= 1;
     const ids = useMemo(() => grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)), [grupo]);
 
@@ -643,13 +643,13 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                 {/* Los cuatro pasos siguen montados (solo se ocultan) para no perder lo escrito al cambiar de paso. */}
                                 <div className={cn(pasoVis !== 0 && 'hidden')}>
                                     <PuntosVisitaEditor filas={filas!} inicial={filasIniciales!} onChange={setFilas} zonas={zonas} quitados={quitados} onQuitar={esUnica ? undefined : (id) => setQuitados((q) => [...q, id])} onDeshacerQuitar={(id) => setQuitados((q) => q.filter((x) => x !== id))} />
-                                    <div className={cn('mt-6 border-t border-border pt-5', esUnica && 'hidden')}>
+                                    <div className="mt-6 border-t border-border pt-5">
                                         {nuevos.length === 0 ? (
                                             <div className="flex flex-wrap items-center gap-3">
                                                 <Button type="button" variant="outline" onClick={() => cambiarNuevos([nuevoPunto({ zona: filas?.[filas.length - 1]?.zona || '' })])}>
                                                     <IconPlus size={16} /> Añadir puntos nuevos
                                                 </Button>
-                                                <span className="text-xs text-muted-foreground">Cada punto nuevo se crea como una ficha más de esta visita.</span>
+                                                <span className="text-xs text-muted-foreground">{esUnica ? 'La ficha pasará a ser una visita: cada punto nuevo se crea como una ficha más.' : 'Cada punto nuevo se crea como una ficha más de esta visita.'}</span>
                                             </div>
                                         ) : (
                                             <div>
