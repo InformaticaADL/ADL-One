@@ -33,7 +33,7 @@ import type { FuenteAnalisis } from './AgregarParametrosDialog';
 import { ComponerPuntosDialog } from './ComponerPuntosDialog';
 import { ETIQUETAS_BLOQUE, PASOS_ANT, PASOS_VIS, type BloqueAnt } from './FichaCreateForm';
 import { PasosLayout, type EstadoPaso, type PasoInfo } from './PasosLayout';
-import { PuntosVisitaEditor, type FilaPunto } from './PuntosVisitaEditor';
+import { type FilaPunto } from './PuntosVisitaEditor';
 import { PuntosVisitaTable } from './PuntosVisitaTable';
 import { ResumenVisita } from './ResumenVisita';
 import { ObservationTimeline } from './ObservationTimeline';
@@ -88,7 +88,7 @@ function parametrosDeLaVisita(completas: Record<number, any>, ids: number[]): Pa
 
 /** Pasos de «Puntos y análisis» al editar: los de la creación, salvo que el último es revisar y guardar (no se crea nada). */
 const PASOS_EDITAR = [
-    { ...PASOS_VIS[0], subtitulo: 'Corrija los puntos de la visita, quite los que sobran o añada puntos nuevos (más abajo).', ayuda: 'Cambie solo lo que haga falta: las filas modificadas quedan marcadas. «Quitar» cancela la ficha del punto al guardar; «Añadir puntos nuevos» crea una ficha más por cada punto.' },
+    { ...PASOS_VIS[0], subtitulo: 'Corrija los puntos, genere los nuevos, péguelos desde Excel o agréguelos uno a uno.', ayuda: 'Cambie solo lo que haga falta: las filas modificadas quedan marcadas. «Quitar» cancela la ficha del punto al guardar; Cada punto nuevo crea una ficha más.' },
     ...PASOS_VIS.slice(1, 3),
     { id: 'guardar', titulo: 'Revisar y guardar', descripcion: 'Qué cambió y guardar', subtitulo: 'Revise qué se va a guardar. Todos los cambios se aplican de una vez.', ayuda: 'Revise el resumen. Al guardar, la visita vuelve a validación técnica.' },
 ];
@@ -642,26 +642,19 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                             >
                                 {/* Los cuatro pasos siguen montados (solo se ocultan) para no perder lo escrito al cambiar de paso. */}
                                 <div className={cn(pasoVis !== 0 && 'hidden')}>
-                                    <PuntosVisitaEditor filas={filas!} inicial={filasIniciales!} onChange={setFilas} zonas={zonas} quitados={quitados} onQuitar={esUnica ? undefined : (id) => setQuitados((q) => [...q, id])} onDeshacerQuitar={(id) => setQuitados((q) => q.filter((x) => x !== id))} />
-                                    <div className="mt-6 border-t border-border pt-5">
-                                        {nuevos.length === 0 ? (
-                                            <div className="flex flex-wrap items-center gap-3">
-                                                <Button type="button" variant="outline" onClick={() => cambiarNuevos([nuevoPunto({ zona: filas?.[filas.length - 1]?.zona || '' })])}>
-                                                    <IconPlus size={16} /> Añadir puntos nuevos
-                                                </Button>
-                                                <span className="text-xs text-muted-foreground">{esUnica ? 'La ficha pasará a ser una visita: cada punto nuevo se crea como una ficha más.' : 'Cada punto nuevo se crea como una ficha más de esta visita.'}</span>
-                                            </div>
-                                        ) : (
-                                            <div>
-                                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                                    <h3 className="m-0 text-sm font-semibold">Puntos nuevos ({nuevos.length})</h3>
-                                                    <Button type="button" variant="ghost" size="sm" onClick={() => cambiarNuevos([])}><IconTrash size={15} /> Quitar los puntos nuevos</Button>
-                                                </div>
-                                                <PuntosVisitaTable puntos={nuevos} onChange={cambiarNuevos} zonas={zonas} zonaNoAplica={zonaNoAplica} />
-                                                <p className="mb-0 mt-3 text-xs text-muted-foreground">Cada punto nuevo parte con los parámetros y precios del primer punto de la visita; los ajustas en los pasos Parámetros y Precio. El costo operativo se vuelve a repartir entre todos los puntos.</p>
-                                            </div>
-                                        )}
-                                    </div>
+                                    <PuntosVisitaTable
+                                        puntos={nuevos}
+                                        onChange={cambiarNuevos}
+                                        zonas={zonas}
+                                        zonaNoAplica={zonaNoAplica}
+                                        existentes={{
+                                            filas: filas!, inicial: filasIniciales!, onChange: setFilas, quitados,
+                                            onQuitar: esUnica ? undefined : (id) => setQuitados((q) => [...q, id]),
+                                            onDeshacerQuitar: (id) => setQuitados((q) => q.filter((x) => x !== id)),
+                                        }}
+                                    />
+                                    {esUnica && nuevos.length > 0 && <p className="mb-0 mt-2 text-xs text-muted-foreground">La ficha pasará a ser una visita.</p>}
+                                    {filas!.some((f) => !f.punto.trim()) && <p className="mb-0 mt-2 text-xs text-destructive">Todos los puntos deben tener nombre.</p>}
                                 </div>
                                 <div className={cn(pasoVis !== 1 && 'hidden')}>
                                 <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
