@@ -1311,7 +1311,16 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     <EquipoForm
                         initialData={selectedEquipo}
                         onCancel={() => cerrarFormulario()}
-                        onSave={() => cerrarFormulario(() => { fetchData(); loadSolicitudes(); })}
+                        onSave={(createdEquipoId) => cerrarFormulario(() => {
+                            fetchData();
+                            loadSolicitudes();
+                            // Al crear una sola unidad, abrir directamente el equipo recién creado.
+                            if (createdEquipoId) {
+                                equipoService.getEquipoById(createdEquipoId)
+                                    .then((resp) => { const eq = resp?.data ?? resp; if (eq?.id_equipo) handleEdit(eq); })
+                                    .catch(() => {});
+                            }
+                        })}
                         pendingRequests={selectedEquipo ? getPendingRequestsForEquipo(selectedEquipo.id_equipo) : []}
                         onRefreshSolicitudes={() => { loadSolicitudes(); fetchData(); }}
                     />

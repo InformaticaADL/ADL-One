@@ -30,6 +30,12 @@ interface ComboboxProps {
   wrapSelected?: boolean;
   /** Acción al pie de la lista (ej. «Crear nuevo…»). Cierra la lista al usarla. */
   footerAction?: { label: string; onClick: () => void };
+  /**
+   * Permite elegir un valor escrito que no está en la lista (combobox «creable»): al escribir algo que no
+   * coincide con ninguna opción, aparece «Usar «lo escrito»» y, al pulsarlo, se emite ese texto como valor.
+   * El valor seleccionado se muestra aunque no esté entre las opciones.
+   */
+  allowCustomValue?: boolean;
 }
 
 // Select con buscador integrado — estándar del proyecto para todo select con
@@ -51,18 +57,26 @@ export function Combobox({
   wrapOptions = false,
   wrapSelected = false,
   footerAction,
+  allowCustomValue = false,
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState('');
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const selected = options.find((o) => o.value === value);
+  // Texto a mostrar en el botón: la opción elegida o, si es un valor escrito que no está en la lista, el valor mismo.
+  const textoSeleccionado = selected ? selected.label : (allowCustomValue && value ? value : null);
 
   const filtered = React.useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return options;
     return options.filter((o) => o.label.toLowerCase().includes(term));
   }, [options, search]);
+
+  // Combobox creable: si lo escrito no coincide exactamente con una opción, se ofrece usar ese texto tal cual.
+  const termino = search.trim();
+  const mostrarCrear = allowCustomValue && termino.length > 0
+    && !options.some((o) => o.label.toLowerCase() === termino.toLowerCase());
 
   return (
     <Popover
@@ -85,8 +99,8 @@ export function Combobox({
             className
           )}
         >
-          <span className={cn(wrapSelected ? 'whitespace-normal break-words text-left' : 'truncate text-left', !selected && 'text-muted-foreground')} title={selected?.label}>
-            {selected ? (<>{selected.icon ? <span className="mr-2 inline-flex shrink-0 align-middle">{selected.icon}</span> : null}{selected.label}</>) : placeholder}
+          <span className={cn(wrapSelected ? 'whitespace-normal break-words text-left' : 'truncate text-left', !textoSeleccionado && 'text-muted-foreground')} title={textoSeleccionado ?? undefined}>
+            {textoSeleccionado ? (<>{selected?.icon ? <span className="mr-2 inline-flex shrink-0 align-middle">{selected.icon}</span> : null}{textoSeleccionado}</>) : placeholder}
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
         </button>
@@ -103,8 +117,18 @@ export function Combobox({
           />
         </div>
         <div className="max-h-64 overflow-y-auto p-1">
+          {mostrarCrear && (
+            <button
+              type="button"
+              onClick={() => { onValueChange(termino); setOpen(false); }}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-medium text-primary outline-none hover:bg-muted"
+            >
+              <span aria-hidden="true" className="w-4 text-center">+</span>
+              <span className="truncate">Usar «{termino}»</span>
+            </button>
+          )}
           {filtered.length === 0 ? (
-            <p className="p-3 text-center text-sm text-muted-foreground">{emptyText}</p>
+            !mostrarCrear && <p className="p-3 text-center text-sm text-muted-foreground">{emptyText}</p>
           ) : (
             filtered.map((option) => (
               <button

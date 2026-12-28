@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useId, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { formatearFechaHoraCorta } from '@/lib/fechas';
 import {
     IconArrowLeft,
@@ -71,7 +71,6 @@ const HybridSelect: React.FC<{
 }> = ({ label, value, options, onChange, placeholder, strict, required, disabled, error, sinSugerencias }) => {
     const data = Array.from(new Set(options.map((o: any) => typeof o === 'string' ? o : (o.label || o.value)))) as string[];
     const comboOptions = data.map((d) => ({ value: d, label: d }));
-    const datalistId = useId();
 
     return (
         <div>
@@ -90,23 +89,29 @@ const HybridSelect: React.FC<{
                     emptyText="No se encontró"
                     className={cn(error && 'border-destructive')}
                 />
+            ) : sinSugerencias ? (
+                // Texto libre sin lista (ej. el nombre/código de un tipo de equipo nuevo).
+                <Input
+                    autoComplete="off"
+                    placeholder={placeholder}
+                    value={value ?? ''}
+                    onChange={(e) => onChange(e.target.value || null)}
+                    disabled={disabled}
+                    className={cn(error && 'border-destructive')}
+                />
             ) : (
-                <>
-                    <Input
-                        list={sinSugerencias ? undefined : datalistId}
-                        autoComplete={sinSugerencias ? 'off' : undefined}
-                        placeholder={placeholder}
-                        value={value ?? ''}
-                        onChange={(e) => onChange(e.target.value || null)}
-                        disabled={disabled}
-                        className={cn(error && 'border-destructive')}
-                    />
-                    {!sinSugerencias && (
-                        <datalist id={datalistId}>
-                            {data.map((d) => <option key={d} value={d} />)}
-                        </datalist>
-                    )}
-                </>
+                // Combobox estilizado con buscador que además permite escribir un valor nuevo (Marca, Modelo, Proveedor).
+                <Combobox
+                    placeholder={placeholder}
+                    searchPlaceholder="Buscar o escribir..."
+                    options={comboOptions}
+                    value={value ?? undefined}
+                    onValueChange={(v) => onChange(v || null)}
+                    disabled={disabled}
+                    allowCustomValue
+                    emptyText="Escriba para agregar"
+                    className={cn(error && 'border-destructive')}
+                />
             )}
             {error && <p className="mt-0.5 text-xs text-destructive">{error}</p>}
         </div>
@@ -115,7 +120,8 @@ const HybridSelect: React.FC<{
 
 interface Props {
     onCancel: () => void;
-    onSave: () => void;
+    /** Al guardar. Si fue una creación de una sola unidad, recibe el id del equipo recién creado para abrirlo. */
+    onSave: (createdEquipoId?: number) => void;
     initialData?: (Equipo & { requestId?: number; requestStatus?: string }) | null;
     pendingRequests?: any[];
     onRefreshSolicitudes?: () => void;
@@ -1357,6 +1363,8 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
         setErrorGuardar(null);
         try {
             const isEdit = !!initialData?.id_equipo;
+            // Al crear una sola unidad, guardamos su id para abrir el equipo recién creado al terminar.
+            let createdEquipoId: number | undefined;
             if (isEdit) {
                 // El documento se sube recién acá, no al elegirlo — si la subida falla,
                 // el guardado se corta antes de tocar la BD y no queda nada huérfano.
@@ -1412,7 +1420,11 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
                     ...(inventarioExistente ? { origen_excel: true } : {}),
                 }));
                 if (items.length > 1) await equipoService.createEquiposBulk(items);
-                else await equipoService.createEquipo(items[0]);
+                else {
+                    const creado = await equipoService.createEquipo(items[0]);
+                    const nuevoId = Number(creado?.data?.id ?? creado?.id);
+                    if (Number.isFinite(nuevoId) && nuevoId > 0) createdEquipoId = nuevoId;
+                }
 
                 const reqId = (initialData as any)?.requestId;
                 if (reqId) {
@@ -1427,7 +1439,7 @@ export const EquipoForm: React.FC<Props> = ({ onCancel, onSave, initialData, pen
             }
             setShowSaveConfirm(false);
             setObsActualizar('');
-            onSave();
+            onSave(createdEquipoId);
         } catch (err: any) {
             // El formulario y la ventana de confirmación quedan abiertos con todo lo escrito: solo se explica qué falló.
             const mensaje = detalleErrorGuardar(err);
