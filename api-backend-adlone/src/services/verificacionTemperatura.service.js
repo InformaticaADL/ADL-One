@@ -1201,6 +1201,10 @@ const verificacionTemperaturaService = {
     // como anulada). Solo en borrador: lo enviado a firma o firmado ya es registro.
     async eliminar(id, idUsuario = null) {
         const pool = await getConnection();
+        // Eliminar una ficha (sin dejar observación) es solo de Informática; Gestión de Calidad no elimina fichas.
+        if (!(await puedeGc(pool, idUsuario, PERMISOS_GC.VERIF_TEMP_ELIMINAR))) {
+            throw error('Solo Informática puede eliminar fichas de verificación de temperatura.', 403);
+        }
         const v = await cargar(pool, id);
         if (v.estado !== 'BORRADOR') throw error('Solo se puede eliminar una ficha en borrador; las enviadas a firma se anulan', 409);
         await pool.request().input('id', sql.Int, Number(id))

@@ -28,10 +28,11 @@ const enAlcance = exigirAlcanceEquipo(equipoDeVerificacion);
 // Formulario OI-FoGe-39 (Verificación Intermedia de Temperatura) — Gestión de Calidad.
 //
 // Permisos:
-//   GC_VERIF_TEMP         ver, crear, llenar, enviar a firma y eliminar borradores.
+//   GC_VERIF_TEMP         ver, crear, llenar y enviar a firma.
 //   GC_VERIF_TEMP_FIRMAR  firmar, devolver a borrador y anular (cambian el registro
 //                         del equipo o lo cierran).
 //   GC_VERIF_TEMP_PATRON  registrar y corregir los errores de los termómetros patrón.
+//   GC_VERIF_TEMP_ELIMINAR eliminar fichas en cualquier estado, sin dejar registro (solo Informática, para pruebas).
 // Los dos últimos se crean en migrations/add_trazabilidad_verificacion_temperatura.sql
 // y se asignan a los roles que ya tenían GC_VERIF_TEMP; mientras esa migración
 // no corra, basta GC_VERIF_TEMP (ver permisoConRespaldo).

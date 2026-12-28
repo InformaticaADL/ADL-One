@@ -76,10 +76,11 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     // Ficha en borrador que se quiere eliminar (descartar lo que se estaba llenando).
     const [aEliminar, setAEliminar] = useState<VerificacionResumen | null>(null);
     const [eliminando, setEliminando] = useState(false);
-    // Informática puede eliminar fichas en cualquier estado (para limpiar pruebas).
+    // Eliminar una ficha (sin observación) es solo para Informática, para limpiar pruebas en cualquier estado.
+    // Gestión de Calidad no puede eliminar fichas, ni siquiera en borrador.
     const { hasPermission } = useAuth();
     const eliminaTodo = hasPermission(PERMISOS_GC.VERIF_TEMP_ELIMINAR);
-    const puedeEliminar = (f: VerificacionResumen) => f.estado === 'BORRADOR' || eliminaTodo;
+    const puedeEliminar = eliminaTodo;
     // Eliminación en lote de las seleccionadas (solo las que siguen en borrador).
     const [loteAbierto, setLoteAbierto] = useState(false);
 
@@ -315,16 +316,18 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             >
                                 <IconLayoutColumns size={14} /> Llenar a la vez
                             </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={() => setLoteAbierto(true)}
-                                disabled={borradoresSel.length === 0}
-                                title={borradoresSel.length === 0 ? 'Solo se pueden eliminar fichas en borrador' : 'Eliminar las fichas seleccionadas que están en borrador'}
-                            >
-                                <IconTrash size={14} /> Eliminar{borradoresSel.length ? ` (${borradoresSel.length})` : ''}
-                            </Button>
+                            {eliminaTodo && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    onClick={() => setLoteAbierto(true)}
+                                    disabled={borradoresSel.length === 0}
+                                    title={borradoresSel.length === 0 ? 'Solo se pueden eliminar fichas en borrador' : 'Eliminar las fichas seleccionadas que están en borrador'}
+                                >
+                                    <IconTrash size={14} /> Eliminar{borradoresSel.length ? ` (${borradoresSel.length})` : ''}
+                                </Button>
+                            )}
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSeleccion([])} title="Quitar selección">
                                 <IconX size={14} />
                             </Button>
@@ -397,7 +400,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                             : <Badge variant={f.cumple === 'S' ? 'success' : 'destructive'}>{f.cumple === 'S' ? 'Cumple' : 'No cumple'}</Badge>}
                                     </div>
                                     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                                        {puedeEliminar(f) && (
+                                        {puedeEliminar && (
                                             <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} aria-label={f.estado === 'BORRADOR' ? 'Eliminar ficha en borrador' : 'Eliminar ficha (Informática)'}>
                                                 <IconTrash size={16} />
                                             </Button>
@@ -495,7 +498,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                 : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
                                                             : <><IconEye size={14} /> Ver</>}
                                                 </Button>
-                                                {puedeEliminar(f) && (
+                                                {puedeEliminar && (
                                                     <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} title={f.estado === 'BORRADOR' ? 'Eliminar esta ficha en borrador (no se guarda)' : 'Eliminar esta ficha (solo Informática, para pruebas)'}>
                                                         <IconTrash size={16} />
                                                     </Button>
