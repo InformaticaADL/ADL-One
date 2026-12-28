@@ -187,6 +187,9 @@ router.get('/competencias/vencimientos', verifyToken, verifyPermission('MU_COMPE
     successResponse(res, await flujo.vencimientos()), 'No se pudieron leer los vencimientos del monitoreo'));
 router.get('/competencias/flujo/documentos/:idDoc/archivo', verifyToken, verifyPermission(VER_FLUJO), idValido('idDoc'), conManejo(async (req, res) =>
     enviarArchivo(res, await flujo.archivo(req.params.idDoc), req.query.descargar !== '1'), 'No se pudo abrir el documento'));
+// Corregir los datos de un documento del flujo (nombre, fecha y, en el Rhu-39, el resultado).
+router.put('/competencias/flujo/documentos/:idDoc', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('idDoc'), conManejo(async (req, res) =>
+    successResponse(res, await flujo.editarDocumento(req.params.idDoc, req.body || {}, req.user), 'Documento actualizado'), 'No se pudo actualizar el documento'));
 router.delete('/competencias/flujo/documentos/:idDoc', verifyToken, verifyPermission('MU_COMPETENCIAS'), idValido('idDoc'), conManejo(async (req, res) =>
     successResponse(res, await flujo.eliminarDocumento(req.params.idDoc, req.user), 'Documento quitado'), 'No se pudo quitar el documento'));
 router.get('/muestreadores/:id/competencias/flujo', verifyToken, verifyPermission(VER_FLUJO), idValido('id'), conManejo(async (req, res) =>

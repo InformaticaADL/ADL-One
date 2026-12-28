@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconCloudUpload, IconScan, IconTrash, IconX, IconAlertTriangle, IconCheck } from '@tabler/icons-react';
+import { IconCloudUpload, IconScan, IconX, IconAlertTriangle, IconCheck } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -202,13 +202,6 @@ export const CargaEscaneoCompetenciaDialog: React.FC<Props> = ({ isOpen, onClose
 
     const cambiarGrupo = (id: number, parcial: Partial<GrupoEditable>) => setGrupos((prev) => prev.map((g) => (g.id === id ? { ...g, ...parcial } : g)));
 
-    const quitarGrupo = (id: number) => {
-        const g = grupos.find((x) => x.id === id);
-        if (!g) return;
-        setSueltas((prev) => [...prev, ...g.hojas.map((hoja) => ({ hoja, motivo: 'Quitada de un formulario' }))].sort((a, b) => a.hoja - b.hoja));
-        setGrupos((prev) => prev.filter((x) => x.id !== id));
-    };
-
     const asignarSuelta = (hoja: number, valor: string) => {
         if (!valor) return;
         if (valor.startsWith('g:')) {
@@ -339,7 +332,6 @@ export const CargaEscaneoCompetenciaDialog: React.FC<Props> = ({ isOpen, onClose
             <li key={g.id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-semibold text-foreground">{codigoFormulario(g.codigo)} <span className="font-normal text-muted-foreground">· {g.hojas.length} hoja(s)</span></p>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={confirmando} onClick={() => quitarGrupo(g.id)} aria-label={`Quitar formulario ${codigoFormulario(g.codigo)}`} title="Quitar este formulario"><IconTrash size={14} /></Button>
                 </div>
                 <div className="mt-2 flex gap-2 overflow-x-auto pb-1">{g.hojas.map(miniaturaBtn)}</div>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">

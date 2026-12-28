@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
     IconCheck, IconCircleDashed, IconEye, IconTrash, IconPlus, IconPlayerPlay, IconDownload, IconChevronDown,
-    IconAlertTriangle, IconUsers, IconHistory, IconRefresh, IconLink, IconScan, IconPlayerStop, IconForms,
+    IconAlertTriangle, IconUsers, IconHistory, IconRefresh, IconLink, IconScan, IconPlayerStop, IconForms, IconPencil,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import {
 } from '../../services/competenciaFlujo.service';
 import { AdjuntarPasoForm } from './AdjuntarPasoForm';
 import { RellenarPasoDialog } from './RellenarPasoDialog';
+import { EditarDocumentoDialog } from './EditarDocumentoDialog';
 import type { EsquemaFormulario } from '../../services/contrataciones.service';
 import { Spinner } from './campos';
 import { ETIQUETA_ORIGEN, ETIQUETA_RESULTADO } from './constantes';
@@ -88,6 +89,8 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
     // Rellenar en pantalla el formulario de un paso (además de adjuntarlo).
     const [formatos, setFormatos] = useState<Record<string, EsquemaFormulario>>({});
     const [rellenando, setRellenando] = useState<PasoFlujo | null>(null);
+    // Corregir los datos de un documento (nombre, fecha, resultado del Rhu-39).
+    const [editando, setEditando] = useState<DocumentoFlujo | null>(null);
     useEffect(() => {
         let vigente = true;
         cargarFormatos().then((f) => { if (vigente) setFormatos(f); }).catch(() => undefined);
@@ -187,6 +190,11 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => visor.abrir(grupo, indice, `${codigoFormulario(d.codigo_formulario)} · ${comp.nombre_competencia}`)} disabled={visor.cargando} aria-label={`Ver ${d.nombre_documento}`} title="Ver">
                 <IconEye size={14} />
             </Button>
+            {!bloqueado && (
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditando(d)} aria-label={`Editar ${d.nombre_documento}`} title="Editar nombre, fecha o resultado">
+                    <IconPencil size={14} />
+                </Button>
+            )}
             {puedeEliminar && (
                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => eliminar(d)} disabled={eliminandoId !== null} aria-label={`Eliminar ${d.nombre_documento}`} title="Eliminar">
                     {eliminandoId === d.id_documento ? <Spinner /> : <IconTrash size={14} />}
@@ -458,6 +466,9 @@ export const FlujoCompetencia: React.FC<Props> = ({ idMuestreador, comp, flujo, 
 
             {visor.nodo}
             {dialogo}
+            {editando && (
+                <EditarDocumentoDialog documento={editando} onCerrar={() => setEditando(null)} onListo={(f) => { setEditando(null); onFlujo(f); }} />
+            )}
             {rellenando && formatos[rellenando.codigo] && (
                 <RellenarPasoDialog
                     idMuestreador={idMuestreador}

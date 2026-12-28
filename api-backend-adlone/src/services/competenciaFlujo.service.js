@@ -383,6 +383,44 @@ const competenciaFlujoService = {
     },
 
     /**
+     * Corrige los datos de un documento del flujo (nombre, fecha del documento y, en el Rhu-39, el resultado), sin volver
+     * a subirlo: por ejemplo, una fecha mal leída en un PDF escaneado. Vale también en ciclos autorizados; en uno cerrado
+     * (reprobado o cancelado) el resultado no cambia. Si es el Rhu-04 de un ciclo autorizado, la fecha de autorización
+     * sigue a la del documento. Después se vuelven a aplicar las reglas del flujo.
+     */
+    async editarDocumento(idDoc, body = {}, usuario) {
+        const pool = await getConnection();
+        await exigirTablas(pool);
+        const d = (await pool.request().input('id', sql.Int, Number(idDoc))
+            .query(`SELECT ${COLUMNAS_DOC} FROM ${TD} d WHERE d.id_documento = @id AND d.paso IS NOT NULL`)).recordset[0];
+        if (!d) throw error('Documento no encontrado.', 404);
+        const nombre = body.nombre_documento === undefined ? d.nombre_documento : texto(body.nombre_documento, 200);
+        if (!nombre) throw error('Escriba el nombre del documento.');
+        const fecha = body.fecha_documento === undefined ? d.fecha_documento : String(body.fecha_documento);
+        if (!esFecha(fecha)) throw error('Indique la fecha del documento (la fecha en que se realizó).');
+        if (fecha > hoy()) throw error('La fecha del documento no puede ser futura.');
+        let resultado = d.resultado;
+        const ciclo = d.id_ciclo ? (await ciclosDe(pool, d.id_muestreador)).find((c) => c.id_ciclo === d.id_ciclo) : null;
+        if (d.paso === 'MON39' && body.resultado !== undefined && body.resultado !== d.resultado) {
+            if (!['APROBADO', 'REPROBADO'].includes(body.resultado)) throw error('Indique si el Rhu-39 está aprobado o reprobado.');
+            if (ciclo && !esAbierto(ciclo)) throw error('Este Rhu-39 es de un ciclo cerrado: su resultado queda como registro y no se puede cambiar.', 409);
+            resultado = body.resultado;
+        }
+        await pool.request().input('id', sql.Int, d.id_documento).input('nom', sql.NVarChar(200), nombre)
+            .input('f', sql.Date, fecha).input('res', sql.VarChar(10), d.paso === 'MON39' ? resultado : null)
+            .query(`UPDATE ${TD} SET nombre_documento = @nom, fecha_documento = @f, resultado = @res WHERE id_documento = @id`);
+        if (d.paso === 'RHU04' && ciclo?.estado === 'AUTORIZADA') {
+            await pool.request().input('c', sql.Int, ciclo.id_ciclo).query(`
+                UPDATE ${TC} SET fecha_autorizacion = (SELECT MIN(fecha_documento) FROM ${TD} WHERE id_ciclo = @c AND paso = 'RHU04')
+                WHERE id_ciclo = @c`);
+        }
+        logger.info(`[Competencias] ${usuario?.name || usuario?.id} editó el documento ${d.id_documento} (${d.codigo_formulario}): `
+            + `${d.fecha_documento} → ${fecha}${resultado !== d.resultado ? `, ${d.resultado} → ${resultado}` : ''}`);
+        const cambios = await reevaluar(pool, d.id_muestreador, usuario, esPasoPersona(d.paso) ? null : d.id_competencia);
+        return { ...(await this.flujo(d.id_muestreador)), cambios };
+    },
+
+    /**
      * Quita un documento del flujo. Lo que ya respalda una autorización o un cierre queda de solo lectura; la excepción es
      * el Rhu-39 reprobado mientras el ciclo nuevo no tiene nada: quitarlo deshace el reinicio (por si fue un error).
      */

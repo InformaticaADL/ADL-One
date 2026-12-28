@@ -254,6 +254,10 @@ export const competenciaFlujoService = {
         return response.data.data as FlujoConCambios;
     },
 
+    // Corrige nombre, fecha y (Rhu-39) resultado de un documento del flujo, sin volver a subirlo.
+    editarDocumento: async (idDoc: number, d: { nombre_documento: string; fecha_documento: string; resultado?: ResultadoMonitoreo }) =>
+        (await apiClient.put(`/api/admin/competencias/flujo/documentos/${idDoc}`, d)).data.data as FlujoConCambios,
+
     eliminarDocumento: async (idDoc: number) =>
         (await apiClient.delete(`/api/admin/competencias/flujo/documentos/${idDoc}`)).data.data as Flujo,
 

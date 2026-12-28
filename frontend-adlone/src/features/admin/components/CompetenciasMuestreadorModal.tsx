@@ -25,6 +25,8 @@ import { SubirDocumentoCompetencia } from './competencias/SubirDocumentoCompeten
 import { Spinner } from './competencias/campos';
 import { setVentanaCompetenciasAbierta, useEscaneosEnCurso } from './competencias/escaneosEnCurso';
 import { HojaLeyendo } from './competencias/EscaneosSegundoPlano';
+import { DiagramaFlujoCompetencia } from './competencias/DiagramaFlujoCompetencia';
+import { IconSitemap } from '@tabler/icons-react';
 
 interface Props {
     isOpen: boolean;
@@ -36,7 +38,8 @@ interface Props {
     // Competencia que se abre seleccionada (ej. desde el aviso de vencimientos).
     competenciaInicial?: number | null;
     // Abre directo la carga desde PDF escaneado (desde el aviso de lectura en segundo plano).
-    abrirEscaneo?: boolean;
+    // Número que cambia con cada pedido (así se vuelve a abrir aunque la ventana ya esté abierta).
+    abrirEscaneo?: boolean | number;
 }
 
 interface Competencia {
@@ -71,7 +74,7 @@ interface Documento {
     id_competencia: number | null;
 }
 
-type Seleccion = number | 'personas' | 'generales';
+type Seleccion = number | 'personas' | 'generales' | 'flujo';
 
 const formatFecha = (iso: string) => {
     const d = new Date(iso);
@@ -134,11 +137,12 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
         if (isOpen && abrirEscaneo) setEscaneoAbierto(true);
     }, [isOpen, abrirEscaneo]);
 
-    // Mientras esta ventana está abierta, el aviso flotante se oculta (el avance se ve en el botón «Desde PDF escaneado»).
+    // El aviso flotante (abajo a la derecha) se ve también con esta ventana abierta; solo se oculta mientras está
+    // abierta la carga del PDF escaneado, que ya muestra la lectura (y así no tapa sus botones).
     useEffect(() => {
-        setVentanaCompetenciasAbierta(isOpen);
+        setVentanaCompetenciasAbierta(isOpen && escaneoAbierto);
         return () => setVentanaCompetenciasAbierta(false);
-    }, [isOpen]);
+    }, [isOpen, escaneoAbierto]);
 
     const cargarFlujo = useCallback(async () => {
         if (!idMuestreador) return;
@@ -159,7 +163,7 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
         setBusqueda('');
         setHuboCambios(false);
         setFlujo(null);
-        setSeleccion(competenciaInicial ?? null);
+        setSeleccion(competenciaInicial ?? 'flujo');
         setOtrosAbierto(false);
         adminService.getCompetencias(false).then(setAllCompetencias).catch(() => {});
         adminService.getCompetenciasMuestreador(idMuestreador).then((rows: Competencia[]) => {
@@ -210,7 +214,7 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
     }, [competencias, busqueda]);
 
     // En escritorio siempre hay una seleccionada; en celular se parte por la lista.
-    const seleccionEfectiva: Seleccion | null = seleccion ?? (esMovil ? null : (competenciasFiltradas[0]?.id_competencia ?? null));
+    const seleccionEfectiva: Seleccion | null = seleccion ?? (esMovil ? null : 'flujo');
 
     const resumen = useMemo(() => {
         const lista = flujo?.competencias ?? [];
@@ -560,6 +564,17 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
     const personaPasos = flujo?.pasos_inicial.filter((p) => p.persona).length ?? 3;
 
     const detalle = (() => {
+        if (seleccionEfectiva === 'flujo') {
+            return (
+                <div className="flex flex-col items-center gap-4 py-2">
+                    <div className="w-full max-w-[520px] text-center">
+                        <h3 className="text-base font-semibold text-foreground">Cómo funciona una competencia</h3>
+                        <p className="mt-1 text-xs text-muted-foreground">Elija una competencia de la izquierda para ver y cargar sus formularios. Así es el flujo de cada una:</p>
+                    </div>
+                    <DiagramaFlujoCompetencia />
+                </div>
+            );
+        }
         if (seleccionEfectiva === 'personas') {
             return flujo
                 ? <DocumentosPersonaCard idMuestreador={muestreador.id_muestreador} flujo={flujo} bloqueado={bloqueado} onFlujo={alCambiarFlujo} />
@@ -580,11 +595,15 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
         return <p className="py-12 text-center text-sm text-muted-foreground">Seleccione una competencia de la lista.</p>;
     })();
 
-    const nombreSeleccion = seleccionEfectiva === 'personas' ? 'Documentos de la persona' : seleccionEfectiva === 'generales' ? 'Documentos generales' : seleccionada?.nombre_competencia ?? '';
+    const nombreSeleccion = seleccionEfectiva === 'flujo' ? 'Cómo funciona' : seleccionEfectiva === 'personas' ? 'Documentos de la persona' : seleccionEfectiva === 'generales' ? 'Documentos generales' : seleccionada?.nombre_competencia ?? '';
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleClose(); }}>
-            <DialogContent className="flex h-[92vh] w-[95vw] max-w-6xl flex-col gap-0 overflow-hidden p-0 md:h-[90vh]">
+            <DialogContent
+                className="flex h-[92vh] w-[95vw] max-w-6xl flex-col gap-0 overflow-hidden p-0 md:h-[90vh]"
+                // Tocar el aviso flotante de lectura (abajo a la derecha) no cierra esta ventana.
+                onInteractOutside={(e) => { if ((e.target as HTMLElement | null)?.closest?.('[data-escaneos-flotantes]')) e.preventDefault(); }}
+            >
                 <DialogHeader className="shrink-0 gap-3 space-y-0 border-b border-border px-4 py-4 pr-12 md:px-5">
                     <div className="min-w-0">
                         <DialogTitle className="truncate">Competencias — {muestreador.nombre_muestreador}</DialogTitle>
@@ -652,6 +671,15 @@ export const CompetenciasMuestreadorModal: React.FC<Props> = ({ isOpen, onClose,
                             <Input className="pl-8" placeholder="Buscar competencia..." aria-label="Buscar competencia" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                         </div>
                         <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3">
+                            {!busqueda.trim() && filaLista('flujo', (
+                                <span className="flex min-w-0 flex-1 items-center gap-2">
+                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><IconSitemap size={15} /></span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-medium text-foreground">Cómo funciona</span>
+                                        <span className="block text-[11px] text-muted-foreground">Diagrama del flujo de una competencia</span>
+                                    </span>
+                                </span>
+                            ))}
                             {!busqueda.trim() && filaLista('personas', (
                                 <span className="flex min-w-0 flex-1 items-center gap-2">
                                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><IconUsers size={15} /></span>

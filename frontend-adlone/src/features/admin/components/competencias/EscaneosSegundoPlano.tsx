@@ -51,7 +51,8 @@ export const EscaneosSegundoPlano: React.FC<Props> = ({ onAbrir, oculto, activo 
     if (oculto || cargas.length === 0) return null;
 
     return (
-        <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+        // Por encima de las ventanas (z 300), para verse también con Competencias abierta.
+        <div data-escaneos-flotantes="" className="pointer-events-none fixed bottom-4 right-4 z-[310] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
             {cargas.map((c) => (
                 <div key={c.token} className={cn('adl-fade-in pointer-events-auto flex items-center gap-3 rounded-xl border bg-card p-3 shadow-lg',
                     c.estado === 'REVISION' ? 'border-success/50' : c.estado === 'ERROR' ? 'border-destructive/50' : 'border-border')}>
