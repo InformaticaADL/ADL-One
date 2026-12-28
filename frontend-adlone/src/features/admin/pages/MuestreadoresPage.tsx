@@ -29,6 +29,7 @@ import { adminService } from '../../../services/admin.service';
 import { ursService } from '../../../services/urs.service';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
 import { MuestreadorForm, type MuestreadorCreado } from '../components/MuestreadorForm';
+import { ResumenTecnicos } from '../components/ResumenTecnicos';
 import { CompetenciasMuestreadorModal } from '../components/CompetenciasMuestreadorModal';
 import { VencimientosCompetenciasBanner } from '../components/competencias/VencimientosCompetenciasBanner';
 import { tomarPedidoEscaneo, usePedidoEscaneo } from '../components/competencias/escaneosEnCurso';
@@ -57,6 +58,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
     const [viewMode, setViewMode] = useState<'list' | 'form' | 'perfil'>('list');
     const [perfilMuestreador, setPerfilMuestreador] = useState<any | null>(null);
     const [muestreadores, setMuestreadores] = useState<any[]>([]);
+    const [catalogoCompetencias, setCatalogoCompetencias] = useState<any[]>([]);
     const [solicitudesRealizadas, setSolicitudesRealizadas] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -76,7 +78,8 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
     const [competenciaInicial, setCompetenciaInicial] = useState<number | null>(null);
     const [vencimientosKey, setVencimientosKey] = useState(0);
     // Se abre la ventana de competencias directo en la carga de PDF escaneado (desde el aviso flotante).
-    const [abrirEscaneo, setAbrirEscaneo] = useState(false);
+    // Cambia con cada pedido (0 = no abrir), para abrir la carga aunque la ventana ya esté abierta.
+    const [abrirEscaneo, setAbrirEscaneo] = useState(0);
 
     // «Ver» / «Revisar» en el aviso flotante de lectura en segundo plano (desde cualquier sección): se abren las
     // competencias de esa persona directo en la carga.
@@ -87,7 +90,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         if (!p) return;
         setCompetenciasMuestreador(p);
         setCompetenciaInicial(null);
-        setAbrirEscaneo(true);
+        setAbrirEscaneo((n) => n + 1);
         setShowCompetenciasModal(true);
     }, [pedidoEscaneo]);
 
@@ -228,6 +231,8 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         }
     };
 
+    useEffect(() => { adminService.getCompetencias(false).then((c: any[]) => setCatalogoCompetencias(c || [])).catch(() => setCatalogoCompetencias([])); }, []);
+
     const parseCompetencias = (m: any): { nombre: string; activo: string }[] => {
         try { return JSON.parse(m.competencias_json || '[]'); } catch { return []; }
     };
@@ -305,8 +310,18 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
         )
     );
 
-    // En Gestión de Calidad, un clic en cualquier parte del muestreador abre «Gestionar competencias».
-    const clicAbreCompetencias = activeModule === 'gestion_calidad' && hasPermission('MU_COMPETENCIAS');
+    // Un clic en cualquier parte de la fila abre «Gestionar competencias» SOLO para Gestión de Calidad
+    // (quien tiene acceso GC). El Área Técnica, aunque tenga MU_COMPETENCIAS, no abre nada al pulsar la
+    // fila: gestiona al técnico desde el menú de los 3 puntos.
+    const esGestionCalidad = hasPermission('GC_ACCESO') || hasPermission('GC_EQUIPOS') || hasPermission('MA_A_GEST_EQUIPO');
+    const clicAbreCompetencias = activeModule === 'gestion_calidad' && esGestionCalidad && hasPermission('MU_COMPETENCIAS');
+    // Los muestreadores «base»/«sede» (correo sinasignar…) solo se gestionan desde Gestión de Calidad; el Área Técnica y las demás vistas no los ven.
+    const esBaseSede = (m: any) => /^sinasignar/i.test(String(m?.correo_electronico || ''));
+    // En Gestión de Calidad se ven todos, con las bases/sedes al final de la lista; en las demás vistas (Área Técnica) no aparecen.
+    const muestreadoresVisibles = activeModule === 'gestion_calidad'
+        ? [...muestreadores.filter((m) => !esBaseSede(m)), ...muestreadores.filter(esBaseSede)]
+        : muestreadores.filter((m) => !esBaseSede(m));
+    const tecnicosReales = useMemo(() => muestreadores.filter((m) => !esBaseSede(m)), [muestreadores]);
     const abrirCompetencias = (m: any) => {
         setCompetenciasMuestreador(m);
         setCompetenciaInicial(null);
@@ -473,12 +488,12 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
             {/* Desde tablet: encabezado y filtros quedan fijos arriba. */}
             <div className={cn('px-4 pt-4 md:px-6 md:pt-6', !isMobile && 'shrink-0')}>
                 <PageHeader
-                    title="Gestión de Muestreadores"
+                    title="Gestión de Técnicos"
                     subtitle={!isMobile ? 'Administra el personal de muestreo técnico y sus firmas digitales autorizadas.' : undefined}
                     onBack={onBack}
                     breadcrumbItems={activeModule === 'gestion_calidad'
-                        ? [{ label: 'Medio Ambiente' }, { label: 'Técnicos', onClick: () => setActiveSubmodule('gc-hub-tecnicos') }, { label: 'Muestreadores' }]
-                        : [{ label: 'Muestreadores' }]}
+                        ? [{ label: 'Medio Ambiente' }, { label: 'Técnicos', onClick: () => setActiveSubmodule('gc-hub-tecnicos') }, { label: 'Técnicos' }]
+                        : [{ label: 'Técnicos' }]}
                     rightSection={
                         <div className="flex w-full gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
                             <ProtectedContent permission="MU_EXP">
@@ -507,6 +522,8 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                         />
                     </div>
                 )}
+
+                <ResumenTecnicos tecnicos={tecnicosReales} catalogo={catalogoCompetencias} />
 
                 <div className={cn('flex gap-4 pb-4', isMobile ? 'flex-col' : 'flex-row items-center')}>
                     <div className="relative flex-1">
@@ -545,7 +562,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                     {!isMobile ? (
                         <DataTable
                             columns={columns}
-                            data={muestreadores}
+                            data={muestreadoresVisibles}
                             className="min-h-0"
                             containerClassName="min-h-0"
                             emptyMessage="No se encontraron muestreadores con los filtros aplicados."
@@ -555,10 +572,10 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
                         />
                     ) : (
                         <div className="flex flex-col gap-3 p-3">
-                            {muestreadores.length === 0 && !loading ? (
+                            {muestreadoresVisibles.length === 0 && !loading ? (
                                 <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No se encontraron muestreadores.</p>
                             ) : (
-                                muestreadores.map((m) => {
+                                muestreadoresVisibles.map((m) => {
                                     const hasPending = getPendingRequestsForSampler(m.id_muestreador).length > 0;
                                     return (
                                         <div
@@ -656,7 +673,7 @@ export const MuestreadoresPage: React.FC<Props> = ({ onBack }) => {
 
             <CompetenciasMuestreadorModal
                 isOpen={showCompetenciasModal}
-                onClose={() => { setShowCompetenciasModal(false); setCompetenciasMuestreador(null); setCompetenciaInicial(null); setAbrirEscaneo(false); }}
+                onClose={() => { setShowCompetenciasModal(false); setCompetenciasMuestreador(null); setCompetenciaInicial(null); setAbrirEscaneo(0); }}
                 onChanged={() => { fetchData(); setVencimientosKey((k) => k + 1); }}
                 competenciaInicial={competenciaInicial}
                 muestreador={competenciasMuestreador}

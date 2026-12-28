@@ -202,7 +202,7 @@ export const AdminGcHub: React.FC<Props> = ({ onNavigate, onBack, seccion }) => 
         const opcionesTecnicos: HubOption[] = [
             {
                 id: 'admin-muestreadores',
-                label: 'Muestreadores',
+                label: 'Técnicos',
                 icon: <IconUsers size={20} stroke={1.75} />,
                 description: 'Muestreadores activos, su firma, su estado (en entrenamiento u operativo) y sus datos.',
                 grupo: 'Técnicos',

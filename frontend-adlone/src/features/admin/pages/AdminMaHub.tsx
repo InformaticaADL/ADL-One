@@ -15,7 +15,7 @@ export const AdminMaHub: React.FC<Props> = ({ onNavigate, onBack }) => {
     const OPTIONS: HubOption[] = [
         {
             id: 'admin-muestreadores',
-            label: 'Muestreadores',
+            label: 'Técnicos',
             icon: <IconUsers size={19} stroke={1.75} />,
             description: 'Gestión de muestreadores activos, firmas y datos de personal técnico.',
         },

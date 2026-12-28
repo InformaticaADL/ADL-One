@@ -18,6 +18,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { adminService } from '../../../services/admin.service';
 import { trackingService, type HistorialDia } from '../../medio-ambiente/services/tracking.service';
 import { AgendaCalendario } from './AgendaCalendario';
+import { MonitoreoTecnico } from '../components/MonitoreoTecnico';
 import { colorPorMuestreador } from '../../medio-ambiente/utils/colorMuestreador';
 
 interface Props {
@@ -95,6 +96,15 @@ export const MuestreadorPerfilView: React.FC<Props> = ({ muestreador, onBack }) 
     const [competencias, setCompetencias] = useState<any[]>([]);
 
     const { desde, hasta } = useMemo(() => rangoDePeriodo(periodo, rangoDesde, rangoHasta), [periodo, rangoDesde, rangoHasta]);
+
+    const periodoLabel = useMemo(() => {
+        switch (periodo) {
+            case 'hoy': return 'hoy';
+            case 'mes': return dayjs().format('MMMM YYYY');
+            case 'anio': return dayjs().format('YYYY');
+            case 'rango': return `${dayjs(desde).format('DD/MM/YYYY')} a ${dayjs(hasta).format('DD/MM/YYYY')}`;
+        }
+    }, [periodo, desde, hasta]);
 
     useEffect(() => {
         let cancelado = false;
@@ -175,10 +185,10 @@ export const MuestreadorPerfilView: React.FC<Props> = ({ muestreador, onBack }) 
     return (
         <div className="shadcn-scope w-full p-4 md:p-6">
             <PageHeader
-                title="Perfil del Muestreador"
+                title="Perfil del Técnico"
                 onBack={onBack}
                 breadcrumbItems={[
-                    { label: 'Muestreadores', onClick: onBack },
+                    { label: 'Técnicos', onClick: onBack },
                     { label: muestreador.nombre_muestreador },
                 ]}
             />
@@ -283,12 +293,17 @@ export const MuestreadorPerfilView: React.FC<Props> = ({ muestreador, onBack }) 
                         </div>
                     )}
 
-                    <Tabs defaultValue="rendimiento">
+                    <Tabs defaultValue="monitoreo">
                         <TabsList>
+                            <TabsTrigger value="monitoreo">Monitoreo</TabsTrigger>
                             <TabsTrigger value="rendimiento">Rendimiento</TabsTrigger>
                             <TabsTrigger value="agenda">Agenda ({agenda.length})</TabsTrigger>
                             <TabsTrigger value="documentos">Documentos ({documentos.length})</TabsTrigger>
                         </TabsList>
+
+                        <TabsContent value="monitoreo">
+                            <MonitoreoTecnico stats={stats} agenda={agenda} historial={historial} periodoLabel={periodoLabel} />
+                        </TabsContent>
 
                         <TabsContent value="rendimiento">
                             <div className="mb-2 flex justify-end">
