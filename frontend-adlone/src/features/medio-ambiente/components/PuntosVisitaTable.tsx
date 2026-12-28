@@ -55,6 +55,8 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
     const zonaDelUltimo = () => puntos[puntos.length - 1]?.zona || existentes?.filas[existentes.filas.length - 1]?.zona || '';
     const base = (): Partial<PuntoFila> => ({ zona: puntos[0]?.zona || zonaDelUltimo() });
     const quitados = existentes?.quitados ?? [];
+    // La visita no puede quedar sin puntos: si se quitan todos los que estaban, el último punto nuevo no se puede sacar.
+    const esElUnico = !!existentes && existentes.filas.length === quitados.length && puntos.length === 1;
     const antes = existentes?.filas.length ?? 0; // los puntos nuevos siguen la numeración de los que ya están
     const cambiarExistente = (id: number, campo: keyof FilaPunto, valor: string) =>
         existentes?.onChange(existentes.filas.map((f) => {
@@ -169,7 +171,7 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                                             {quitado ? (
                                                 <Button type="button" variant="ghost" size="sm" onClick={() => existentes.onDeshacerQuitar?.(f.id)}><IconArrowBackUp size={15} /> Deshacer</Button>
                                             ) : (
-                                                <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" aria-label={`Quitar el punto ${i + 1}`} onClick={() => existentes.onQuitar?.(f.id)} disabled={existentes.filas.length - quitados.length <= 1}><IconTrash size={15} /> Quitar</Button>
+                                                <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" aria-label={`Quitar el punto ${i + 1}`} onClick={() => existentes.onQuitar?.(f.id)} disabled={existentes.filas.length - quitados.length + puntos.length <= 1}><IconTrash size={15} /> Quitar</Button>
                                             )}
                                         </td>
                                     ) : <td />}
@@ -189,7 +191,7 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                                     <td className="px-2 py-1.5"><Input aria-label={`UTM Norte (N) del punto ${antes + i + 1}`} inputMode="numeric" value={p.utmNorte} disabled={sinCoord} onChange={(e) => cambiar(p.id, 'utmNorte', e.target.value)} /></td>
                                     <td className="px-2 py-1.5"><div className="flex items-center gap-1"><Input aria-label={`Referencia del punto ${antes + i + 1}`} value={p.refGoogle} onChange={(e) => cambiar(p.id, 'refGoogle', e.target.value)} placeholder="Opcional (se genera de las UTM)" /><Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={`Ver en el mapa el punto ${antes + i + 1}`} title="Ver en el mapa lo que resulta de la zona y las UTM" onClick={() => setMapaDe(p)}><IconMapPin size={16} /></Button></div></td>
                                     <td className="px-1 py-1.5 text-center">
-                                        <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el punto ${antes + i + 1}`} onClick={() => quitar(p.id)}><IconTrash size={16} /></Button>
+                                        <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el punto ${antes + i + 1}`} disabled={esElUnico} onClick={() => quitar(p.id)}><IconTrash size={16} /></Button>
                                     </td>
                                 </tr>
                             );
@@ -206,7 +208,7 @@ export const PuntosVisitaTable: React.FC<Props> = ({ puntos, onChange, zonas, zo
                     {existentes
                         ? (puntos.length === 0 ? 'Cada punto nuevo se crea como una ficha más de la visita.' : `Se ${puntos.length === 1 ? 'creará 1 ficha más' : `crearán ${puntos.length} fichas más`} en esta visita, con los parámetros y precios del primer punto; el costo operativo se reparte entre todos.`)
                         : (puntos.length === 1 ? 'Se creará 1 ficha.' : `Se crearán ${puntos.length} fichas, agrupadas como una sola visita.`)} La referencia de Google Maps es opcional: si la deja vacía y escribe las coordenadas UTM, se genera sola; sin ninguna de las dos, la ficha queda inhabilitada para generar rutas.
-                    {existentes?.onQuitar ? ' «Quitar» cancela la ficha de ese punto al guardar (con un motivo, sin borrar nada).' : ''}
+                    {existentes?.onQuitar ? ' «Quitar» cancela la ficha de ese punto al guardar (con un motivo, sin borrar nada). Debe quedar al menos un punto.' : ''}
                 </span>
             </div>
 

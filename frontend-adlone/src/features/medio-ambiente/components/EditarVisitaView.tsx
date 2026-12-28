@@ -58,7 +58,8 @@ interface Props {
     /** Volver a la visita sin guardar. */
     onVolver: () => void;
     /** Se guardó: la visita debe leerse de nuevo. */
-    onGuardado: () => void;
+    /** `otraFicha`: la que hay que mostrar si la que se estaba viendo quedó cancelada al quitar su punto. */
+    onGuardado: (otraFicha?: number) => void;
 }
 
 const esTerreno = (fila: any) => String(fila?.tipo_analisis || '').trim() === 'Terreno';
@@ -112,7 +113,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
     const topRef = useRef<HTMLDivElement>(null);
     const subir = () => topRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
 
-    // Una ficha suelta (de un solo punto) se edita con esta misma pantalla. No se le pueden quitar puntos; si se le añaden, pasa a ser una visita.
+    // Una ficha suelta (de un solo punto) se edita con esta misma pantalla. Si se le añaden puntos pasa a ser una visita, y recién ahí se puede quitar el original.
     const esUnica = grupo.total <= 1;
     const ids = useMemo(() => grupo.puntos.map((p) => Number(p.id_fichaingresoservicio)), [grupo]);
 
@@ -300,10 +301,10 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
     const problemasQuitar = useMemo(() => {
         if (quitados.length === 0) return [] as string[];
         const r: string[] = [];
-        if (idsActivos.length === 0) r.push('La visita debe conservar al menos un punto.');
+        if (idsActivos.length + nuevos.length === 0) r.push('Debe quedar al menos un punto de muestreo.');
         if (!motivoId || !obsQuitar.trim()) r.push('Para quitar puntos indique el motivo y escriba una observación (en «Revisar y guardar»).');
         return r;
-    }, [quitados, idsActivos, motivoId, obsQuitar]);
+    }, [quitados, idsActivos, nuevos, motivoId, obsQuitar]);
 
     // ─── Precio: cuánto era y cuánto queda ─────────────────────────────────────────────────────────────
     // Antes = lo que hoy tienen guardado las fichas (parámetros + su parte del costo operativo). Ahora = lo que sale de la tabla de precios.
@@ -372,7 +373,8 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
         let agregados = 0;
         let quitadosN = 0;
         // Las llamadas posteriores a quitar puntos se hacen desde un punto que sigue en la visita
-        const refId = idsActivos[0] ?? fichaId;
+        let refId = idsActivos[0] ?? fichaId;
+        let creados: number[] = [];
         try {
             // 1) puntos → 2) antecedentes (cada punto conserva ya su ubicación nueva) → 3) análisis y precio
             let puntosOk = true;
@@ -390,6 +392,9 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                     reenviados = Math.max(reenviados, r?.reenviados?.length ?? 0);
                     agregados = r?.creados?.length ?? 0;
                     idsCreados = (r?.creados || []).map(Number);
+                    creados = idsCreados;
+                    // Si se quitan todos los puntos que estaban, lo que sigue se guarda desde uno de los nuevos
+                    if (idsActivos.length === 0 && idsCreados.length > 0) refId = idsCreados[0];
                 } catch (e: any) { nuevosOk = false; fallos.push(`Puntos nuevos: ${e?.response?.data?.message || 'no se pudieron crear'}`); }
             }
             let quitadosOk = true;
@@ -414,7 +419,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                 try { await fichaService.actualizarObservacionComercial(refId, obsFicha.trim()); } catch (e: any) { fallos.push(`Observación: ${e?.response?.data?.message || 'no se pudo guardar'}`); }
             }
             // Antecedentes y análisis/precio viajan JUNTOS: el servidor los guarda en una sola transacción (todos los puntos o ninguno).
-            const hayAnalisisAGuardar = analisisCambiado && !!analisisPorFicha;
+            const hayAnalisisAGuardar = analisisCambiado && !!analisisPorFicha?.length;
             if ((ant || hayAnalisisAGuardar) && puntosOk && nuevosOk && quitadosOk) {
                 try {
                     const r = (await fichaService.actualizarVisita(refId, { ...(ant ? { antecedentes: ant } : {}), ...(hayAnalisisAGuardar ? { analisisPorFicha } : {}), observaciones }))?.data;
@@ -430,7 +435,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
             return;
         }
         showToast({ type: 'success', message: `${esUnica ? 'Ficha actualizada.' : 'Visita actualizada.'}${agregados > 0 ? ` Se agregaron ${agregados} ${agregados === 1 ? 'punto' : 'puntos'}.` : ''}${quitadosN > 0 ? ` Se quitaron ${quitadosN} ${quitadosN === 1 ? 'punto' : 'puntos'}.` : ''}${reenviados > 0 ? ' Volvió a validación técnica.' : ''}${muestreosSinCambio > 0 ? ` ${muestreosSinCambio === 1 ? 'El servicio ya realizado queda' : `Los ${muestreosSinCambio} servicios ya realizados quedan`} como estaban.` : ''}${antecedentesIgnorados ? ' Los antecedentes no se cambiaron porque hay servicios ya realizados.' : ''}` });
-        onGuardado();
+        onGuardado(quitados.includes(Number(fichaId)) ? (idsActivos[0] ?? creados[0]) : undefined);
     };
 
     // Salir con cambios sin guardar: se pregunta con el modal de la web (no con el cuadro del navegador)
@@ -649,7 +654,7 @@ export const EditarVisitaView: React.FC<Props> = ({ fichaId, grupo, data, onVolv
                                         zonaNoAplica={zonaNoAplica}
                                         existentes={{
                                             filas: filas!, inicial: filasIniciales!, onChange: setFilas, quitados,
-                                            onQuitar: esUnica ? undefined : (id) => setQuitados((q) => [...q, id]),
+                                            onQuitar: esUnica && nuevos.length === 0 ? undefined : (id) => setQuitados((q) => [...q, id]),
                                             onDeshacerQuitar: (id) => setQuitados((q) => q.filter((x) => x !== id)),
                                         }}
                                     />

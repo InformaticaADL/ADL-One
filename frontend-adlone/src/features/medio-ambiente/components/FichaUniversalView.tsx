@@ -309,8 +309,14 @@ export const FichaUniversalView: React.FC<Props> = ({ fichaId, onBack, onCambiar
     };
 
     // Después de editar la visita: vuelve a la vista de la visita y se lee de nuevo todo (puntos, antecedentes, estado).
-    const alGuardarVisita = async () => {
+    const alGuardarVisita = async (otraFicha?: number) => {
         setEditarVisita(false);
+        // Se quitó el punto que se estaba viendo (su ficha quedó cancelada): se pasa a uno de los que quedan.
+        if (otraFicha) {
+            setVersionPuntos((v) => v + 1);
+            if (onCambiarFicha) onCambiarFicha(otraFicha); else setSelectedFicha(otraFicha, null);
+            return;
+        }
         try {
             const g = (await fichaService.getGrupo(fichaId))?.data ?? null;
             setGrupo(g && g.total > 1 ? g : null);
