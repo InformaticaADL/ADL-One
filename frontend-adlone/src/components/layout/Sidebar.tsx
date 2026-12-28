@@ -242,6 +242,9 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
             // Contrataciones (ruta de ingreso y capacitación). Las Fichas (formularios OI-FoGe-Rhu) viven dentro de
             // Contrataciones › General, ya no como sección aparte.
             ...(hasPermission(VER_CONTRATACIONES) ? ['Contrataciones'] : [])],
+        // En la unidad Medio Ambiente (ej. Área Técnica), Puesta en Marcha, Verificación Caudal y Verificación de
+        // Temperatura se agrupan bajo «Equipos». Fichas de ingreso y Técnicos quedan planos, arriba del grupo.
+        medio_ambiente: ['Equipos'],
     };
     // Cada subcategoría no lista sus enlaces en el árbol del sidebar: lleva a su propia pantalla con
     // tarjetas (una por submódulo), igual que los demás hubs de Admin. Información.
@@ -275,6 +278,15 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                 { etiqueta: 'Información General', destino: ID_CONTRATACIONES_GENERAL, pantallas: [ID_CONTRATACIONES_GENERAL] },
                 { etiqueta: 'Medio Ambiente', destino: ID_CONTRATACIONES_MA, pantallas: [ID_CONTRATACIONES_MA, ...AREAS_MA.map((a) => a.id)] },
                 ...AREAS_SIN_UNIDAD.map((a) => ({ etiqueta: a.etiqueta, destino: a.id, pantallas: [a.id] })),
+            ],
+        },
+        // Unidad Medio Ambiente (ej. Área Técnica): «Equipos» agrupa Puesta en Marcha, Verificación Caudal y
+        // Verificación de Temperatura. Cada hijo se ve según el mismo permiso con que el backend lo manda en el menú.
+        medio_ambiente: {
+            Equipos: [
+                { etiqueta: 'Puesta en Marcha', destino: 'gc-puesta-marcha', pantallas: ['gc-puesta-marcha'], permiso: ['GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD'] },
+                { etiqueta: 'Verificación Caudal', destino: 'gc-verificacion-caudal', pantallas: ['gc-verificacion-caudal'], permiso: ['GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD'] },
+                { etiqueta: 'Verificación de Temperatura', destino: 'gc-verificacion-temperatura', pantallas: ['gc-verificacion-temperatura'], permiso: ['GC_VERIF_TEMP_VALIDAR', 'GC_VERIF_TEMP'] },
             ],
         },
     };
@@ -316,6 +328,8 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         // Sin subgrupos, exactamente como antes. Con ellos, el resto de los enlaces (si queda alguno sin
         // subgrupo asignado) se muestra primero, plano; cada subcategoría se muestra como un solo ítem que
         // lleva a su propia pantalla de tarjetas, no a una lista anidada de enlaces.
+        // En Medio Ambiente los enlaces planos (Fichas de ingreso, Técnicos) van ARRIBA del grupo «Equipos».
+        const flatPrimero = id === 'medio_ambiente';
         const pantallasDeHijos = new Set(Object.values(HIJOS_POR_SUBGRUPO[id] ?? {}).flat().flatMap((h) => h.pantallas));
         const sinGrupo = (subgrupos?.length ? filteredLinks.filter((l) => !l.subgrupo || !subgrupos.includes(l.subgrupo)) : filteredLinks)
             .filter((l) => !pantallasDeHijos.has(l.id));
@@ -368,6 +382,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                             <DropdownMenuSeparator />
                             {subgrupos?.map((nombre) => {
                                 const hijos = hijosDe(nombre);
+                                if (hijos && hijos.length === 0) return null;
                                 // Con opciones propias: el nombre de la subcategoría como título y sus opciones debajo.
                                 if (hijos) return (
                                     <div key={nombre}>
@@ -433,8 +448,12 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                     <Colapsable abierto={isOpen}>
                         <ul className="mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-s border-sidebar-border/60 px-2.5 py-0.5">
                             {!subgrupos?.length && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
+                            {/* Medio Ambiente: los enlaces planos (Fichas de ingreso, Técnicos) van ARRIBA del grupo «Equipos». */}
+                            {!!subgrupos?.length && flatPrimero && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
                             {subgrupos?.map((nombre) => {
                                 const hijos = hijosDe(nombre);
+                                // Subgrupo con hijos pero sin ninguno visible (por permisos): no se muestra el grupo vacío.
+                                if (hijos && hijos.length === 0) return null;
                                 if (hijos && subgrupoPlano(id, nombre)) return hijos.map((h) => (
                                     <li key={h.destino}>
                                         <button
@@ -499,7 +518,7 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
                                 );
                             })}
                             {/* Con subcategorías, los enlaces directos del módulo (ej. Muestreadores) van después de ellas. */}
-                            {!!subgrupos?.length && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
+                            {!!subgrupos?.length && !flatPrimero && sinGrupo.map((link) => renderLinkItem(id, link, isOpen))}
                         </ul>
                     </Colapsable>
                 )}

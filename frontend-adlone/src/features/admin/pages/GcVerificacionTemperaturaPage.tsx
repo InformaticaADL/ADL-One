@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription, IconQrcode } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription, IconQrcode, IconCircleCheck } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
@@ -81,6 +81,26 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const { hasPermission } = useAuth();
     const eliminaTodo = hasPermission(PERMISOS_GC.VERIF_TEMP_ELIMINAR);
     const puedeEliminar = eliminaTodo;
+    // Área Técnica: solo valida. No tiene el permiso base (crear/llenar/firmar), así que ve una vista reducida:
+    // sin crear fichas, sin QR, sin formato de ficha, sin errores de patrón; de cada ficha solo «Ver» (PDF) y, si
+    // está pendiente de validación técnica, «Validar».
+    const puedeBase = hasPermission('GC_VERIF_TEMP');
+    const puedeValidar = hasPermission('GC_VERIF_TEMP_VALIDAR');
+    const soloValidacion = !puedeBase && puedeValidar;
+    const [validando, setValidando] = useState<number | null>(null);
+    const validarFicha = async (f: VerificacionResumen) => {
+        setValidando(f.id_verificacion);
+        try {
+            await api.validarTecnica(f.id_verificacion);
+            showToast({ type: 'success', message: `Verificación de ${f.codigo_equipo} validada` });
+            cargar();
+        } catch (err) {
+            const mensaje = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            showToast({ type: 'error', message: mensaje || 'No se pudo validar la ficha' });
+        } finally {
+            setValidando(null);
+        }
+    };
     // Eliminación en lote de las seleccionadas (solo las que siguen en borrador).
     const [loteAbierto, setLoteAbierto] = useState(false);
 
@@ -176,15 +196,18 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     // Las rechazadas por Gestión de Calidad tampoco cuentan: las reemplaza la ficha nueva.
     const activas = fichas.filter((f) => f.estado !== 'ANULADA' && f.estado !== 'RECHAZADA');
     const cuenta = (e: EstadoVerificacion) => fichas.filter((f) => f.estado === e).length;
+    // "Realizadas": firmadas por muestreador con V°B°, o realizadas/firmadas por el responsable (pendientes de validación técnica o ya validadas).
+    const realizadas = cuenta('FIRMADA') + cuenta('VALID_TECNICA') + cuenta('VALIDADA');
     const stats: { key: FiltroEstado; label: string; valor: number; tono: string }[] = [
         { key: '', label: 'Fichas del periodo', valor: activas.length, tono: 'text-foreground' },
         { key: 'BORRADOR', label: 'En borrador', valor: cuenta('BORRADOR'), tono: 'text-muted-foreground' },
         { key: 'PENDIENTE_FIRMA', label: 'Pendientes de firma', valor: cuenta('PENDIENTE_FIRMA'), tono: 'text-warning' },
         { key: 'PENDIENTE_VOBO', label: 'Pendientes V°B° Calidad', valor: cuenta('PENDIENTE_VOBO'), tono: 'text-warning' },
+        { key: 'VALID_TECNICA', label: 'Pendiente validación técnica', valor: cuenta('VALID_TECNICA'), tono: 'text-success' },
         { key: 'FIRMADA', label: 'Firmadas', valor: cuenta('FIRMADA'), tono: 'text-success' },
         { key: 'NO_CUMPLE', label: 'No cumplen', valor: activas.filter((f) => f.cumple === 'N').length, tono: 'text-destructive' },
     ];
-    const avance = activas.length ? Math.round((cuenta('FIRMADA') / activas.length) * 100) : 0;
+    const avance = activas.length ? Math.round((realizadas / activas.length) * 100) : 0;
 
     const opcionesPeriodo = useMemo(() => {
         const set = new Set([hoyYmd().slice(0, 7), ...periodos.map((p) => p.periodo)]);
@@ -194,7 +217,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const verPdf = async (f: VerificacionResumen) => {
         try {
             const url = await api.pdfUrl(f.id_verificacion);
-            setPdf({ url, titulo: `OI-FoGe-39 · ${f.codigo_equipo}${f.estado !== 'FIRMADA' ? ' (vista previa, sin firma)' : ''}` });
+            setPdf({ url, titulo: `OI-FoGe-39 · ${f.codigo_equipo}${['FIRMADA', 'VALID_TECNICA', 'VALIDADA'].includes(f.estado) ? '' : ' (vista previa, sin firma)'}` });
         } catch {
             showToast({ type: 'error', message: 'No se pudo abrir el PDF' });
         }
@@ -213,21 +236,25 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             onRecargar={vista === 'patron' ? () => setRecargaPatron((n) => n + 1) : recargar}
                             cargando={vista === 'patron' ? false : cargando}
                         />
-                        <BotonFormatoFicha codigos={['OI-FoGe-39']} />
-                        <Button variant="outline" onClick={() => setQrAbierto(true)} title="Hacer la verificación desde el celular">
-                            <IconQrcode size={16} /> QR para celular
-                        </Button>
-                        <Button onClick={() => setCrearAbierto(true)}>
-                            <IconFilePlus size={16} /> Crear fichas
-                        </Button>
+                        {!soloValidacion && <BotonFormatoFicha codigos={['OI-FoGe-39']} />}
+                        {!soloValidacion && (
+                            <Button variant="outline" onClick={() => setQrAbierto(true)} title="Hacer la verificación desde el celular">
+                                <IconQrcode size={16} /> QR para celular
+                            </Button>
+                        )}
+                        {!soloValidacion && (
+                            <Button onClick={() => setCrearAbierto(true)}>
+                                <IconFilePlus size={16} /> Crear fichas
+                            </Button>
+                        )}
                     </div>
                 )}
             />
 
             <QrMovilDialog open={qrAbierto} onClose={() => setQrAbierto(false)} />
 
-            {/* Errores de patrón: solo Gestión de Calidad. Quien solo ve sus equipos (rol «Muestreador Sede») ve solo sus fichas. */}
-            {!sedesAlcance.restringido && (
+            {/* Errores de patrón: solo Gestión de Calidad. El Área Técnica (solo validación) y el rol «Muestreador Sede» no lo ven. */}
+            {!sedesAlcance.restringido && !soloValidacion && (
             <div className="mb-4 flex max-w-full overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 md:w-fit" role="tablist">
                 {([
                     { k: 'fichas', label: 'Fichas', icon: IconListDetails },
@@ -259,7 +286,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                     <div className="w-full min-w-0 flex-1 sm:min-w-[220px]">
                         <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                             <span>Avance de {nombrePeriodo(periodo)}</span>
-                            <span className="tabular-nums">{cuenta('FIRMADA')} de {activas.length} firmadas · {avance}%</span>
+                            <span className="tabular-nums">{realizadas} de {activas.length} realizadas · {avance}%</span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-muted">
                             <div className="h-full rounded-full bg-success transition-all" style={{ width: `${avance}%` }} />
@@ -364,10 +391,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                     key={f.id_verificacion}
                                     className={cn('flex flex-col gap-2 p-3', f.estado === 'ANULADA' && 'opacity-60', marcada && 'bg-primary/5', filaAnimada(i).className)}
                                     style={filaAnimada(i).style}
-                                    onClick={() => (ABIERTA(f.estado) ? alternar(f.id_verificacion) : setAbierta(f.id_verificacion))}
+                                    onClick={() => (soloValidacion ? verPdf(f) : (ABIERTA(f.estado) ? alternar(f.id_verificacion) : setAbierta(f.id_verificacion)))}
                                 >
                                     <div className="flex items-start gap-3">
-                                        {ABIERTA(f.estado) && (
+                                        {!soloValidacion && ABIERTA(f.estado) && (
                                             <Checkbox
                                                 className="mt-0.5"
                                                 checked={marcada}
@@ -385,7 +412,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                         <Badge variant="outline">{f.sede}</Badge>
                                         <span>{fmtFecha(f.fecha_verificacion)}</span>
-                                        <span className="min-w-0 truncate">{f.muestreador_nombre || 'Sin muestreador'}</span>
+                                        <span className="min-w-0 truncate">{f.muestreador_nombre || f.responsable_nombre || 'Sin responsable'}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <div className="grid flex-1 grid-cols-3 gap-1.5">
@@ -400,25 +427,40 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                             : <Badge variant={f.cumple === 'S' ? 'success' : 'destructive'}>{f.cumple === 'S' ? 'Cumple' : 'No cumple'}</Badge>}
                                     </div>
                                     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                                        {puedeEliminar && (
-                                            <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} aria-label={f.estado === 'BORRADOR' ? 'Eliminar ficha en borrador' : 'Eliminar ficha (Informática)'}>
-                                                <IconTrash size={16} />
-                                            </Button>
+                                        {soloValidacion ? (
+                                            <>
+                                                <Button size="sm" variant="outline" onClick={() => verPdf(f)} disabled={f.estado === 'ANULADA'}>
+                                                    <IconEye size={14} /> Ver
+                                                </Button>
+                                                {f.estado === 'VALID_TECNICA' && (
+                                                    <Button size="sm" className="ml-1" onClick={() => validarFicha(f)} disabled={validando === f.id_verificacion}>
+                                                        <IconCircleCheck size={14} /> {validando === f.id_verificacion ? 'Validando...' : 'Validar'}
+                                                    </Button>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                {puedeEliminar && (
+                                                    <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} aria-label={f.estado === 'BORRADOR' ? 'Eliminar ficha en borrador' : 'Eliminar ficha (Informática)'}>
+                                                        <IconTrash size={16} />
+                                                    </Button>
+                                                )}
+                                                <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} aria-label="Ficha técnica del equipo">
+                                                    <IconFileDescription size={16} className="text-muted-foreground" />
+                                                </Button>
+                                                {f.estado !== 'ANULADA' && (
+                                                    <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => verPdf(f)} aria-label="Ver PDF">
+                                                        <IconFileTypePdf size={16} className="text-red-600" />
+                                                    </Button>
+                                                )}
+                                                <Button size="sm" className="ml-1" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
+                                                    {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
+                                                        : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
+                                                        : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
+                                                            : <><IconEye size={14} /> Ver</>}
+                                                </Button>
+                                            </>
                                         )}
-                                        <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} aria-label="Ficha técnica del equipo">
-                                            <IconFileDescription size={16} className="text-muted-foreground" />
-                                        </Button>
-                                        {f.estado !== 'ANULADA' && (
-                                            <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => verPdf(f)} aria-label="Ver PDF">
-                                                <IconFileTypePdf size={16} className="text-red-600" />
-                                            </Button>
-                                        )}
-                                        <Button size="sm" className="ml-1" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
-                                            {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
-                                                : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
-                                                : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
-                                                    : <><IconEye size={14} /> Ver</>}
-                                        </Button>
                                     </div>
                                 </li>
                             );
@@ -428,16 +470,18 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                         <TableHeader>
                             <TableRow className="hover:bg-transparent">
                                 <TableHead className="w-10">
-                                    <Checkbox
-                                        checked={todasMarcadas ? true : algunaMarcada ? 'indeterminate' : false}
-                                        disabled={seleccionables.length === 0}
-                                        onCheckedChange={() => {
-                                            const ids = seleccionables.map((f) => f.id_verificacion);
-                                            setSeleccion((prev) => (todasMarcadas ? prev.filter((id) => !ids.includes(id)) : [...new Set([...prev, ...ids])]));
-                                        }}
-                                        aria-label="Seleccionar todas las fichas visibles"
-                                        title="Seleccionar todas las fichas visibles (en borrador o pendientes de firma)"
-                                    />
+                                    {!soloValidacion && (
+                                        <Checkbox
+                                            checked={todasMarcadas ? true : algunaMarcada ? 'indeterminate' : false}
+                                            disabled={seleccionables.length === 0}
+                                            onCheckedChange={() => {
+                                                const ids = seleccionables.map((f) => f.id_verificacion);
+                                                setSeleccion((prev) => (todasMarcadas ? prev.filter((id) => !ids.includes(id)) : [...new Set([...prev, ...ids])]));
+                                            }}
+                                            aria-label="Seleccionar todas las fichas visibles"
+                                            title="Seleccionar todas las fichas visibles (en borrador o pendientes de firma)"
+                                        />
+                                    )}
                                 </TableHead>
                                 <TableHead>Equipo</TableHead>
                                 <TableHead>Sede</TableHead>
@@ -447,7 +491,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                 <TableHead className="text-center">Error 30 °C</TableHead>
                                 <TableHead>Resultado</TableHead>
                                 <TableHead>Estado</TableHead>
-                                <TableHead>Muestreador</TableHead>
+                                <TableHead>Responsable</TableHead>
                                 <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -463,10 +507,10 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                         // Las fichas que se pueden seleccionar se marcan/desmarcan al hacer clic en
                                         // cualquier parte de la fila (se abren con "Llenar"/"Firmar"); las firmadas o
                                         // anuladas, que no se seleccionan, se abren con el clic.
-                                        onClick={() => (ABIERTA(f.estado) ? alternar(f.id_verificacion) : setAbierta(f.id_verificacion))}
+                                        onClick={() => (soloValidacion ? verPdf(f) : (ABIERTA(f.estado) ? alternar(f.id_verificacion) : setAbierta(f.id_verificacion)))}
                                     >
                                         <TableCell>
-                                            {ABIERTA(f.estado) && (
+                                            {!soloValidacion && ABIERTA(f.estado) && (
                                                 <Checkbox
                                                     checked={seleccion.includes(f.id_verificacion)}
                                                     onClick={(e) => e.stopPropagation()}
@@ -489,27 +533,42 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                 : <Badge variant={f.cumple === 'S' ? 'success' : 'destructive'}>{f.cumple === 'S' ? 'Cumple' : 'No cumple'}</Badge>}
                                         </TableCell>
                                         <TableCell><Badge variant={meta.badge}>{meta.label}</Badge></TableCell>
-                                        <TableCell className="whitespace-normal break-words text-sm">{f.muestreador_nombre || '—'}</TableCell>
+                                        <TableCell className="whitespace-normal break-words text-sm">{f.muestreador_nombre || f.responsable_nombre || '—'}</TableCell>
                                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex justify-end gap-1">
-                                                <Button size="sm" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
-                                                    {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
-                                                        : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
-                                                : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
-                                                            : <><IconEye size={14} /> Ver</>}
-                                                </Button>
-                                                {puedeEliminar && (
-                                                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} title={f.estado === 'BORRADOR' ? 'Eliminar esta ficha en borrador (no se guarda)' : 'Eliminar esta ficha (solo Informática, para pruebas)'}>
-                                                        <IconTrash size={16} />
-                                                    </Button>
-                                                )}
-                                                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} title="Ficha técnica del equipo (OI-FoGe-22)">
-                                                    <IconFileDescription size={16} className="text-muted-foreground" />
-                                                </Button>
-                                                {f.estado !== 'ANULADA' && (
-                                                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => verPdf(f)} title={f.estado === 'FIRMADA' ? 'Ver PDF firmado' : 'Vista previa PDF'}>
-                                                        <IconFileTypePdf size={16} className="text-red-600" />
-                                                    </Button>
+                                                {soloValidacion ? (
+                                                    <>
+                                                        <Button size="sm" variant="outline" onClick={() => verPdf(f)} disabled={f.estado === 'ANULADA'}>
+                                                            <IconEye size={14} /> Ver
+                                                        </Button>
+                                                        {f.estado === 'VALID_TECNICA' && (
+                                                            <Button size="sm" onClick={() => validarFicha(f)} disabled={validando === f.id_verificacion}>
+                                                                <IconCircleCheck size={14} /> {validando === f.id_verificacion ? 'Validando...' : 'Validar'}
+                                                            </Button>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Button size="sm" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
+                                                            {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
+                                                                : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
+                                                        : f.estado === 'PENDIENTE_VOBO' ? <><IconEye size={14} /> Revisar V°B.</>
+                                                                    : <><IconEye size={14} /> Ver</>}
+                                                        </Button>
+                                                        {puedeEliminar && (
+                                                            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setAEliminar(f)} title={f.estado === 'BORRADOR' ? 'Eliminar esta ficha en borrador (no se guarda)' : 'Eliminar esta ficha (solo Informática, para pruebas)'}>
+                                                                <IconTrash size={16} />
+                                                            </Button>
+                                                        )}
+                                                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} title="Ficha técnica del equipo (OI-FoGe-22)">
+                                                            <IconFileDescription size={16} className="text-muted-foreground" />
+                                                        </Button>
+                                                        {f.estado !== 'ANULADA' && (
+                                                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => verPdf(f)} title={f.estado === 'FIRMADA' ? 'Ver PDF firmado' : 'Vista previa PDF'}>
+                                                                <IconFileTypePdf size={16} className="text-red-600" />
+                                                            </Button>
+                                                        )}
+                                                    </>
                                                 )}
                                             </div>
                                         </TableCell>
@@ -523,7 +582,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             <p className="text-sm text-muted-foreground">
                                 {fichas.length === 0 ? `Aún no hay fichas para ${nombrePeriodo(periodo)}.` : 'Ninguna ficha coincide con los filtros.'}
                             </p>
-                            {fichas.length === 0 && (
+                            {fichas.length === 0 && !soloValidacion && (
                                 <Button variant="outline" onClick={() => setCrearAbierto(true)}><IconFilePlus size={15} /> Crear fichas del periodo</Button>
                             )}
                         </div>

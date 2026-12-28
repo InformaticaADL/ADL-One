@@ -8,6 +8,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
+import { useAuth } from '../../../../contexts/AuthContext';
 import { verificacionTemperaturaService, type MuestreadorFirma, type VerificacionDetalle } from '../../services/verificacionTemperatura.service';
 import { fmtFecha, fmtNum } from '../../utils/verificacionTemperatura';
 import { SignaturePad, type SignaturePadHandle } from './SignaturePad';
@@ -19,6 +20,8 @@ interface Props {
 }
 
 type Modo = 'celular' | 'dibujar' | 'registrada';
+type TipoFirmante = 'responsable' | 'muestreador';
+type ModoResp = 'perfil' | 'dibujar';
 type SesionRemota = { token: string; url: string; qr: string; expira: string };
 
 const mensajeError = (err: unknown) => (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -34,9 +37,13 @@ const mensajeError = (err: unknown) => (err as { response?: { data?: { message?:
 //  - Registrada: la firma guardada en la ficha del muestreador (se muestra antes de usarla).
 export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClose, onFirmado }) => {
     const { showToast } = useToast();
+    const { user } = useAuth();
     const padRef = useRef<SignaturePadHandle>(null);
     const [muestreadores, setMuestreadores] = useState<MuestreadorFirma[]>([]);
     const [idMuestreador, setIdMuestreador] = useState<string>('');
+    // Quién firma: por defecto el propio responsable (quien realiza la verificación); o un muestreador de terreno.
+    const [tipoFirmante, setTipoFirmante] = useState<TipoFirmante>('responsable');
+    const [modoResp, setModoResp] = useState<ModoResp>('perfil');
     const [modo, setModo] = useState<Modo>('celular');
     const [padVacio, setPadVacio] = useState(true);
     const [acepta, setAcepta] = useState(false);
@@ -56,6 +63,10 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
     useEffect(() => {
         if (!v) return;
         setIdMuestreador(v.id_muestreador ? String(v.id_muestreador) : '');
+        // Por defecto firma quien realiza la verificación (responsable); el muestreador preasignado del equipo
+        // no define quién firma, así que no cambia el modo por defecto.
+        setTipoFirmante('responsable');
+        setModoResp('perfil');
         setModo('celular');
         setAcepta(false);
         setPadVacio(true);
@@ -125,24 +136,36 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
             .finally(() => setCargandoRegistrada(false));
     }, [modo, idMuestreador, registrada, seleccionado]);
 
-    const puedeFirmar = !!idMuestreador && acepta && (
-        modo === 'celular' ? !!firmaCelular
-            : modo === 'dibujar' ? !padVacio
-                : tieneFirmaRegistrada && !!registrada?.firma
-    );
+    const puedeFirmar = acepta && (tipoFirmante === 'responsable'
+        ? (modoResp === 'perfil' ? true : !padVacio)
+        : !!idMuestreador && (
+            modo === 'celular' ? !!firmaCelular
+                : modo === 'dibujar' ? !padVacio
+                    : tieneFirmaRegistrada && !!registrada?.firma
+        ));
 
     const firmar = async () => {
         if (!v || !puedeFirmar) return;
-        const firma = modo === 'celular' ? firmaCelular : modo === 'dibujar' ? padRef.current?.toDataURL() : null;
-        if (modo !== 'registrada' && !firma) return;
         setFirmando(true);
         try {
-            const res = await verificacionTemperaturaService.firmar(v.id_verificacion, {
-                id_muestreador: Number(idMuestreador),
-                firma: firma || undefined,
-                usar_firma_registrada: modo === 'registrada',
-            });
-            showToast({ type: 'success', message: `Ficha firmada: el PDF quedó guardado en ${v.codigo_equipo} y se actualizó su revisión` });
+            let res: VerificacionDetalle;
+            if (tipoFirmante === 'responsable') {
+                const firma = modoResp === 'dibujar' ? padRef.current?.toDataURL() : null;
+                if (modoResp === 'dibujar' && !firma) { setFirmando(false); return; }
+                res = await verificacionTemperaturaService.firmarResponsable(v.id_verificacion, {
+                    firma: firma || undefined,
+                    usar_firma_perfil: modoResp === 'perfil',
+                });
+            } else {
+                const firma = modo === 'celular' ? firmaCelular : modo === 'dibujar' ? padRef.current?.toDataURL() : null;
+                if (modo !== 'registrada' && !firma) { setFirmando(false); return; }
+                res = await verificacionTemperaturaService.firmar(v.id_verificacion, {
+                    id_muestreador: Number(idMuestreador),
+                    firma: firma || undefined,
+                    usar_firma_registrada: modo === 'registrada',
+                });
+            }
+            showToast({ type: 'success', message: `Verificación firmada: el PDF quedó guardado en ${v.codigo_equipo} y se actualizó su revisión` });
             onFirmado(res);
         } catch (err) {
             showToast({ type: 'error', message: mensajeError(err) || 'No se pudo firmar la ficha' });
@@ -167,7 +190,7 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
 
     return (
         <Dialog open={!!v} onOpenChange={(open) => { if (!open && !firmando) onClose(); }}>
-            <DialogContent className="max-h-[94vh] max-w-xl gap-4 overflow-y-auto" showCloseButton={!firmando}>
+            <DialogContent className="max-h-[94vh] max-w-xl gap-4 overflow-y-auto overflow-x-hidden" showCloseButton={!firmando}>
                 {v && (
                     <>
                         <DialogHeader>
@@ -176,7 +199,7 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
                                     <IconSignature size={22} />
                                 </div>
                                 <div className="min-w-0 text-left">
-                                    <DialogTitle>Firma del muestreador</DialogTitle>
+                                    <DialogTitle>Firma de la verificación</DialogTitle>
                                     <DialogDescription>{v.codigo_equipo} · Verificación del {fmtFecha(v.fecha_verificacion)}</DialogDescription>
                                 </div>
                             </div>
@@ -192,6 +215,60 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
                             </div>
                         </div>
 
+                        {/* ¿Quién firma? Por defecto el propio responsable (quien realiza la verificación). */}
+                        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                            {([
+                                { id: 'responsable' as const, label: 'Firmo yo (responsable)' },
+                                { id: 'muestreador' as const, label: 'Firma un muestreador' },
+                            ]).map((o) => (
+                                <button
+                                    key={o.id}
+                                    type="button"
+                                    onClick={() => setTipoFirmante(o.id)}
+                                    className={cn(
+                                        'flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors',
+                                        tipoFirmante === o.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <span className="truncate">{o.label}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* ── Responsable: firma quien realiza la verificación (perfil o dibujada) ── */}
+                        {tipoFirmante === 'responsable' && (
+                            <>
+                                <div className="rounded-lg border border-border px-3 py-2 text-sm">
+                                    <span className="text-muted-foreground">Responsable: </span>
+                                    <b className="text-foreground">{user?.name || user?.username || 'Usuario actual'}</b>
+                                    <p className="mt-0.5 text-[11px] text-muted-foreground">Al firmar, la verificación queda «realizada · pendiente validación técnica» y se registra en el equipo.</p>
+                                </div>
+                                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                                    {([
+                                        { id: 'perfil' as const, label: 'Mi firma de perfil', icono: <IconId size={15} /> },
+                                        { id: 'dibujar' as const, label: 'Firmar aquí', icono: <IconWriting size={15} /> },
+                                    ]).map((o) => (
+                                        <button
+                                            key={o.id}
+                                            type="button"
+                                            onClick={() => setModoResp(o.id)}
+                                            className={cn(
+                                                'flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors',
+                                                modoResp === o.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            {o.icono} <span className="truncate">{o.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                                {modoResp === 'perfil'
+                                    ? <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">Se usará la firma registrada en tu perfil. Si no tienes una, dibújala en «Firmar aquí».</p>
+                                    : <SignaturePad ref={padRef} onChange={setPadVacio} />}
+                            </>
+                        )}
+
+                        {tipoFirmante === 'muestreador' && (
+                        <>
                         <div className="flex flex-col gap-1.5">
                             <label className="text-sm font-medium">Muestreador que firma <span className="text-destructive">*</span></label>
                             <Combobox
@@ -215,7 +292,7 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
                                     title={o.title}
                                     onClick={() => setModo(o.id)}
                                     className={cn(
-                                        'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                        'flex min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                                         modo === o.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground',
                                     )}
                                 >
@@ -294,11 +371,15 @@ export const FirmaMuestreadorDialog: React.FC<Props> = ({ verificacion: v, onClo
                                 )}
                             </div>
                         )}
+                        </>
+                        )}
 
                         <label className="flex cursor-pointer items-start gap-2 text-sm">
                             <Checkbox checked={acepta} onCheckedChange={(c) => setAcepta(c === true)} className="mt-0.5" />
                             <span className="text-muted-foreground">
-                                El muestreador revisó las mediciones y el resultado de esta verificación y está de acuerdo con ellos.
+                                {tipoFirmante === 'responsable'
+                                    ? 'Revisé las mediciones y el resultado de esta verificación y estoy de acuerdo con ellos.'
+                                    : 'El muestreador revisó las mediciones y el resultado de esta verificación y está de acuerdo con ellos.'}
                             </span>
                         </label>
 

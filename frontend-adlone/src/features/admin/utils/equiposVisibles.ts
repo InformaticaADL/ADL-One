@@ -13,7 +13,7 @@ export const equipoVisible = (id: string, hasPermission: (p: string | string[]) 
         if (id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
         return id === 'admin-equipos-gestion' || id === 'gc-calendario-vencimientos';
     }
-    if (id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP');
+    if (id === 'gc-verificacion-temperatura') return hasPermission('GC_VERIF_TEMP') || hasPermission('GC_VERIF_TEMP_VALIDAR');
     // Mismo permiso de lectura que las fichas en el backend (permisoFichas).
     if (id === 'gc-archivo-fichas') return GC_ACCESS || hasPermission('GC_VERIF_TEMP');
     if (id === 'gc-nuevo-equipo') return GC_ACCESS && hasPermission('AI_MA_CREAR_EQUIPO');

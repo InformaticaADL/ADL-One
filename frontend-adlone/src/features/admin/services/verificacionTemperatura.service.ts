@@ -3,7 +3,7 @@ import apiClient from '../../../config/axios.config';
 // Formulario OI-FoGe-39 "Verificación Intermedia de Temperatura" (Gestión de Calidad).
 
 // PENDIENTE_VOBO: la firmó el muestreador y falta el V°B° de Gestión de Calidad. RECHAZADA: Calidad la rechazó (se creó otra).
-export type EstadoVerificacion = 'BORRADOR' | 'PENDIENTE_FIRMA' | 'PENDIENTE_VOBO' | 'FIRMADA' | 'ANULADA' | 'RECHAZADA';
+export type EstadoVerificacion = 'BORRADOR' | 'PENDIENTE_FIRMA' | 'PENDIENTE_VOBO' | 'VALID_TECNICA' | 'VALIDADA' | 'FIRMADA' | 'ANULADA' | 'RECHAZADA';
 
 export interface AccionesVerifTemp {
     /** Firmar, devolver a borrador y anular. */
@@ -239,7 +239,12 @@ export const verificacionTemperaturaService = {
     volverBorrador: async (id: number) => (await apiClient.post(`${BASE}/${id}/volver-borrador`)).data.data as VerificacionDetalle,
     firmar: async (id: number, body: { id_muestreador: number; firma?: string; usar_firma_registrada?: boolean }) =>
         (await apiClient.post(`${BASE}/${id}/firmar`, body)).data.data as VerificacionDetalle,
+    // Firma de quien REALIZA la verificación (el usuario responsable): queda "pendiente validación técnica" y se aplica al equipo.
+    firmarResponsable: async (id: number, body: { firma?: string; usar_firma_perfil?: boolean }) =>
+        (await apiClient.post(`${BASE}/${id}/firmar-responsable`, body)).data.data as VerificacionDetalle,
     anular: async (id: number, motivo: string) => (await apiClient.post(`${BASE}/${id}/anular`, { motivo })).data,
+    // Validación del Área Técnica: deja «Validada» una ficha que estaba «pendiente validación técnica».
+    validarTecnica: async (id: number) => (await apiClient.post(`${BASE}/${id}/validar-tecnica`)).data.data as VerificacionDetalle,
     // V°B° de Gestión de Calidad: se aplica al equipo. Rechazo: queda rechazada y se crea otra en borrador.
     darVobo: async (id: number) => (await apiClient.post(`${BASE}/${id}/vobo`)).data.data as VerificacionDetalle,
     rechazar: async (id: number, motivo: string) =>

@@ -81,6 +81,8 @@ export const ESTADO_META: Record<EstadoVerificacion, { label: string; badge: 'ou
     BORRADOR: { label: 'Borrador', badge: 'outline' },
     PENDIENTE_FIRMA: { label: 'Pendiente de firma', badge: 'warning' },
     PENDIENTE_VOBO: { label: 'Pendiente V°B° Calidad', badge: 'warning' },
+    VALID_TECNICA: { label: 'Verificación realizada · pendiente validación técnica', badge: 'warning' },
+    VALIDADA: { label: 'Validada', badge: 'success' },
     FIRMADA: { label: 'Firmada', badge: 'success' },
     ANULADA: { label: 'Anulada', badge: 'secondary' },
     RECHAZADA: { label: 'Rechazada', badge: 'destructive' },

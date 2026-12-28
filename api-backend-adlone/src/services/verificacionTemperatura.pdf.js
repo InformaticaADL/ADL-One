@@ -248,8 +248,11 @@ export const generarPdfVerificacion = (v) => new Promise((resolve, reject) => {
         {
             doc.font('Helvetica').fontSize(9).fillColor('#000');
             doc.text('Responsable:', xB + 1, y + 16, { lineBreak: false });
-            if (v.muestreador_nombre) {
-                doc.font('Helvetica-Bold').text(v.muestreador_nombre, xB + 1 + doc.font('Helvetica').widthOfString('Responsable:') + 6, y + 16, { lineBreak: false });
+            // El responsable es quien hizo la verificación: el muestreador que firma o, si la realizó y firmó el propio
+            // usuario (flujo del responsable), su nombre (responsable_nombre).
+            const responsable = v.muestreador_nombre || v.responsable_nombre;
+            if (responsable) {
+                doc.font('Helvetica-Bold').text(responsable, xB + 1 + doc.font('Helvetica').widthOfString('Responsable:') + 6, y + 16, { lineBreak: false });
             }
             doc.font('Helvetica').fontSize(9).text('Firma:', xF, y + 16, { lineBreak: false });
             const firma = v.firma_muestreador && String(v.firma_muestreador).startsWith('data:image')

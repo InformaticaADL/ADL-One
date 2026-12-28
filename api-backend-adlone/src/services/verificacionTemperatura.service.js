@@ -624,7 +624,7 @@ const verificacionTemperaturaService = {
         const req = pool.request();
         const r = await req.query(`
             SELECT periodo, COUNT(*) AS total,
-                   SUM(CASE WHEN estado = 'FIRMADA' THEN 1 ELSE 0 END) AS firmadas
+                   SUM(CASE WHEN estado IN ('FIRMADA', 'VALID_TECNICA', 'VALIDADA') THEN 1 ELSE 0 END) AS firmadas
             FROM ${TABLA} v WHERE estado NOT IN ('ANULADA', 'RECHAZADA') AND ${existeEquipoEnAlcance(_alcance, req)}
             GROUP BY periodo ORDER BY periodo DESC`);
         return r.recordset;
@@ -934,7 +934,8 @@ const verificacionTemperaturaService = {
     async pdf(id) {
         const pool = await getConnection();
         const v = await cargar(pool, id);
-        if (v.estado === 'FIRMADA' && v.pdf_ruta) {
+        // Estados con PDF definitivo ya guardado (firmado por muestreador con V°B°, o realizado y firmado por el responsable).
+        if (['FIRMADA', 'VALID_TECNICA', 'VALIDADA'].includes(v.estado) && v.pdf_ruta) {
             const abs = path.join(PDF_DIR, path.basename(v.pdf_ruta));
             if (fs.existsSync(abs)) return { buffer: fs.readFileSync(abs), nombre: path.basename(abs) };
         }
@@ -1058,6 +1059,106 @@ const verificacionTemperaturaService = {
             estado: 'FIRMADA', id_muestreador: idMuestreador, cumple: calc.cumple, siguiente_verificacion: siguiente,
             ...(noCumple ? { estado_equipo: 'Fuera de Servicio' } : {}),
         });
+        return this.obtener(id);
+    },
+
+    /**
+     * Firma de quien REALIZA la verificación (no un muestreador de terreno): el propio usuario conectado es el
+     * responsable y firma con la firma de su perfil o una dibujada. No pasa por el V°B° de Gestión de Calidad: la
+     * ficha queda en VALID_TECNICA ("Verificación realizada · pendiente validación técnica"), que es solo visual
+     * pero YA se aplica al equipo (nueva versión, observación, errores, próxima verificación y el PDF). Cubre a quien
+     * la haga desde cualquier sede (Puerto Montt, Aysén/Llanquihue, Villarrica, etc.).
+     */
+    async firmarResponsable(id, usuario, { firma, usar_firma_perfil } = {}) {
+        const pool = await getConnection();
+        const v = await cargar(pool, id);
+        if (v.estado !== 'PENDIENTE_FIRMA') throw error('La ficha debe estar pendiente de firma', 409);
+        const idUsuario = Number(usuario?.id);
+        if (!idUsuario) throw error('No se pudo identificar al usuario que firma', 401);
+        const nombre = nombreDe(usuario) || 'Responsable';
+
+        let imagenFirma = null;
+        if (usar_firma_perfil) {
+            const propia = await firmaDigitalService.vigente('USUARIO', idUsuario).catch(() => null);
+            imagenFirma = propia?.imagen || null;
+            if (!imagenFirma) throw error('No tiene una firma registrada en su perfil; dibújela o regístrela primero');
+        } else {
+            const f = String(firma || '');
+            if (!/^data:image\/(png|jpeg);base64,/.test(f)) throw error('Falta la firma de quien realiza la verificación');
+            if (f.length > 900_000) throw error('La imagen de la firma es demasiado grande');
+            imagenFirma = f;
+        }
+
+        const calc = resultadoCalculo(v);
+        if (!calc.completas) throw error('La ficha tiene lecturas incompletas');
+        await exigirPatronVigente(pool, v);
+        const noCumple = calc.cumple === false;
+        const siguiente = noCumple ? null : sumarMeses(v.fecha_verificacion);
+        const fechaFirma = new Date();
+        const conTraza = await hayColumnasTraza(pool);
+
+        // PDF definitivo con la firma del responsable (el PDF ya rotula el bloque como "Responsable:").
+        const datosPdf = { ...v, encabezado: await revisionDocumentalService.encabezado('OI-FoGe-39'), id_muestreador: null, muestreador_nombre: nombre, firma_muestreador: imagenFirma, fecha_firma: fechaFirma };
+        const buffer = await generarPdfVerificacion(datosPdf);
+        fs.mkdirSync(PDF_DIR, { recursive: true });
+        const archivo = `verif-temp-${v.id_verificacion}-${Date.now()}.pdf`;
+        const abs = path.join(PDF_DIR, archivo);
+        fs.writeFileSync(abs, buffer);
+        const ruta = `/uploads/equipos/${archivo}`;
+
+        // Cerrar la ficha y aplicarla al equipo en una transacción (o las dos cosas o ninguna).
+        const tx = new sql.Transaction(pool);
+        try {
+            await tx.begin();
+            const cierre = await new sql.Request(tx)
+                .input('id', sql.Int, Number(id))
+                .input('resp', sql.Numeric(10, 0), idUsuario)
+                .input('firma', sql.NVarChar(sql.MAX), imagenFirma)
+                .input('ff', sql.DateTime, fechaFirma)
+                .input('sig', sql.Date, siguiente)
+                .input('ruta', sql.NVarChar(500), ruta)
+                .query(`UPDATE ${TABLA} SET estado = 'VALID_TECNICA', id_usuario_responsable = @resp, id_muestreador = NULL,
+                            firma_muestreador = @firma, fecha_firma = @ff, siguiente_verificacion = @sig, pdf_ruta = @ruta, fecha_modificacion = GETDATE()
+                            ${conTraza ? ', id_usuario_registra_firma = @resp' : ''}
+                        WHERE id_verificacion = @id AND estado = 'PENDIENTE_FIRMA'`);
+            if (!cierre.rowsAffected[0]) throw error('La ficha ya fue firmada o cambió de estado; vuelva a abrirla', 409);
+            await aplicarAlEquipo(tx, v, calc, ruta, siguiente, idUsuario);
+            await tx.commit();
+        } catch (e) {
+            try { await tx.rollback(); } catch { /* ya revertida */ }
+            try { fs.unlinkSync(abs); } catch { /* ya no existe */ }
+            if (e.statusCode) throw e;
+            logger.error(`[VerificacionTemperatura] No se pudo aplicar la ficha ${id} (responsable) al equipo ${v.id_equipo}:`, e);
+            throw error(`No se pudo actualizar el equipo: ${e.message}`, 500);
+        }
+
+        firmaRemotaService.marcarRegistrada(id, imagenFirma);
+        auditar(idUsuario, 'FIRMA', v, `Verificación realizada y firmada por ${nombre} (pendiente validación técnica)`, {
+            estado: 'VALID_TECNICA', cumple: calc.cumple, siguiente_verificacion: siguiente,
+            ...(noCumple ? { estado_equipo: 'Fuera de Servicio' } : {}),
+        });
+        return this.obtener(id);
+    },
+
+    /**
+     * Validación del Área Técnica de una ficha «pendiente validación técnica» (realizada y firmada por el responsable):
+     * la deja VALIDADA. No vuelve a tocar el equipo (ya quedó actualizado al firmarla); solo cierra el ciclo y registra
+     * quién validó y cuándo.
+     */
+    async validarTecnica(id, usuario) {
+        const pool = await getConnection();
+        const v = await cargar(pool, id);
+        if (v.estado !== 'VALID_TECNICA') throw error('Solo se puede validar una verificación que esté «pendiente validación técnica»', 409);
+        const nombre = nombreDe(usuario);
+        const req = pool.request().input('id', sql.Int, Number(id));
+        let setExtra = '';
+        if (await hayColumnasVobo(pool)) {
+            req.input('u', sql.Numeric(10, 0), usuario?.id || null).input('n', sql.NVarChar(150), nombre).input('fv', sql.DateTime, new Date());
+            setExtra = ', id_usuario_vobo = @u, nombre_vobo = @n, fecha_vobo = @fv';
+        }
+        const r = await req.query(`UPDATE ${TABLA} SET estado = 'VALIDADA', fecha_modificacion = GETDATE()${setExtra} WHERE id_verificacion = @id AND estado = 'VALID_TECNICA'`);
+        if (!r.rowsAffected[0]) throw error('La ficha cambió de estado; vuelva a abrirla', 409);
+        auditar(usuario?.id, 'VALIDACION_TECNICA', v, `Validada por el Área Técnica (${nombre || 'sin nombre'})`, { estado: 'VALIDADA' });
         return this.obtener(id);
     },
 

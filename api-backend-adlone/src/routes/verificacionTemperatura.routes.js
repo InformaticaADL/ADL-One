@@ -40,7 +40,12 @@ const router = express.Router();
 export const PERMISO_BASE = 'GC_VERIF_TEMP';
 export const PERMISO_FIRMAR = 'GC_VERIF_TEMP_FIRMAR';
 export const PERMISO_PATRON = 'GC_VERIF_TEMP_PATRON';
+// El Área Técnica valida las verificaciones que quedaron «pendiente validación técnica». Permiso por respaldo de área
+// (utils/permisosCalidad.js), así que llega en los permisos del usuario al iniciar sesión.
+export const PERMISO_VALIDAR = 'GC_VERIF_TEMP_VALIDAR';
 const permiso = [verifyToken, verifyPermission(PERMISO_BASE)];
+// Lectura: Gestión de Calidad (base) o el Área Técnica (que solo valida) pueden ver la lista y abrir las fichas.
+const verLista = [verifyToken, verifyPermission([PERMISO_BASE, PERMISO_VALIDAR])];
 const firmar = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_FIRMAR, PERMISO_BASE)];
 const patron = [verifyToken, verifyPermission(PERMISO_BASE), permisoConRespaldo(PERMISO_PATRON, PERMISO_BASE)];
 
@@ -63,29 +68,34 @@ router.get('/qr-movil', ...permiso, async (req, res) => {
     return successResponse(res, { url, qr });
 });
 
-router.get('/', ...permiso, cargarAlcance, c.listar);
+router.get('/', ...verLista, cargarAlcance, c.listar);
 router.get('/acciones', ...permiso, c.acciones);
-router.get('/periodos', ...permiso, cargarAlcance, c.periodos);
+router.get('/periodos', ...verLista, cargarAlcance, c.periodos);
 router.get('/equipos-elegibles', ...permiso, cargarAlcance, c.elegibles);
-router.get('/patrones', ...permiso, c.patrones);
-router.get('/resumen', ...permiso, cargarAlcance, c.resumen);
+router.get('/patrones', ...verLista, c.patrones);
+router.get('/resumen', ...verLista, cargarAlcance, c.resumen);
 router.get('/errores-patron', ...permiso, sinAlcanceRestringido, c.erroresPatron);
 router.post('/errores-patron', ...patron, c.guardarErroresPatron);
 router.put('/errores-patron/:idError', ...patron, c.actualizarErrorPatron);
 router.delete('/errores-patron/anio/:anio', ...patron, c.eliminarAnioErroresPatron);
-router.get('/muestreadores', ...permiso, c.muestreadores);
+router.get('/muestreadores', ...verLista, c.muestreadores);
 router.get('/muestreadores/:idMuestreador/firma', ...permiso, cargarAlcance, c.firmaRegistrada);
 router.post('/', ...permiso, cargarAlcance, c.crear);
 router.post('/lote', ...permiso, cargarAlcance, c.crearLote);
-router.get('/:id', ...permiso, enAlcance, c.obtener);
+router.get('/:id', ...verLista, enAlcance, c.obtener);
 router.put('/:id', ...permiso, enAlcance, c.actualizar);
-router.get('/:id/pdf', ...permiso, enAlcance, c.pdf);
+router.get('/:id/pdf', ...verLista, enAlcance, c.pdf);
 router.post('/:id/enviar-firma', ...permiso, enAlcance, c.enviarFirma);
 router.post('/:id/volver-borrador', ...firmar, enAlcance, c.volverBorrador);
 router.post('/:id/firmar', ...firmar, enAlcance, c.firmar);
+// Firma de quien REALIZA la verificación (el propio usuario responsable): queda en VALID_TECNICA y se aplica al equipo.
+router.post('/:id/firmar-responsable', ...firmar, enAlcance, c.firmarResponsable);
 router.post('/:id/firma-remota', ...firmar, enAlcance, c.iniciarFirmaRemota);
 router.get('/:id/firma-remota/:token', ...firmar, enAlcance, c.estadoFirmaRemota);
 router.post('/:id/anular', ...firmar, sinAlcanceRestringido, c.anular);
+// Validación del Área Técnica de una ficha «pendiente validación técnica» (realizada y firmada por el responsable):
+// la deja VALIDADA. El equipo ya quedó actualizado al firmarla; esto cierra el ciclo. Permiso base o de validación.
+router.post('/:id/validar-tecnica', ...verLista, enAlcance, c.validarTecnica);
 // V°B° de Gestión de Calidad (el servicio exige el permiso GC_VERIF_TEMP_VOBO).
 router.post('/:id/vobo', ...permiso, sinAlcanceRestringido, c.darVobo);
 router.post('/:id/rechazar', ...permiso, sinAlcanceRestringido, c.rechazarVobo);

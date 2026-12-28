@@ -157,7 +157,7 @@ const DashboardPage = () => {
         if (activeSubmodule === 'gc-dashboard-equipos') return <GcEquiposDashboardPage onBack={() => setActiveSubmodule('gc-hub-mam')} />;
         if (activeSubmodule === 'gc-calendario-vencimientos') return <GcCalendarioVencimientosPage onBack={() => setActiveSubmodule('gc-hub-mam')} />;
         if (activeSubmodule === 'gc-verificacion-temperatura') return (
-            <ProtectedContent permission="GC_VERIF_TEMP">
+            <ProtectedContent permission={['GC_VERIF_TEMP', 'GC_VERIF_TEMP_VALIDAR']}>
                 <GcVerificacionTemperaturaPage onBack={() => setActiveSubmodule('gc-hub-mam')} />
             </ProtectedContent>
         );

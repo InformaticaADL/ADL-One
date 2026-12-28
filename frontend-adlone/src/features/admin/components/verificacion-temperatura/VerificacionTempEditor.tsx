@@ -12,6 +12,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../../contexts/ToastContext';
+import { useAuth } from '../../../../contexts/AuthContext';
 import PdfViewerModal from '../../../facturacion/components/PdfViewerModal';
 import {
     verificacionTemperaturaService as api,
@@ -182,6 +183,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const [eliminarAbierto, setEliminarAbierto] = useState(false);
     // Firmar, devolver a borrador y anular requieren GC_VERIF_TEMP_FIRMAR.
     const puede = useAccionesVerifTemp();
+    // La validación técnica (cerrar una ficha «pendiente validación técnica») es del Área Técnica.
+    const { hasPermission } = useAuth();
+    const puedeValidar = hasPermission('GC_VERIF_TEMP_VALIDAR');
 
     // Cada edición suma 1: si llega la respuesta de un guardado y hubo cambios
     // mientras tanto, no se pisan con lo que devolvió el servidor.
@@ -362,6 +366,13 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
         onChanged();
         showToast({ type: 'success', message: `V°B° registrado: ${d.codigo_equipo} quedó actualizado` });
     });
+    // Validación del Área Técnica: cierra una ficha «pendiente validación técnica» → Validada.
+    const validar = () => ejecutar('validar', async () => {
+        const d = await api.validarTecnica(v!.id_verificacion);
+        cargarEn(d);
+        onChanged();
+        showToast({ type: 'success', message: `Verificación de ${d.codigo_equipo} validada` });
+    });
     const rechazar = () => ejecutar('rechazar', async () => {
         const r = await api.rechazar(v!.id_verificacion, motivoRechazo.trim());
         setRechazoAbierto(false);
@@ -425,9 +436,8 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const faltaParaFirmar = !calc ? 'Cargando'
         : tpPendientes > 0 ? `Faltan ${tpPendientes} temperatura(s) TP por registrar`
             : tcPendientes > 0 ? `Faltan ${tcPendientes} lectura(s) TC`
-                : !idMuestreador ? 'Indique el muestreador que firma'
-                    : !textoObservacion ? 'Escriba la observación después de la fecha'
-                        : null;
+                : !textoObservacion ? 'Escriba la observación después de la fecha'
+                    : null;
 
     // Lecturas completas: TP registrada (con hora) y TC escrita.
     const lecturasHechas = lecturas ? RANGOS.reduce<number>((s, r) => s + lecturas[String(r) as Rango].filter((f) => !!f.hora && parseNum(f.tc) !== null).length, 0) : 0;
@@ -545,6 +555,24 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                         </span>
                     </p>
                 )}
+                {v.estado === 'VALID_TECNICA' && (
+                    <p className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+                        <IconSignature size={16} className="shrink-0 text-warning" />
+                        <span>
+                            Verificación realizada y firmada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> · <b>pendiente validación técnica</b>.
+                            Ya quedó registrada en el equipo ({v.codigo_equipo}) con su nueva versión y observación; siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
+                        </span>
+                    </p>
+                )}
+                {v.estado === 'VALIDADA' && (
+                    <p className="mb-4 flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm">
+                        <IconCircleCheck size={16} className="shrink-0 text-success" />
+                        <span>
+                            Verificación realizada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> y <b>validada por el Área Técnica</b>{v.nombre_vobo ? <> (<b>{v.nombre_vobo}</b>)</> : null}.
+                            Registrada en {v.codigo_equipo}; siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
+                        </span>
+                    </p>
+                )}
 
                 {/* Antecedentes (B18:H28 de la hoja), con el estilo de las tarjetas de Mediciones. */}
                 <section className={cn('rounded-xl border border-border bg-background', compacto ? 'p-3' : 'p-4')}>
@@ -573,16 +601,16 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                         <FilaDato label="Equipo"><span className="block truncate text-sm font-medium">{v.nombre_equipo}</span></FilaDato>
                                         <FilaDato label="Código"><span className="block text-sm font-semibold">{v.codigo_equipo}</span></FilaDato>
                                         <FilaDato label="Máxima división"><ValorFijo valor={MAXIMA_DIVISION_FIJA} /></FilaDato>
-                                        <FilaDato label="Muestreador que firma">
+                                        <FilaDato label="Responsable / muestreador">
                                             {editable ? (
                                                 <Combobox
                                                     value={idMuestreador}
                                                     onValueChange={(x) => { setIdMuestreador(x); marcar(); }}
-                                                    placeholder="Seleccione quién firma"
+                                                    placeholder="Opcional: muestreador que firma"
                                                     searchPlaceholder="Buscar muestreador..."
                                                     options={muestreadores.map((m) => ({ value: String(m.id_muestreador), label: `${m.nombre_muestreador}${m.habilitado !== 'S' ? ' (Inactivo)' : ''}` }))}
                                                 />
-                                            ) : <span className="block truncate text-sm">{v.muestreador_nombre || muestreadorNombre || '—'}</span>}
+                                            ) : <span className="block truncate text-sm">{v.muestreador_nombre || v.responsable_nombre || muestreadorNombre || '—'}</span>}
                                         </FilaDato>
                                     </div>
                                 </Tarjeta>
@@ -891,6 +919,21 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                             <IconLock size={15} /> Esperando V°B° de Calidad
                         </Button>
                     )}
+                    {v.estado === 'VALID_TECNICA' && puedeValidar && (
+                        <Button size={compacto ? 'sm' : 'default'} onClick={validar} disabled={!!accion}>
+                            {accion === 'validar' ? <Spinner light /> : <IconCircleCheck size={15} />} Validar (Área Técnica)
+                        </Button>
+                    )}
+                    {v.estado === 'VALID_TECNICA' && !puedeValidar && (
+                        <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="disabled:opacity-100" title="La validación técnica la hace el Área Técnica">
+                            <IconLock size={15} /> Pendiente validación técnica
+                        </Button>
+                    )}
+                    {v.estado === 'VALIDADA' && (
+                        <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="border-success/40 text-success disabled:opacity-100">
+                            <IconCircleCheck size={15} /> Validada
+                        </Button>
+                    )}
                     {v.estado === 'RECHAZADA' && (
                         <Button size={compacto ? 'sm' : 'default'} variant="outline" disabled className="border-destructive/40 text-destructive disabled:opacity-100">
                             <IconBan size={15} /> Rechazada
@@ -908,7 +951,7 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                 open={pdfAbierto}
                 onClose={() => setPdfAbierto(false)}
                 url={pdfUrl}
-                title={`OI-FoGe-39 · ${v.codigo_equipo}${v.estado !== 'FIRMADA' ? ' (vista previa, sin firma)' : ''}`}
+                title={`OI-FoGe-39 · ${v.codigo_equipo}${['FIRMADA', 'VALID_TECNICA', 'VALIDADA'].includes(v.estado) ? '' : ' (vista previa, sin firma)'}`}
             />
 
             <FirmaMuestreadorDialog
