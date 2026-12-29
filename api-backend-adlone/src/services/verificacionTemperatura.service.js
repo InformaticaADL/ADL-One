@@ -1392,7 +1392,10 @@ const verificacionTemperaturaService = {
                 WHERE v.id_equipo = e.id_equipo AND v.estado NOT IN ('ANULADA', 'RECHAZADA') AND v.periodo = @hasta
                 ORDER BY v.id_verificacion DESC
             ) p
-            WHERE ${await filtroElegibles(pool)} AND ${condEq}
+            -- Dashboard: incluye TODOS los equipos de temperatura, también los Fuera de Servicio y Dados de Baja
+            -- aunque no estén habilitados para verificación (es solo visualización/estadística). El flujo de crear y
+            -- llenar fichas sigue usando filtroElegibles, que sí exige la habilitación.
+            WHERE ${FILTRO_TIPO} AND ${condEq}
             ORDER BY e.tipoequipo, e.codigo`);
         // Conteo de registros por estado; resultados y errores solo de las firmadas.
         const reqSerie = pool.request();
