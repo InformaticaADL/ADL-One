@@ -705,7 +705,7 @@ export const DetalleDialog: React.FC<{ id: number; onClose: () => void; onCambio
     const [adjuntando, setAdjuntando] = useState(false);
     // El formulario OI-FoGe-42 como va quedando, a la derecha (se regenera cuando cambia la puesta en marcha).
     const [formato, setFormato] = useState<string | null>(null);
-    const firmaFormato = p ? `${p.estado}|${p.firmas.TECNICA.firmada}|${p.firmas.CALIDAD.firmada}|${p.fecha}|${p.observacion}|${p.estado_recepcion}|${p.funcionamiento}` : '';
+    const firmaFormato = p ? `${p.estado}|${p.firmas.TECNICA.firmada}|${p.firmas.CALIDAD.firmada}|${p.fecha}|${p.observacion}|${p.estado_recepcion}|${p.funcionamiento}|${p.adjuntos.map((a) => a.id_adjunto).join(',')}` : '';
     useEffect(() => {
         if (!p) return undefined;
         let vigente = true;

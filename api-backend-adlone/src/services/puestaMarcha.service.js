@@ -14,6 +14,7 @@ import { areasPorRoles } from '../utils/areasRoles.js';
 import { PERMISOS_GC, permisosGc, puedeGc } from '../utils/permisosCalidad.js';
 import { calcularSiguiente, resolverModalidad } from '../utils/reglasControlEquipo.js';
 import { hoyChile } from '../utils/fechaChile.js';
+import { unirFichaConAdjuntos } from '../utils/pdfAdjuntos.js';
 
 // Puesta en Marcha de equipos (OI-FoGe-42) como registro propio (migrations/add_puesta_en_marcha.sql).
 //
@@ -1380,6 +1381,26 @@ const puestaMarchaService = {
         }
         const eq = (await pool.request().input('id', sql.Int, Number(p.id_equipo)).query('SELECT codigo, nombre, marca, modelo, n_serie FROM mae_equipo WHERE id_equipo = @id')).recordset[0] || {};
         return fichasEquipoService.recepcionPdf(cuerpoPdf({ ...p, items: leerItems(p.items) }, eq), usuario, { fechaEncabezado });
+    },
+
+    /**
+     * El formulario OI-FoGe-42 con sus documentos asociados anexados detrás, en un solo PDF (primero la ficha y luego
+     * cada adjunto). Es lo que se ve en el panel de la derecha y lo que se descarga. El PDF que se archiva al aprobar
+     * (`pdf`) sigue siendo solo el formulario firmado: los adjuntos pueden cambiar después y no deben alterar esa copia.
+     */
+    async pdfConAdjuntos(id, usuario) {
+        const base = await this.pdf(id, usuario);
+        const pool = await getConnection();
+        const adj = (await pool.request().input('id', sql.Int, Number(id)).query(
+            `SELECT documento, archivo_nombre, archivo_ruta FROM ${TABLA_ADJ} WHERE id_puesta_marcha = @id ORDER BY fecha, id_adjunto`)).recordset;
+        if (!adj.length) return base;
+        const adjuntos = adj.map((a) => ({
+            ruta: path.join(carpetaAdjuntos, path.basename(a.archivo_ruta)),
+            extension: path.extname(a.archivo_ruta) || path.extname(a.archivo_nombre || ''),
+            titulo: a.documento || a.archivo_nombre,
+        }));
+        const buffer = await unirFichaConAdjuntos(base.buffer, adjuntos);
+        return { buffer, nombre: base.nombre };
     },
 
     /**

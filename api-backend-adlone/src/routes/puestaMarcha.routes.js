@@ -77,7 +77,7 @@ router.post('/:id/vista-previa', permiso, manejar(async (req, res) => {
     return res.send(buffer);
 }, 'No se pudo generar la vista previa'));
 router.get('/:id/pdf', permiso, manejar(async (req, res) => {
-    const { buffer, nombre } = await puestaMarchaService.pdf(req.params.id, req.user);
+    const { buffer, nombre } = await puestaMarchaService.pdfConAdjuntos(req.params.id, req.user);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(nombre)}"`);
     res.setHeader('Cache-Control', 'no-store');
