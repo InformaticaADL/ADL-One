@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconFileDescription, IconQrcode, IconCircleCheck } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconDevices, IconQrcode, IconCircleCheck } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
@@ -445,8 +445,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                         <IconTrash size={16} />
                                                     </Button>
                                                 )}
-                                                <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} aria-label="Ficha técnica del equipo">
-                                                    <IconFileDescription size={16} className="text-muted-foreground" />
+                                                <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} aria-label="Ficha técnica del equipo (OI-FoGe-22)" title="Ficha técnica del equipo (OI-FoGe-22)">
+                                                    <IconDevices size={16} className="text-muted-foreground" />
                                                 </Button>
                                                 {f.estado !== 'ANULADA' && (
                                                     <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => verPdf(f)} aria-label="Ver PDF">
@@ -561,7 +561,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                             </Button>
                                                         )}
                                                         <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setFichaTecnica({ id: f.id_equipo, codigo: f.codigo_equipo })} title="Ficha técnica del equipo (OI-FoGe-22)">
-                                                            <IconFileDescription size={16} className="text-muted-foreground" />
+                                                            <IconDevices size={16} className="text-muted-foreground" />
                                                         </Button>
                                                         {f.estado !== 'ANULADA' && (
                                                             <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => verPdf(f)} title={f.estado === 'FIRMADA' ? 'Ver PDF firmado' : 'Vista previa PDF'}>
@@ -619,6 +619,8 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                 tipo={fichaTecnica ? 'tecnica' : null}
                 idEquipo={fichaTecnica?.id}
                 equipo={fichaTecnica ? { codigo: fichaTecnica.codigo } : null}
+                // Desde Verificación de Temperatura la ficha técnica es solo consulta; se edita en el Inventario de Equipos.
+                soloLectura
                 onClose={() => setFichaTecnica(null)}
             />
         </div>
