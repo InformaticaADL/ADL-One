@@ -18,6 +18,8 @@ export interface LecturaTemp {
     tp: number | null;
     tc: number | null;
     hora: string;
+    // La TP quedó registrada (bloqueada) al escribirla. La hora se digita aparte, a mano.
+    reg?: boolean;
 }
 
 export type LecturasTemp = Record<'0' | '15' | '30', LecturaTemp[]>;

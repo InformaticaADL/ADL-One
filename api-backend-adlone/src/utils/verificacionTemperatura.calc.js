@@ -25,7 +25,7 @@ const num = (v) => {
 const redondear = (n, dec = 2) => (n === null ? null : Math.round(n * 10 ** dec) / 10 ** dec + 0);
 
 export const lecturasVacias = () => Object.fromEntries(
-    RANGOS.map((r) => [String(r), Array.from({ length: LECTURAS_POR_RANGO }, () => ({ tp: r, tc: null, hora: '' }))])
+    RANGOS.map((r) => [String(r), Array.from({ length: LECTURAS_POR_RANGO }, () => ({ tp: r, tc: null, hora: '', reg: false }))])
 );
 
 // Normaliza lo que llegue del cliente a exactamente 5 lecturas por rango.
@@ -41,10 +41,15 @@ export const normalizarLecturas = (entrada) => {
         base[String(r)] = base[String(r)].map((def, i) => {
             const f = filas[i] || {};
             const tp = num(f.tp);
+            const hora = typeof f.hora === 'string' ? f.hora.slice(0, 5) : '';
+            // La hora ahora se digita a mano y ya no marca el registro. Una lectura queda registrada por su marca
+            // `reg`; en borradores anteriores (sin `reg`) el registro se deduce de que tuvieran hora.
+            const reg = !!f.reg || hora !== '';
             return {
-                tp: tp === null ? def.tp : tp,
+                tp: reg ? (tp === null ? def.tp : tp) : def.tp,
                 tc: num(f.tc),
-                hora: typeof f.hora === 'string' ? f.hora.slice(0, 5) : '',
+                hora,
+                reg,
             };
         });
     }

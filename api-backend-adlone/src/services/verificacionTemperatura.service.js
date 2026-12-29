@@ -152,46 +152,29 @@ const auditar = (idUsuario, evento, v, descripcion, extra = {}) => idUsuario && 
 // Máxima división del termómetro verificado y del patrón: siempre 5, no se modifica.
 const MAXIMA_DIVISION_FIJA = '5';
 
-// Cada lectura queda registrada cuando se escribe su temperatura TP: el
-// formulario le marca la hora en ese momento. Desde ahí la TP y la hora no se
-// cambian (aunque llegue otro valor); solo se pueden borrar (botón × del
-// formulario: llega sin hora) y la lectura vuelve a quedar por registrar, con
-// la TP nominal del rango. Una TP nueva sin hora toma la del servidor.
+// Cada lectura queda registrada cuando se escribe su temperatura TP (marca `reg`): desde ahí la TP queda bloqueada y no
+// cambia aunque llegue otro valor; solo se puede borrar (la × del formulario desregistra la fila) y vuelve a quedar por
+// registrar con la TP nominal del rango. La hora y el minuto se digitan a mano, aparte, y se guardan tal cual llegan.
 // Hora y fecha de Chile, sin depender de la zona horaria del servidor.
 const ZONA = 'America/Santiago';
 const partesChile = (d = new Date()) => Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
         .formatToParts(d).map((p) => [p.type, p.value]),
 );
-const horaActual = () => {
-    const p = partesChile();
-    return `${p.hour}:${p.minute}`;
-};
-// «HH:MM» más n minutos (da la vuelta a medianoche).
-const sumarMinutos = (hhmm, n) => {
-    const [h, m] = String(hhmm).split(':').map(Number);
-    const t = (((h * 60 + m + n) % 1440) + 1440) % 1440;
-    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-};
-// Hora correlativa del rango: la 1.ª lectura toma la hora real; la 2.ª a la 5.ª, la de la 1.ª más 1, 2, 3 y 4 minutos.
-// Cada rango (0, 15, 30 °C) parte de nuevo con la hora real de su 1.ª lectura.
-const horaCorrelativa = (filas, i, propia) => (i > 0 && /^\d{1,2}:\d{2}$/.test(String(filas[0]?.hora || ''))
-    ? sumarMinutos(filas[0].hora, i) : propia);
 export const bloquearTpRegistradas = (previas, nuevas) => {
     for (const r of Object.keys(nuevas)) {
-        const salida = [];
-        nuevas[r].forEach((f, i) => {
+        nuevas[r] = nuevas[r].map((f, i) => {
             const prev = previas[r]?.[i];
-            if (prev?.hora) salida.push(f.hora ? { ...f, tp: prev.tp, hora: prev.hora } : { ...f, tp: Number(r), hora: '' });
-            else if (f.hora || (prev && f.tp !== prev.tp)) salida.push({ ...f, hora: horaCorrelativa(salida, i, f.hora || horaActual()) });
-            else salida.push(f);
+            const reg = !!f.reg;
+            // Registrada: la TP no cambia su valor hasta que se desregistre. Sin registrar: queda la TP nominal.
+            const tp = reg ? (prev?.reg ? prev.tp : f.tp) : Number(r);
+            return { ...f, reg, tp };
         });
-        nuevas[r] = salida;
     }
     return nuevas;
 };
-// Filas sin TP registrada (sin hora).
-const tpSinRegistrar = (lecturas) => Object.values(lecturas).reduce((n, filas) => n + filas.filter((f) => !f.hora).length, 0);
+// Filas sin TP registrada.
+const tpSinRegistrar = (lecturas) => Object.values(lecturas).reduce((n, filas) => n + filas.filter((f) => !f.reg).length, 0);
 
 // Antecedentes vigentes de cada patrón (marca, modelo, serie, calibración…),
 // en mae_termometro_patron_antecedentes (migrations/add_antecedentes_termometro_patron.sql).
