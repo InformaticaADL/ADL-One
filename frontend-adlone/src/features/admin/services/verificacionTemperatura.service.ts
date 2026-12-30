@@ -92,6 +92,8 @@ export interface EquipoElegible {
     habilitado: string;
     // 1 = el equipo está dado de baja (se lista igual, con advertencia).
     dado_baja: number;
+    // 1 = equipo Fuera de Servicio / Dado de Baja aún no habilitado: se muestra pero no se puede verificar.
+    requiere_habilitacion?: number;
     id_muestreador: number | null;
     nombre_muestreador: string | null;
     ultima_verificacion: string | null;
@@ -212,6 +214,9 @@ export const verificacionTemperaturaService = {
     periodos: async () => (await apiClient.get(`${BASE}/periodos`)).data.data as { periodo: string; total: number; firmadas: number }[],
     elegibles: async (params: { sede?: string; periodo?: string }) =>
         (await apiClient.get(`${BASE}/equipos-elegibles`, { params })).data.data as EquipoElegible[],
+    // Habilita un equipo fuera de servicio / dado de baja para la verificación de temperatura.
+    habilitarEquipo: async (idEquipo: number) =>
+        (await apiClient.post(`${BASE}/equipos/${idEquipo}/habilitar`)).data.data as { id_equipo: number; codigo: string },
     patrones: async () => (await apiClient.get(`${BASE}/patrones`)).data.data as PatronTemp[],
     resumen: async (periodo?: string) =>
         (await apiClient.get(`${BASE}/resumen`, { params: { periodo } })).data.data as ResumenVerificaciones,

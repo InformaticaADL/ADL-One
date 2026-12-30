@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconAlertTriangle } from '@tabler/icons-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { IconFilePlus, IconSearch, IconAlertTriangle, IconLockOpen } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,9 +21,10 @@ interface Props {
 const SEDES = ['PM', 'VI', 'AY', 'PA'];
 
 // Crea fichas de verificación para uno o muchos equipos a la vez (la "campaña"
-// del mes, como la planilla Excel). Solo lista los equipos que miden
-// temperatura; los que ya tienen ficha en el periodo no se pueden repetir.
-// Los equipos dados de baja no aparecen: no corresponde hacerles verificación de temperatura.
+// del mes, como la planilla Excel). Lista los equipos que miden temperatura; los
+// que ya tienen ficha en el periodo no se pueden repetir. Los equipos fuera de
+// servicio o dados de baja aparecen pero no se pueden verificar: traen un botón
+// "Habilitar" para habilitarlos antes de crearles la ficha.
 export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas }) => {
     const { showToast } = useToast();
     const [fecha, setFecha] = useState(hoyYmd());
@@ -37,6 +38,7 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
     const [cargando, setCargando] = useState(false);
     const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
     const [creando, setCreando] = useState(false);
+    const [habilitando, setHabilitando] = useState<number | null>(null);
 
     useEffect(() => {
         if (!open) return;
@@ -44,21 +46,39 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
         setBusqueda('');
     }, [open]);
 
-    useEffect(() => {
+    // Lista todos los equipos que miden temperatura; los fuera de servicio / dados de baja vienen
+    // marcados con requiere_habilitacion (se muestran, pero no se pueden verificar hasta habilitarlos).
+    const cargarEquipos = useCallback(() => {
         if (!open || !/^\d{4}-\d{2}$/.test(periodo)) return;
         setCargando(true);
         api.elegibles({ periodo, sede: sede || undefined })
-            .then((lista) => setEquipos(lista.filter((e) => !e.dado_baja)))
+            .then((lista) => setEquipos(lista))
             .catch(() => setEquipos([]))
             .finally(() => setCargando(false));
     }, [open, periodo, sede]);
+
+    useEffect(() => { cargarEquipos(); }, [cargarEquipos]);
+
+    const habilitar = async (e: EquipoElegible) => {
+        setHabilitando(e.id_equipo);
+        try {
+            await api.habilitarEquipo(e.id_equipo);
+            showToast({ type: 'success', message: `${e.codigo} habilitado para verificación de temperatura` });
+            cargarEquipos();
+        } catch (err) {
+            const mensaje = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            showToast({ type: 'error', message: mensaje || 'No se pudo habilitar el equipo' });
+        } finally {
+            setHabilitando(null);
+        }
+    };
 
     const hoy = hoyYmd();
     const visibles = useMemo(() => {
         const q = busqueda.trim().toLowerCase();
         return q ? equipos.filter((e) => `${e.codigo} ${e.nombre} ${e.nombre_muestreador || ''}`.toLowerCase().includes(q)) : equipos;
     }, [equipos, busqueda]);
-    const disponibles = visibles.filter((e) => !e.id_ficha_periodo);
+    const disponibles = visibles.filter((e) => !e.id_ficha_periodo && !e.requiere_habilitacion);
     const vencidos = disponibles.filter((e) => !e.siguiente_verificacion || e.siguiente_verificacion <= `${periodo}-31`);
 
     const toggle = (id: number) => setSeleccion((prev) => {
@@ -112,7 +132,7 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
                 <div className="grid gap-3 sm:grid-cols-3">
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         Fecha de verificación
-                        <Input type="date" value={fecha} max={hoy} onChange={(e) => { setFecha(e.target.value); if (e.target.value) setPeriodo(e.target.value.slice(0, 7)); }} />
+                        <Input type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); if (e.target.value) setPeriodo(e.target.value.slice(0, 7)); }} />
                     </label>
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         Periodo (campaña)
@@ -158,24 +178,47 @@ export const CrearFichasDialog: React.FC<Props> = ({ open, onClose, onCreadas })
                         <ul className="divide-y divide-border">
                             {visibles.map((e) => {
                                 const yaTiene = !!e.id_ficha_periodo;
-                                const vencido = (!e.siguiente_verificacion || e.siguiente_verificacion < hoy);
+                                const requiere = !!e.requiere_habilitacion;
+                                const bloqueado = yaTiene || requiere;
+                                const vencido = !requiere && (!e.siguiente_verificacion || e.siguiente_verificacion < hoy);
+                                const estadoTxt = e.dado_baja ? 'Dado de baja' : 'Fuera de servicio';
                                 return (
                                     <li key={e.id_equipo}>
-                                        <label className={cn('flex items-center gap-3 px-4 py-2.5', yaTiene ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-muted/40')}>
-                                            <Checkbox checked={seleccion.has(e.id_equipo)} disabled={yaTiene} onCheckedChange={() => toggle(e.id_equipo)} />
+                                        <label className={cn('flex items-center gap-3 px-4 py-2.5', bloqueado ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-muted/40')}>
+                                            <Checkbox checked={seleccion.has(e.id_equipo)} disabled={bloqueado} onCheckedChange={() => toggle(e.id_equipo)} />
                                             <div className="min-w-0 flex-1">
                                                 <p className="flex items-center gap-2 text-sm">
                                                     <span className="font-semibold">{e.codigo}</span>
                                                     <span className="truncate text-muted-foreground">{e.nombre}</span>
                                                 </p>
                                                 <p className="truncate text-xs text-muted-foreground">
-                                                    {e.nombre_muestreador || 'Sin responsable'} · Última: {fmtFecha(e.ultima_verificacion)} · Siguiente:{' '}
-                                                    <span className={cn(vencido && 'font-medium text-destructive')}>{fmtFecha(e.siguiente_verificacion)}</span>
+                                                    {e.nombre_muestreador || 'Sin responsable'}
+                                                    {requiere ? (
+                                                        <> · <span className="font-medium text-destructive">{estadoTxt}</span></>
+                                                    ) : (
+                                                        <> · Última: {fmtFecha(e.ultima_verificacion)} · Siguiente:{' '}
+                                                            <span className={cn(vencido && 'font-medium text-destructive')}>{fmtFecha(e.siguiente_verificacion)}</span>
+                                                        </>
+                                                    )}
                                                 </p>
                                             </div>
                                             <Badge variant="outline" className="shrink-0">{e.sede}</Badge>
                                             {yaTiene && <Badge variant="secondary" className="shrink-0">Ya tiene ficha</Badge>}
-                                            {!yaTiene && vencido && <IconAlertTriangle size={15} className="shrink-0 text-destructive" aria-label="Revisión vencida" />}
+                                            {requiere && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="shrink-0"
+                                                    disabled={habilitando === e.id_equipo}
+                                                    onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); habilitar(e); }}
+                                                    title="Habilitar este equipo para hacerle verificación de temperatura"
+                                                >
+                                                    {habilitando === e.id_equipo
+                                                        ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                                        : <IconLockOpen size={14} />} Habilitar
+                                                </Button>
+                                            )}
+                                            {!bloqueado && vencido && <IconAlertTriangle size={15} className="shrink-0 text-destructive" aria-label="Revisión vencida" />}
                                         </label>
                                     </li>
                                 );

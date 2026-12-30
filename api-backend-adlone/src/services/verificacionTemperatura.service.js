@@ -277,7 +277,7 @@ const ymd = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : (v ? Stri
 const validarFecha = (f) => {
     const s = ymd(f);
     if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) throw error('Fecha de verificación inválida');
-    if (s > hoyYmd()) throw error('La fecha de verificación no puede ser futura');
+    // Se admite cualquier fecha (incluidas futuras, p. ej. campañas del próximo año).
     return s;
 };
 
@@ -615,12 +615,19 @@ const verificacionTemperaturaService = {
 
     async elegibles({ sede, periodo, _alcance = null } = {}) {
         const pool = await getConnection();
+        const conCol = await hayColumnaHabilitaVerifTemp(pool);
         const req = pool.request().input('periodo', sql.VarChar(7), periodo || '');
         let filtroSede = `AND ${condicionAlcance(_alcance, req, 'e')}`;
         if (sede) { req.input('sede', sql.VarChar(10), sede); filtroSede += ' AND e.sede = @sede'; }
+        // Los equipos que miden temperatura aparecen todos. Los Fuera de Servicio / Dados de Baja que
+        // aún no se habilitaron quedan marcados (requiere_habilitacion = 1): se muestran pero no se
+        // pueden verificar hasta habilitarlos.
+        const habilitadoSel = conCol ? 'ISNULL(e.habilitado_verif_temp, 0)' : '0';
         const r = await req.query(`
             SELECT e.id_equipo, e.codigo, e.nombre, e.tipoequipo, e.sede, e.Estado AS estado_equipo, e.habilitado,
                    CASE WHEN ISNULL(e.Estado, '') LIKE '%baja%' THEN 1 ELSE 0 END AS dado_baja,
+                   CASE WHEN (ISNULL(e.Estado, '') LIKE '%baja%' OR ISNULL(e.Estado, '') LIKE '%fuera%')
+                             AND ${habilitadoSel} <> 1 THEN 1 ELSE 0 END AS requiere_habilitacion,
                    e.id_muestreador, m.nombre_muestreador,
                    CONVERT(VARCHAR(10), e.Ultima_verificacion, 23) AS ultima_verificacion,
                    CONVERT(VARCHAR(10), e.Siguiente_verificacion, 23) AS siguiente_verificacion,
@@ -628,9 +635,25 @@ const verificacionTemperaturaService = {
                     WHERE v.id_equipo = e.id_equipo AND v.periodo = @periodo AND v.estado NOT IN ('ANULADA', 'RECHAZADA')) AS id_ficha_periodo
             FROM mae_equipo e
             LEFT JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador
-            WHERE ${await filtroElegibles(pool)} ${filtroSede}
-            ORDER BY dado_baja, e.sede, e.tipoequipo, e.codigo`);
+            WHERE ${FILTRO_TIPO} ${filtroSede}
+            ORDER BY requiere_habilitacion, dado_baja, e.sede, e.tipoequipo, e.codigo`);
         return r.recordset;
+    },
+
+    // Habilita un equipo Fuera de Servicio / Dado de Baja para la verificación de temperatura
+    // (mae_equipo.habilitado_verif_temp = 1). Lo define Gestión de Calidad.
+    async habilitarVerifTemp(idEquipo, idUsuario, alcance = null) {
+        const pool = await getConnection();
+        if (!(await hayColumnaHabilitaVerifTemp(pool))) {
+            throw error('Falta la migración alter_equipo_habilitado_verif_temp.sql para habilitar equipos fuera de servicio', 409);
+        }
+        const eq = (await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo))
+            .query(`SELECT e.id_equipo, e.codigo, e.sede FROM mae_equipo e WHERE e.id_equipo = @id AND ${FILTRO_TIPO}`)).recordset[0];
+        if (!eq) throw error('El equipo no existe o no corresponde a verificación de temperatura', 404);
+        if (!equipoDentro(alcance, eq)) throw errorFueraDeAlcance(eq.codigo);
+        await pool.request().input('id', sql.Numeric(10, 0), Number(idEquipo))
+            .query('UPDATE mae_equipo SET habilitado_verif_temp = 1 WHERE id_equipo = @id');
+        return { id_equipo: Number(idEquipo), codigo: eq.codigo };
     },
 
     // Cada patrón trae sus últimos antecedentes conocidos, para llenarlos al
@@ -709,6 +732,12 @@ const verificacionTemperaturaService = {
         const pool = await getConnection();
         const v = await cargar(pool, id);
         v.lecturas = normalizarLecturas(v.lecturas);
+        // La fecha de calibración siempre se toma del certificado vigente del termómetro patrón
+        // en la fecha de la verificación (no se digita a mano).
+        if (v.id_patron) {
+            const cert = await certificadoPatron(pool, v.id_patron, v.fecha_verificacion);
+            if (cert?.fecha_calibracion) v.patron_fecha_calibracion = cert.fecha_calibracion;
+        }
         v.calculo = resultadoCalculo(v);
         // La firma (imagen) no viaja en el detalle: solo si existe.
         v.tiene_firma = !!v.firma_muestreador;

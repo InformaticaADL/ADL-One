@@ -60,6 +60,12 @@ export const fmtNum = (n: number | null | undefined, minDec = 1) =>
         ? '—'
         : Number(n).toLocaleString('es-CL', { minimumFractionDigits: minDec, maximumFractionDigits: 2 });
 
+// Error con 1 decimal, como la planilla (#,##0.0). "—" cuando no hay valor.
+export const fmtErr = (n: number | null | undefined) =>
+    n === null || n === undefined || Number.isNaN(Number(n))
+        ? '—'
+        : (Math.round(Number(n) * 10) / 10 + 0).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 export const fmtFecha = (ymd: string | null | undefined) => {
     if (!ymd) return '—';
     const [y, m, d] = String(ymd).slice(0, 10).split('-');

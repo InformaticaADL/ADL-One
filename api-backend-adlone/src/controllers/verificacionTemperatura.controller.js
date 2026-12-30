@@ -39,6 +39,7 @@ export const verificacionTemperaturaController = {
     })),
     periodos: accion('periodos', (req) => service.periodos(alc(req))),
     elegibles: accion('elegibles', (req) => service.elegibles({ ...req.query, _alcance: alc(req) })),
+    habilitarVerifTemp: accion('habilitarVerifTemp', (req) => service.habilitarVerifTemp(req.params.id, idUsuario(req), alc(req)), 'Equipo habilitado para verificación de temperatura'),
     patrones: accion('patrones', () => service.patrones()),
     resumen: accion('resumen', (req) => service.resumen({ ...req.query, _alcance: alc(req) })),
     erroresPatron: accion('erroresPatron', () => service.erroresPatron()),

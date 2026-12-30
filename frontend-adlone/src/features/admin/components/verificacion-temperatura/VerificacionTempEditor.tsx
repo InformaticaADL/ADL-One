@@ -2,7 +2,6 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo
 import {
     IconTemperature, IconDeviceFloppy, IconFileTypePdf, IconSignature, IconArrowBackUp,
     IconBan, IconCircleCheck, IconAlertTriangle, IconInfoCircle, IconLock, IconChevronDown, IconLayoutColumns, IconX, IconTrash, IconRestore,
-    IconClock,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +17,7 @@ import {
     verificacionTemperaturaService as api,
     type VerificacionDetalle, type PatronTemp, type MuestreadorFirma, type LecturasTemp, type AntecedentesPatron,
 } from '../../services/verificacionTemperatura.service';
-import { RANGOS, TOLERANCIA, calcular, fmtNum, fmtFecha, nombrePeriodo, parseNum, hoyYmd, ESTADO_META } from '../../utils/verificacionTemperatura';
+import { RANGOS, TOLERANCIA, calcular, fmtNum, fmtFecha, nombrePeriodo, parseNum, ESTADO_META } from '../../utils/verificacionTemperatura';
 import { FirmaMuestreadorDialog } from './FirmaMuestreadorDialog';
 import { useAccionesVerifTemp } from './useAccionesVerifTemp';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery';
@@ -62,11 +61,22 @@ const aNumeros = (t: LecturasTexto): LecturasTemp => Object.fromEntries(
     RANGOS.map((r) => [String(r), t[String(r) as Rango].map((f) => ({ tp: parseNum(f.tp), tc: parseNum(f.tc), hora: f.hora, reg: f.reg }))]),
 ) as LecturasTemp;
 
-// Comienzo de la observación: "- dd/mm/aaaa " con la fecha de la verificación.
-const RE_FECHA_OBS = /^\s*-[ \t]*\d{1,2}[./-]\d{1,2}[./-]\d{4}[ \t]*/;
-const prefijoObservacion = (ymd: string) => {
-    const [y, m, d] = ymd.slice(0, 10).split('-');
-    return `- ${d}/${m}/${y} `;
+// Hora hh:mm ↔ minutos, para autocompletar las horas de un rango (+1 minuto).
+const aMinutos = (hhmm: string): number | null => {
+    const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+    if (!m) return null;
+    const h = Number(m[1]); const mi = Number(m[2]);
+    return h > 23 || mi > 59 ? null : h * 60 + mi;
+};
+const deMinutos = (t: number): string => {
+    const w = ((t % 1440) + 1440) % 1440;
+    return `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`;
+};
+
+// Formatea lo digitado a 1 decimal con coma (ej. "0" → "0,0"); si no es número, lo deja igual.
+const formato1 = (s: string): string => {
+    const n = parseNum(s);
+    return n === null ? s : (Math.round(n * 10) / 10 + 0).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 };
 
 const mensajeError = (err: unknown, def: string) =>
@@ -119,8 +129,6 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const [observacion, setObservacion] = useState('');
     const [antecedentes, setAntecedentes] = useState<AntecedentesTexto>(() => antecedentesTexto(null));
     const [lecturas, setLecturas] = useState<LecturasTexto | null>(null);
-    // Aviso al terminar las 5 lecturas de un rango (0 °C o 15 °C): esperar antes de medir el siguiente.
-    const [esperaRango, setEsperaRango] = useState<{ terminado: Rango; siguiente: Rango } | null>(null);
     const [sucio, setSucio] = useState(false);
     const [verAntecedentes, setVerAntecedentes] = useState(!compacto);
 
@@ -228,16 +236,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     // La hora se escribe aparte, a mano, en su columna.
     const registrarTp = (r: Rango, i: number, valor: string) => {
         if (parseNum(valor) === null) return;
-        // Al completar las 5 lecturas de 0 °C o de 15 °C: aviso de esperar antes de pasar al rango siguiente.
-        const siguienteRango: Rango | null = r === '0' ? '15' : r === '15' ? '30' : null;
-        if (lecturas && siguienteRango && !lecturas[r][i]?.reg
-            && lecturas[r].every((f, k) => k === i || f.reg)
-            && !lecturas[siguienteRango].some((f) => f.reg)) {
-            setEsperaRango({ terminado: r, siguiente: siguienteRango });
-        }
         setLecturas((prev) => prev && ({
             ...prev,
-            [r]: prev[r].map((f, k) => (k === i && !f.reg ? { ...f, tp: valor, reg: true } : f)),
+            [r]: prev[r].map((f, k) => (k === i && !f.reg ? { ...f, tp: formato1(valor), reg: true } : f)),
         }));
         marcar();
         programarAutoguardado();
@@ -260,9 +261,20 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
         marcar();
     };
 
-    // Hora de la lectura: digitación manual (hh:mm), guardada tal cual.
+    // Hora de la lectura: digitación manual (hh:mm). Al completar la primera hora del rango, las
+    // siguientes se agregan de inmediato sumando el intervalo (1 minuto); siguen siendo editables.
     const setHora = (r: Rango, i: number, valor: string) => {
-        setLecturas((prev) => prev && ({ ...prev, [r]: prev[r].map((f, k) => (k === i ? { ...f, hora: valor } : f)) }));
+        setLecturas((prev) => {
+            if (!prev) return prev;
+            const filas = prev[r].map((f, k) => (k === i ? { ...f, hora: valor } : f));
+            const base = aMinutos(valor);
+            if (base !== null) {
+                for (let k = i + 1; k < filas.length; k++) {
+                    if (!filas[k].hora) filas[k] = { ...filas[k], hora: deMinutos(base + (k - i)) };
+                }
+            }
+            return { ...prev, [r]: filas };
+        });
         marcar();
         programarAutoguardado();
     };
@@ -375,27 +387,13 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
     const tpPendientes = lecturas ? RANGOS.reduce<number>((s, r) => s + lecturas[String(r) as Rango].filter((f) => !f.reg).length, 0) : 15;
     const tcPendientes = calc ? RANGOS.reduce<number>((s, r) => s + (5 - calc.rangos[r].completas), 0) : 15;
     const lecturasCompletas = !!calc && tpPendientes === 0 && tcPendientes === 0;
-    const textoObservacion = observacion.replace(RE_FECHA_OBS, '').trim();
-    // "- dd/mm/aaaa " del comienzo (null si la observación aún no lo tiene).
-    const fechaObservacion = observacion.match(RE_FECHA_OBS)?.[0] ?? null;
-
-    // Al completar las 15 lecturas, la observación se empieza con "- dd/mm/aaaa "
-    // (fecha de la verificación) y queda por escribir el texto. Si cambia la
-    // fecha, la del comienzo la sigue.
-    useEffect(() => {
-        if (!editable || !lecturasCompletas || !fecha) return;
-        const prefijo = prefijoObservacion(fecha);
-        if (!observacion.trim()) { setObservacion(prefijo); marcar(); return; }
-        const m = observacion.match(RE_FECHA_OBS);
-        if (!m) { setObservacion(prefijo + observacion.trim()); marcar(); return; }
-        if (m[0].trim() !== prefijo.trim()) { setObservacion(prefijo + observacion.slice(m[0].length)); marcar(); }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editable, lecturasCompletas, fecha]);
+    // La observación es texto libre (sin fecha automática al comienzo).
+    const textoObservacion = observacion.trim();
 
     const faltaParaFirmar = !calc ? 'Cargando'
         : tpPendientes > 0 ? `Faltan ${tpPendientes} temperatura(s) TP por registrar`
             : tcPendientes > 0 ? `Faltan ${tcPendientes} lectura(s) TC`
-                : !textoObservacion ? 'Escriba la observación después de la fecha'
+                : !textoObservacion ? 'Escriba la observación'
                     : null;
 
     // Lecturas completas: TP registrada (con hora) y TC escrita.
@@ -443,22 +441,6 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                 {meta && <Badge variant={meta.badge}>{meta.label}</Badge>}
                 {sucio && editable && <span className="text-xs text-warning">Sin guardar</span>}
             </div>
-            <Dialog open={!!esperaRango} onOpenChange={(o) => { if (!o) setEsperaRango(null); }}>
-                <DialogContent className="max-w-md gap-5">
-                    <DialogHeader className="items-center text-center sm:text-center">
-                        <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-warning/15 text-warning">
-                            <IconClock size={26} />
-                        </div>
-                        <DialogTitle>Mediciones de {esperaRango ? fmt1(Number(esperaRango.terminado)) : ''} °C terminadas</DialogTitle>
-                        <DialogDescription>
-                            Espere antes de realizar la siguiente medición: deje que el equipo y el termómetro patrón se estabilicen. Luego registre la primera lectura de ese rango y anote la hora a mano.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="sm:justify-center">
-                        <Button onClick={() => setEsperaRango(null)}>Entendido</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
             {compacto && (
                 <div className="h-1 shrink-0 bg-muted" title={`${lecturasHechas} de 15 lecturas`}>
                     <div
@@ -547,8 +529,8 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                         {!verAntecedentes && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{resumenAntecedentes}</span>}
                         {verAntecedentes && <span className="text-xs text-muted-foreground">Termómetro verificado y termómetro patrón utilizado</span>}
                         <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                            Fecha
-                            <Input type="date" className="h-8 w-40 text-sm" value={fecha} max={hoyYmd()} disabled={!editable} onChange={(e) => { setFecha(e.target.value); marcar(); }} />
+                            Fecha verificación
+                            <Input type="date" className="h-8 w-40 text-sm" value={fecha} disabled={!editable} onChange={(e) => { setFecha(e.target.value); marcar(); }} />
                         </label>
                     </div>
                     {verAntecedentes && (
@@ -559,7 +541,11 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                         <FilaDato label="Equipo"><span className="block truncate text-sm font-medium">{v.nombre_equipo}</span></FilaDato>
                                         <FilaDato label="Código"><span className="block text-sm font-semibold">{v.codigo_equipo}</span></FilaDato>
                                         <FilaDato label="Máxima división"><ValorFijo valor={MAXIMA_DIVISION_FIJA} /></FilaDato>
-                                        <FilaDato label="Responsable / muestreador">
+                                        {/* Quien realiza la verificación (usuario que la crea/llena): no se edita. */}
+                                        <FilaDato label="Técnico responsable">
+                                            <span className="block truncate text-sm font-medium">{v.responsable_nombre || muestreadorNombre || v.muestreador_nombre || '—'}</span>
+                                        </FilaDato>
+                                        <FilaDato label="Muestreador que firma">
                                             {editable ? (
                                                 <Combobox
                                                     value={idMuestreador}
@@ -568,7 +554,7 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                                     searchPlaceholder="Buscar muestreador..."
                                                     options={muestreadores.map((m) => ({ value: String(m.id_muestreador), label: `${m.nombre_muestreador}${m.habilitado !== 'S' ? ' (Inactivo)' : ''}` }))}
                                                 />
-                                            ) : <span className="block truncate text-sm">{v.muestreador_nombre || v.responsable_nombre || muestreadorNombre || '—'}</span>}
+                                            ) : <span className="block truncate text-sm">{v.muestreador_nombre || muestreadorNombre || '—'}</span>}
                                         </FilaDato>
                                     </div>
                                 </Tarjeta>
@@ -602,11 +588,10 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                                         type={tipo || 'text'}
                                                         className="h-8 text-sm"
                                                         value={antecedentes[campo]}
-                                                        placeholder={editable && puede.patron ? placeholder : undefined}
+                                                        placeholder={editable && puede.patron && campo !== 'patron_fecha_calibracion' ? placeholder : undefined}
                                                         // Lo que el patrón ya trae es fijo: solo se completa lo que falta. La fecha de
-                                                        // calibración es la excepción: se digita siempre a mano (cambia en cada recalibración),
-                                                        // y por ahora se admite cualquier fecha, anterior o posterior a hoy.
-                                                        disabled={!editable || !puede.patron || (campo !== 'patron_fecha_calibracion' && !!patrones.find((p) => String(p.id_equipo) === idPatron)?.antecedentes?.[campo])}
+                                                        // calibración siempre viene del certificado vigente del termómetro patrón y no se edita.
+                                                        disabled={!editable || !puede.patron || campo === 'patron_fecha_calibracion' || !!patrones.find((p) => String(p.id_equipo) === idPatron)?.antecedentes?.[campo]}
                                                         onChange={(e) => { setAntecedentes((prev) => ({ ...prev, [campo]: e.target.value })); marcar(); }}
                                                     />
                                                 )}
@@ -643,7 +628,7 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                         <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Mediciones</h3>
                         <span className="text-xs text-muted-foreground">
-                            Al escribir la TP se marca la hora y queda fija · TFP = TP − error patrón · Error = TC − TFP
+                            Al escribir la TP queda fija · la hora se digita a mano (la primera completa las siguientes +1 min) · TFP = TP − error patrón · Error = TC − TFP
                         </span>
                         {editable && (tpPendientes > 0 || tcPendientes > 0) && (
                             <Badge variant="warning" className="ml-auto">{Math.max(tpPendientes, tcPendientes)} lectura(s) por completar</Badge>
@@ -778,27 +763,20 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                             titulo="Observación"
                             accion={editable
                                 ? <span className={cn('text-[11px]', lecturasCompletas && !textoObservacion ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-                                    {lecturasCompletas ? (textoObservacion ? 'Obligatoria' : 'Escriba la observación después de la fecha') : 'Se fecha al completar las lecturas'}
+                                    {lecturasCompletas ? (textoObservacion ? 'Obligatoria' : 'Escriba la observación') : 'Obligatoria al completar las lecturas'}
                                 </span>
                                 : undefined}
                             className="flex flex-col"
                         >
                             <div className="flex flex-1 flex-col gap-1.5 p-2">
-                                {/* La fecha del comienzo es fija (no se puede borrar): el cuadro solo tiene el texto. */}
-                                {fechaObservacion && (
-                                    <span className="flex w-fit items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1 text-sm font-medium tabular-nums" title="Fecha de la verificación: se agrega sola y no se puede borrar">
-                                        {fechaObservacion.trim()}
-                                        <IconLock size={11} className="text-muted-foreground" />
-                                    </span>
-                                )}
                                 <Textarea
                                     rows={compacto ? 3 : 5}
-                                    maxLength={2000 - (fechaObservacion?.length ?? 0)}
+                                    maxLength={2000}
                                     className={cn('flex-1 resize-none', editable && lecturasCompletas && !textoObservacion && 'border-destructive/50')}
-                                    placeholder={lecturasCompletas ? 'Ej: Sonda nueva, cambio de cartridge, se envía a servicio técnico...' : 'Al completar las 15 lecturas se agrega la fecha y se escribe la observación.'}
-                                    value={fechaObservacion ? observacion.slice(fechaObservacion.length) : observacion}
+                                    placeholder={lecturasCompletas ? 'Ej: Sonda nueva, cambio de cartridge, se envía a servicio técnico...' : 'Al completar las 15 lecturas, escriba la observación.'}
+                                    value={observacion}
                                     disabled={!editable}
-                                    onChange={(e) => { setObservacion((fechaObservacion ?? '') + e.target.value); marcar(); }}
+                                    onChange={(e) => { setObservacion(e.target.value); marcar(); }}
                                 />
                             </div>
                         </Tarjeta>
@@ -1208,7 +1186,7 @@ export const MesaVerificacionTemp: React.FC<{ ids: number[]; onClose: () => void
                         <div className="min-w-0 flex-1 text-left">
                             <DialogTitle className="text-base">Mesa de verificación · {ids.length} equipo{ids.length === 1 ? '' : 's'}</DialogTitle>
                             <DialogDescription className="text-xs">
-                                Cada TP marca su hora al escribirla y se guarda sola; cada equipo se firma por separado.
+                                Cada TP se guarda sola al escribirla; la hora se digita a mano; cada equipo se firma por separado.
                             </DialogDescription>
                         </div>
                         {/* Avance general */}
@@ -1423,6 +1401,8 @@ const CeldaNum: React.FC<{
         value={value}
         disabled={disabled}
         onFocus={(e) => e.currentTarget.select()}
+        // Al salir de la celda, "0" se muestra como "0,0" (1 decimal con coma).
+        onBlur={() => { if (value) onChange(formato1(value)); }}
         onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); onNavegar(celda, 1); }
             if (e.key === 'ArrowUp') { e.preventDefault(); onNavegar(celda, -1); }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconDevices, IconQrcode, IconCircleCheck } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconDevices, IconQrcode, IconCircleCheck, IconUsers } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
@@ -10,13 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext';
 import { useNavStore } from '../../../store/navStore';
 import PdfViewerModal from '../../facturacion/components/PdfViewerModal';
 import { FichasEquipoDialog } from '../components/FichasEquipoDialog';
 import { verificacionTemperaturaService as api, type VerificacionResumen, type EstadoVerificacion } from '../services/verificacionTemperatura.service';
-import { ESTADO_META, fmtFecha, fmtNum, hoyYmd, nombrePeriodo } from '../utils/verificacionTemperatura';
+import { ESTADO_META, fmtFecha, fmtErr, hoyYmd, nombrePeriodo } from '../utils/verificacionTemperatura';
 import { VerificacionTempEditor, MesaVerificacionTemp, EliminarFichaDialog, EliminarFichasDialog } from '../components/verificacion-temperatura/VerificacionTempEditor';
 import { CrearFichasDialog } from '../components/verificacion-temperatura/CrearFichasDialog';
 import { ErroresPatronPanel } from '../components/verificacion-temperatura/ErroresPatronPanel';
@@ -41,6 +42,38 @@ const MAX_MESA = 12;
 // Sección de Gestión de Calidad que reemplaza la planilla "Guia - Verificación
 // Temperatura <mes>.xlsx": cada fila es una ficha OI-FoGe-39 (lo que antes era
 // una hoja por equipo) y la tabla hace de hoja "Resumen".
+// Vista previa (junto a «Ver / Llenar»): responsable del equipo y responsable de la verificación,
+// sin abrir la ficha.
+const PreviewResponsables: React.FC<{ f: VerificacionResumen }> = ({ f }) => (
+    <Popover>
+        <PopoverTrigger asChild>
+            <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8"
+                onClick={(e) => e.stopPropagation()}
+                title="Ver responsables"
+                aria-label="Ver responsables del equipo y de la verificación"
+            >
+                <IconUsers size={16} className="text-muted-foreground" />
+            </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-64" onClick={(e) => e.stopPropagation()}>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{f.codigo_equipo}</p>
+            <div className="space-y-2 text-sm">
+                <div>
+                    <p className="text-xs text-muted-foreground">Responsable del equipo</p>
+                    <p className="font-medium">{f.muestreador_nombre || '—'}</p>
+                </div>
+                <div>
+                    <p className="text-xs text-muted-foreground">Responsable de la verificación</p>
+                    <p className="font-medium">{f.responsable_nombre || '—'}</p>
+                </div>
+            </div>
+        </PopoverContent>
+    </Popover>
+);
+
 export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
     const { setActiveSubmodule, verifTempPendienteId, setVerifTempPendienteId } = useNavStore();
     const { showToast } = useToast();
@@ -297,19 +330,19 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
 
 
             {vista === 'fichas' && (<>
-                <SeccionRecargable recargando={recargando} className="mb-4"><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <SeccionRecargable recargando={recargando} className="mb-4"><div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
                     {stats.map((s) => (
                         <button
                             key={s.key || 'todas'}
                             type="button"
                             onClick={() => setEstado((prev) => (prev === s.key ? '' : s.key))}
                             className={cn(
-                                'rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-primary/40',
+                                'rounded-lg border bg-card px-2.5 py-1.5 text-left transition-colors hover:border-primary/40',
                                 estado === s.key && s.key !== '' ? 'border-primary ring-1 ring-primary' : 'border-border',
                             )}
                         >
-                            <p className="text-xs text-muted-foreground">{s.label}</p>
-                            <p className={cn('text-2xl font-bold tabular-nums', s.tono)}>{s.valor}</p>
+                            <p className="truncate text-[10.5px] leading-tight text-muted-foreground" title={s.label}>{s.label}</p>
+                            <p className={cn('text-lg font-bold leading-tight tabular-nums', s.tono)}>{s.valor}</p>
                         </button>
                     ))}
                 </div></SeccionRecargable>
@@ -412,14 +445,14 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                         <Badge variant="outline">{f.sede}</Badge>
                                         <span>{fmtFecha(f.fecha_verificacion)}</span>
-                                        <span className="min-w-0 truncate">{f.muestreador_nombre || f.responsable_nombre || 'Sin responsable'}</span>
+                                        <span className="min-w-0 truncate">{f.responsable_nombre || f.muestreador_nombre || 'Sin responsable'}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <div className="grid flex-1 grid-cols-3 gap-1.5">
                                             {([['0 °C', f.error0], ['15 °C', f.error15], ['30 °C', f.error30]] as const).map(([l, e]) => (
                                                 <div key={l} className="rounded-md border border-border bg-background px-2 py-1 text-center">
                                                     <p className="text-[10px] text-muted-foreground">{l}</p>
-                                                    <p className={cn('text-sm tabular-nums', fuera(e) && 'font-semibold text-destructive')}>{fmtNum(e) || '—'}</p>
+                                                    <p className={cn('text-sm tabular-nums', fuera(e) && 'font-semibold text-destructive')}>{fmtErr(e)}</p>
                                                 </div>
                                             ))}
                                         </div>
@@ -453,6 +486,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                         <IconFileTypePdf size={16} className="text-red-600" />
                                                     </Button>
                                                 )}
+                                                <PreviewResponsables f={f} />
                                                 <Button size="sm" className="ml-1" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
                                                     {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
                                                         : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>
@@ -485,13 +519,13 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                 </TableHead>
                                 <TableHead>Equipo</TableHead>
                                 <TableHead>Sede</TableHead>
-                                <TableHead>Fecha</TableHead>
+                                <TableHead>Fecha verificación</TableHead>
                                 <TableHead className="text-center">Error 0 °C</TableHead>
                                 <TableHead className="text-center">Error 15 °C</TableHead>
                                 <TableHead className="text-center">Error 30 °C</TableHead>
                                 <TableHead>Resultado</TableHead>
                                 <TableHead>Estado</TableHead>
-                                <TableHead>Responsable</TableHead>
+                                <TableHead>Responsable verificación</TableHead>
                                 <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -526,14 +560,14 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                         <TableCell><Badge variant="outline">{f.sede}</Badge></TableCell>
                                         <TableCell className="whitespace-nowrap text-sm">{fmtFecha(f.fecha_verificacion)}</TableCell>
                                         {[f.error0, f.error15, f.error30].map((e, i) => (
-                                            <TableCell key={i} className={cn('text-center tabular-nums', fuera(e) && 'font-semibold text-destructive')}>{fmtNum(e)}</TableCell>
+                                            <TableCell key={i} className={cn('text-center tabular-nums', fuera(e) && 'font-semibold text-destructive')}>{fmtErr(e)}</TableCell>
                                         ))}
                                         <TableCell>
                                             {f.cumple === null ? <span className="text-xs text-muted-foreground">Incompleta</span>
                                                 : <Badge variant={f.cumple === 'S' ? 'success' : 'destructive'}>{f.cumple === 'S' ? 'Cumple' : 'No cumple'}</Badge>}
                                         </TableCell>
                                         <TableCell><Badge variant={meta.badge}>{meta.label}</Badge></TableCell>
-                                        <TableCell className="whitespace-normal break-words text-sm">{f.muestreador_nombre || f.responsable_nombre || '—'}</TableCell>
+                                        <TableCell className="whitespace-normal break-words text-sm">{f.responsable_nombre || f.muestreador_nombre || '—'}</TableCell>
                                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex justify-end gap-1">
                                                 {soloValidacion ? (
@@ -549,6 +583,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                                                     </>
                                                 ) : (
                                                     <>
+                                                        <PreviewResponsables f={f} />
                                                         <Button size="sm" variant={f.estado === 'PENDIENTE_FIRMA' || f.estado === 'PENDIENTE_VOBO' ? 'default' : 'outline'} onClick={() => setAbierta(f.id_verificacion)}>
                                                             {f.estado === 'BORRADOR' ? <><IconPencil size={14} /> Llenar</>
                                                                 : f.estado === 'PENDIENTE_FIRMA' ? <><IconSignature size={14} /> Firmar</>

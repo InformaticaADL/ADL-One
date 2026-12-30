@@ -72,6 +72,8 @@ router.get('/', ...verLista, cargarAlcance, c.listar);
 router.get('/acciones', ...permiso, c.acciones);
 router.get('/periodos', ...verLista, cargarAlcance, c.periodos);
 router.get('/equipos-elegibles', ...permiso, cargarAlcance, c.elegibles);
+// Habilitar un equipo Fuera de Servicio / Dado de Baja para la verificación de temperatura (Gestión de Calidad).
+router.post('/equipos/:id/habilitar', ...permiso, cargarAlcance, c.habilitarVerifTemp);
 router.get('/patrones', ...verLista, c.patrones);
 router.get('/resumen', ...verLista, cargarAlcance, c.resumen);
 router.get('/errores-patron', ...permiso, sinAlcanceRestringido, c.erroresPatron);
