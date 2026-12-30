@@ -1938,6 +1938,14 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                         >
                             <IconFileSpreadsheet size={15} /> {exportandoFormato === 'inventario' ? 'Exportando…' : 'Exportar inventario'}
                         </Button>
+                        <Button variant="outline" size="sm" onClick={() => setShowExportModal(true)}>
+                            <IconDownload size={15} /> Exportar
+                        </Button>
+                    </ProtectedContent>
+
+                    {/* El resumen de verificaciones intermedias de T° también lo puede descargar
+                        el Área Técnica (solo lectura, EQ_CONSULTA), no solo quien exporta (EQ_EXP). */}
+                    <ProtectedContent permission={['EQ_EXP', 'EQ_CONSULTA']}>
                         <Button
                             variant="outline"
                             size="sm"
@@ -1946,9 +1954,6 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                             onClick={() => exportarFormato('temperaturas')}
                         >
                             <IconTemperature size={15} /> {exportandoFormato === 'temperaturas' ? 'Exportando…' : 'Exportar temperaturas'}
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => setShowExportModal(true)}>
-                            <IconDownload size={15} /> Exportar
                         </Button>
                     </ProtectedContent>
                 </div>

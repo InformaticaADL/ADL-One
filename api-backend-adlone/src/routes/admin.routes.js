@@ -303,7 +303,7 @@ router.get('/equipos/next-correlativo/:tipo', verifyToken, verifyPermission('MA_
 router.get('/equipos/resumen-calidad', verifyToken, verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE, 'EQ_CONSULTA']), cargarAlcance, equipoController.getResumenCalidad);
 router.get('/equipos/export/excel', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportExcel);
 router.get('/equipos/export/inventario', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportInventarioFormato);
-router.get('/equipos/export/temperaturas', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportTemperaturasFormato);
+router.get('/equipos/export/temperaturas', verifyToken, verifyPermission(['EQ_EXP', 'EQ_CONSULTA']), equipoController.exportTemperaturasFormato);
 router.post('/equipos/import-excel/analizar', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcel);
 router.post('/equipos/import-excel/analizar-temperatura', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcelTemperatura);
 router.post('/equipos/import-excel/analizar-auto', verifyToken, verifyPermission('EQ_IMPORT_EXCEL'), subirExcelEquipos, equipoController.analizarExcelAuto);

@@ -30,6 +30,10 @@ const RELLENO_TEMPERATURA = {
     'Fuera de Servicio': relleno({ argb: 'FFFFFF00' }),
 };
 
+// Verde "Correcto" de Excel, para los equipos operativos y con verificación al día.
+const RELLENO_VERDE = relleno({ argb: 'FFC6EFCE' });
+const FUENTE_VERDE = { color: { argb: 'FF006100' } };
+
 const NO_APLICA = 'No Aplica';
 
 // 'YYYY-MM-DD…' o Date → Date a medianoche UTC (lo que ExcelJS escribe como el día exacto).
@@ -302,16 +306,23 @@ export const generarTemperaturasExcel = async () => {
             sinAsociado(e.equipo_asociado) ? null : e.equipo_asociado,
         ];
         const fondo = RELLENO_TEMPERATURA[e.estado_equipo];
+        // Operativo y con verificación al día (siguiente verificación aún no vencida) →
+        // fila en verde y subrayada. No aplica a equipos fuera de servicio / dados de baja,
+        // que tienen su propio color.
+        const operativo = /operativo/i.test(String(e.estado_equipo || ''));
+        const alDia = e.estado_vigencia === 'vigente' || e.estado_vigencia === 'por_vencer';
+        const verde = !fondo && operativo && alDia;
         valores.forEach((v, k) => {
             const col = k + 2;
             const celda = fila.getCell(col);
             celda.value = v;
-            celda.font = { name: 'Verdana', family: 2, size: 11 };
+            celda.font = { name: 'Verdana', family: 2, size: 11, ...(verde ? { underline: true, ...FUENTE_VERDE } : {}) };
             celda.border = BORDES;
             celda.alignment = { horizontal: col >= 7 && col <= 12 ? 'center' : 'left', vertical: 'middle', wrapText: col === 15 };
             if (col === 6) celda.numFmt = FORMATO_FECHA;
             if (col >= 7 && col <= 12) celda.numFmt = '#,##0.0';
             if (fondo) celda.fill = fondo;
+            else if (verde) celda.fill = RELLENO_VERDE;
         });
     });
     ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: 15 } };
