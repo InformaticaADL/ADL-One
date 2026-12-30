@@ -47,6 +47,12 @@ const firmaRegistradaDe = async (pool, idMuestreador, { idUsuario = null, alcanc
 // Ver migrations/add_verificacion_temperatura.sql para el flujo de estados.
 
 const TABLA = 'mae_verificacion_temperatura';
+// Verificaciones con fecha futura que aún no se aplican al equipo (se aplican el día de su fecha; ver scheduler).
+const TABLA_PEND = 'mae_verificacion_temp_pendiente';
+const hayTablaPendiente = async (pool) => {
+    const r = await pool.request().query("SELECT OBJECT_ID('mae_verificacion_temp_pendiente', 'U') AS t");
+    return !!r.recordset[0].t;
+};
 const PDF_DIR = path.join(process.env.UPLOAD_PATH || path.join(process.cwd(), 'uploads'), 'equipos');
 
 // Equipos que llevan este formulario: los que miden temperatura según su
@@ -556,9 +562,9 @@ const sincronizarPatronVigente = async (tx, idEquipo) => {
     logger.info(`Errores de patrón: ${idEquipo} sincronizado con el año ${v.anio}`);
 };
 
-// Aplica la ficha al equipo (dentro de la transacción `tx`): errores, FC, revisión y el PDF como documento de esta
+// Escribe la ficha en el equipo (dentro de la transacción `tx`): errores, FC, revisión y el PDF como documento de esta
 // revisión (la anterior pasa al historial). Un equipo que NO CUMPLE pasa a Fuera de Servicio.
-const aplicarAlEquipo = async (tx, v, calc, ruta, siguiente, idUsuario) => {
+const escribirEnEquipo = async (tx, v, calc, ruta, siguiente, idUsuario) => {
     const noCumple = calc.cumple === false;
     const actual = await equipoService.getEquipoById(v.id_equipo);
     const [y, mo, d] = v.fecha_verificacion.split('-');
@@ -589,7 +595,65 @@ const aplicarAlEquipo = async (tx, v, calc, ruta, siguiente, idUsuario) => {
     await equipoService.updateEquipo(v.id_equipo, payload, idUsuario, tx);
 };
 
+// Punto único de aplicación al equipo. Si la fecha de la verificación es POSTERIOR a hoy, no toca el equipo todavía:
+// guarda una pendiente que la tarea diaria aplicará cuando llegue esa fecha (hasta entonces el equipo conserva sus
+// errores anteriores). Si la fecha es hoy o anterior, se aplica de inmediato como siempre.
+const aplicarAlEquipo = async (tx, v, calc, ruta, siguiente, idUsuario) => {
+    const pool = await getConnection();
+    if (v.fecha_verificacion > hoyYmd() && (await hayTablaPendiente(pool))) {
+        await new sql.Request(tx).input('idv', sql.Int, Number(v.id_verificacion))
+            .query(`DELETE FROM ${TABLA_PEND} WHERE id_verificacion = @idv`);
+        await new sql.Request(tx)
+            .input('idv', sql.Int, Number(v.id_verificacion))
+            .input('ide', sql.Numeric(10, 0), Number(v.id_equipo))
+            .input('fe', sql.Date, v.fecha_verificacion)
+            .query(`INSERT INTO ${TABLA_PEND} (id_verificacion, id_equipo, fecha_efecto, aplicada) VALUES (@idv, @ide, @fe, 0)`);
+        return;
+    }
+    await escribirEnEquipo(tx, v, calc, ruta, siguiente, idUsuario);
+};
+
 const verificacionTemperaturaService = {
+    // Tarea diaria (scheduler): aplica al equipo las verificaciones futuras cuya fecha ya llegó (fecha_efecto <= hoy).
+    // Hasta ese día el equipo mantiene sus errores anteriores; ese día adopta los de la verificación.
+    async aplicarVerificacionesPendientes() {
+        const pool = await getConnection();
+        if (!(await hayTablaPendiente(pool))) return { aplicadas: 0, codigos: [] };
+        const hoy = hoyYmd();
+        const pend = await pool.request().input('hoy', sql.Date, hoy)
+            .query(`SELECT id_pendiente, id_verificacion FROM ${TABLA_PEND} WHERE aplicada = 0 AND fecha_efecto <= @hoy ORDER BY fecha_efecto, id_pendiente`);
+        const codigos = [];
+        for (const row of pend.recordset) {
+            try {
+                const v = await cargar(pool, row.id_verificacion);
+                v.lecturas = normalizarLecturas(v.lecturas);
+                // Si la ficha ya no está en un estado aplicable (anulada, rechazada, vuelta a borrador…), se descarta la pendiente.
+                if (!['FIRMADA', 'VALID_TECNICA', 'VALIDADA'].includes(v.estado)) {
+                    await pool.request().input('id', sql.Int, row.id_pendiente).query(`DELETE FROM ${TABLA_PEND} WHERE id_pendiente = @id`);
+                    continue;
+                }
+                const calc = resultadoCalculo(v);
+                const siguiente = calc.cumple === false ? null : sumarMeses(v.fecha_verificacion);
+                const tx = new sql.Transaction(pool);
+                await tx.begin();
+                try {
+                    await escribirEnEquipo(tx, v, calc, v.pdf_ruta, siguiente, null);
+                    await new sql.Request(tx).input('id', sql.Int, row.id_pendiente).input('fa', sql.DateTime, new Date())
+                        .query(`UPDATE ${TABLA_PEND} SET aplicada = 1, fecha_aplicacion = @fa WHERE id_pendiente = @id`);
+                    await tx.commit();
+                    codigos.push(v.codigo_equipo);
+                } catch (e) {
+                    try { await tx.rollback(); } catch { /* ya revertida */ }
+                    throw e;
+                }
+            } catch (e) {
+                logger.error(`[VerifTempPendiente] No se pudo aplicar la verificación ${row.id_verificacion} al equipo:`, e);
+            }
+        }
+        if (codigos.length) global.io?.emit('verificacionTemperatura:cambio', { en: Date.now() });
+        return { aplicadas: codigos.length, codigos };
+    },
+
     async listar({ periodo, estado, sede, search, _alcance = null } = {}) {
         const pool = await getConnection();
         const req = pool.request();

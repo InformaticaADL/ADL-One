@@ -8,6 +8,7 @@ import { getConnection } from '../config/database.js';
 import sql from 'mssql';
 import unsService from '../services/uns.service.js';
 import fichaService from '../services/ficha.service.js';
+import verificacionTemperaturaService from '../services/verificacionTemperatura.service.js';
 import facturacionService from '../services/facturacion.service.js';
 import { runAnalysis as runKpiAnalyst } from '../services/kpi-analyst.service.js';
 import kpiAnalystConfig from '../config/kpi-analyst.config.js';
@@ -57,6 +58,13 @@ export const initScheduler = () => {
             if (r.enviadas > 0) logger.info(`Daily Check: sent ${r.enviadas} complaint/appeal deadline notice(s).`);
         } catch (error) {
             logger.error('Error sending complaint/appeal deadline notices:', error);
+        }
+        // Verificaciones de temperatura con fecha futura cuya fecha ya llegó: recién ahí se aplican al equipo.
+        try {
+            const r = await verificacionTemperaturaService.aplicarVerificacionesPendientes();
+            if (r.aplicadas > 0) logger.info(`Daily Check: applied ${r.aplicadas} scheduled temperature verification(s): ${r.codigos.join(', ')}`);
+        } catch (error) {
+            logger.error('Error applying scheduled temperature verifications:', error);
         }
     };
 
