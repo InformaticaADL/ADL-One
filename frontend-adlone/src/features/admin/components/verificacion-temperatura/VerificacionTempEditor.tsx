@@ -603,9 +603,10 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                                         className="h-8 text-sm"
                                                         value={antecedentes[campo]}
                                                         placeholder={editable && puede.patron ? placeholder : undefined}
-                                                        // Lo que el patrón ya trae es fijo: solo se completa lo que falta.
-                                                        disabled={!editable || !puede.patron || !!patrones.find((p) => String(p.id_equipo) === idPatron)?.antecedentes?.[campo]}
-                                                        max={tipo === 'date' ? hoyYmd() : undefined}
+                                                        // Lo que el patrón ya trae es fijo: solo se completa lo que falta. La fecha de
+                                                        // calibración es la excepción: se digita siempre a mano (cambia en cada recalibración),
+                                                        // y por ahora se admite cualquier fecha, anterior o posterior a hoy.
+                                                        disabled={!editable || !puede.patron || (campo !== 'patron_fecha_calibracion' && !!patrones.find((p) => String(p.id_equipo) === idPatron)?.antecedentes?.[campo])}
                                                         onChange={(e) => { setAntecedentes((prev) => ({ ...prev, [campo]: e.target.value })); marcar(); }}
                                                     />
                                                 )}
