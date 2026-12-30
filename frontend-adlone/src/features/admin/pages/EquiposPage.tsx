@@ -53,6 +53,7 @@ import { EquipoTemperaturaAnalysisModal } from '../components/EquipoTemperaturaA
 import { adminService } from '../../../services/admin.service';
 import { ursService } from '../../../services/urs.service';
 import { EquipoForm } from '../components/EquipoForm';
+import { EquipoDetalleLectura } from '../components/EquipoDetalleLectura';
 import { FichasEquipoDialog, type TipoFichaEquipo } from '../components/FichasEquipoDialog';
 import { QrEquipoDialog } from '../components/QrEquipoDialog';
 import { ExpedienteEquipoDialog } from '../components/ExpedienteEquipoDialog';
@@ -2924,20 +2925,25 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     <DialogTitle className="sr-only">Ficha del equipo {fichaPopup?.codigo}</DialogTitle>
                     {fichaPopup && (
                         <div className="p-4 md:p-6">
-                            <EquipoForm
-                                key={fichaPopup.id_equipo}
-                                initialData={fichaPopup}
-                                soloLectura={soloVista}
-                                onCancel={() => setFichaPopup(null)}
-                                onSave={() => {
-                                    setFichaPopup(null);
-                                    fetchData();
-                                    loadSolicitudes();
-                                    setRecargaCalendario((n) => n + 1);
-                                }}
-                                pendingRequests={getPendingRequestsForEquipo(fichaPopup.id_equipo)}
-                                onRefreshSolicitudes={() => { loadSolicitudes(); fetchData(); setRecargaCalendario((n) => n + 1); }}
-                            />
+                            {/* Solo vista: diseño minimalista y responsivo (tarjetas de datos clave + secciones), en vez del formulario con campos deshabilitados. */}
+                            {soloVista ? (
+                                <EquipoDetalleLectura key={fichaPopup.id_equipo} equipo={fichaPopup} panel onBack={() => setFichaPopup(null)} />
+                            ) : (
+                                <EquipoForm
+                                    key={fichaPopup.id_equipo}
+                                    initialData={fichaPopup}
+                                    soloLectura={false}
+                                    onCancel={() => setFichaPopup(null)}
+                                    onSave={() => {
+                                        setFichaPopup(null);
+                                        fetchData();
+                                        loadSolicitudes();
+                                        setRecargaCalendario((n) => n + 1);
+                                    }}
+                                    pendingRequests={getPendingRequestsForEquipo(fichaPopup.id_equipo)}
+                                    onRefreshSolicitudes={() => { loadSolicitudes(); fetchData(); setRecargaCalendario((n) => n + 1); }}
+                                />
+                            )}
                         </div>
                     )}
                 </DialogContent>
