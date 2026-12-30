@@ -13,6 +13,7 @@
 // Opcionales:                      --periodo=2026-12   --fecha=2027-01-04
 import sql from 'mssql';
 import { getConnection } from '../src/config/database.js';
+import { sumarMeses } from '../src/utils/verificacionTemperatura.calc.js';
 
 const args = process.argv.slice(2);
 const aplicar = args.includes('--aplicar');
@@ -36,7 +37,7 @@ async function main() {
     }
 
     const fichas = (await pool.request().input('p', sql.VarChar(7), periodo).query(`
-        SELECT id_verificacion, id_equipo, codigo_equipo, estado,
+        SELECT id_verificacion, id_equipo, codigo_equipo, estado, cumple,
                CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha,
                error0, error15, error30
         FROM mae_verificacion_temperatura
@@ -107,9 +108,10 @@ async function main() {
                         .query('DELETE FROM mae_equipo_historial WHERE id_historial = @idh');
                 }
             }
-            // Mueve la fecha de la ficha a la futura.
-            await new sql.Request(tx).input('id', sql.Int, Number(f.id_verificacion)).input('fe', sql.Date, nuevaFecha)
-                .query('UPDATE mae_verificacion_temperatura SET fecha_verificacion = @fe, fecha_modificacion = GETDATE() WHERE id_verificacion = @id');
+            // Mueve la fecha de la ficha a la futura y recalcula su siguiente revisión (null si no cumple).
+            const nuevaSig = f.cumple === 'N' ? null : sumarMeses(nuevaFecha);
+            await new sql.Request(tx).input('id', sql.Int, Number(f.id_verificacion)).input('fe', sql.Date, nuevaFecha).input('sig', sql.Date, nuevaSig)
+                .query('UPDATE mae_verificacion_temperatura SET fecha_verificacion = @fe, siguiente_verificacion = @sig, fecha_modificacion = GETDATE() WHERE id_verificacion = @id');
             // Pendiente: se aplicará el día de la nueva fecha.
             await new sql.Request(tx).input('id', sql.Int, Number(f.id_verificacion))
                 .query('DELETE FROM mae_verificacion_temp_pendiente WHERE id_verificacion = @id');

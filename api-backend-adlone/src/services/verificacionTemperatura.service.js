@@ -381,7 +381,8 @@ const cargar = async (pool, id) => {
                CONVERT(VARCHAR(10), v.siguiente_verificacion, 23) AS siguiente_ymd,
                m.nombre_muestreador AS muestreador_nombre,
                CASE WHEN m.firma_muestreador IS NOT NULL AND LEN(m.firma_muestreador) > 0 THEN 1 ELSE 0 END AS muestreador_tiene_firma,
-               (SELECT TOP 1 ISNULL(NULLIF(LTRIM(RTRIM(u.usuario)), ''), u.nombre_usuario) FROM mae_usuario u WHERE u.id_usuario = v.id_usuario_responsable) AS responsable_nombre
+               (SELECT TOP 1 ISNULL(NULLIF(LTRIM(RTRIM(u.usuario)), ''), u.nombre_usuario) FROM mae_usuario u WHERE u.id_usuario = v.id_usuario_responsable) AS responsable_nombre,
+               (SELECT TOP 1 em.nombre_muestreador FROM mae_equipo e JOIN mae_muestreador em ON em.id_muestreador = e.id_muestreador WHERE e.id_equipo = v.id_equipo) AS equipo_muestreador_nombre
         FROM ${TABLA} v
         LEFT JOIN mae_muestreador m ON m.id_muestreador = v.id_muestreador
         WHERE v.id_verificacion = @id`);

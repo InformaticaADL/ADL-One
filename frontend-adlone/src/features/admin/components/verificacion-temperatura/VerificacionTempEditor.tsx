@@ -17,7 +17,7 @@ import {
     verificacionTemperaturaService as api,
     type VerificacionDetalle, type PatronTemp, type MuestreadorFirma, type LecturasTemp, type AntecedentesPatron,
 } from '../../services/verificacionTemperatura.service';
-import { RANGOS, TOLERANCIA, calcular, fmtNum, fmtFecha, nombrePeriodo, parseNum, ESTADO_META } from '../../utils/verificacionTemperatura';
+import { RANGOS, TOLERANCIA, calcular, fmtNum, fmtFecha, nombrePeriodo, parseNum, hoyYmd, ESTADO_META } from '../../utils/verificacionTemperatura';
 import { FirmaMuestreadorDialog } from './FirmaMuestreadorDialog';
 import { useAccionesVerifTemp } from './useAccionesVerifTemp';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery';
@@ -412,6 +412,11 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
         );
     }
 
+    // Verificación con fecha futura: aún no se aplica al equipo (se aplica el día de su fecha; el equipo mantiene sus
+    // valores anteriores hasta entonces). Cambia el texto de los avisos de "ya registrada" a "se aplicará el …".
+    const futura = !!v.fecha_verificacion && v.fecha_verificacion > hoyYmd();
+    const seAplicaraEl = <>Se aplicará al equipo (<b>{v.codigo_equipo}</b>) el <b>{fmtFecha(v.fecha_verificacion)}</b> (fecha de la verificación); hasta entonces el equipo mantiene sus valores anteriores.</>;
+
     const resumenAntecedentes = [
         v.patron_codigo ? `Patrón ${v.patron_codigo}` : 'Sin patrón',
         `Máx. división ${MAXIMA_DIVISION_FIJA}`,
@@ -490,8 +495,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                     <p className="mb-4 flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm">
                         <IconCircleCheck size={16} className="shrink-0 text-success" />
                         <span>
-                            Firmada por <b>{v.muestreador_nombre}</b>{v.nombre_vobo ? <> y con V°B° de Gestión de Calidad (<b>{v.nombre_vobo}</b>)</> : null}. El PDF quedó como documento de la revisión de {v.codigo_equipo};
-                            siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
+                            Firmada por <b>{v.muestreador_nombre}</b>{v.nombre_vobo ? <> y con V°B° de Gestión de Calidad (<b>{v.nombre_vobo}</b>)</> : null}.{' '}
+                            {futura ? seAplicaraEl : <>El PDF quedó como documento de la revisión de {v.codigo_equipo}.</>}{' '}
+                            Siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
                         </span>
                     </p>
                 )}
@@ -499,8 +505,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                     <p className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
                         <IconSignature size={16} className="shrink-0 text-warning" />
                         <span>
-                            Verificación realizada y firmada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> · <b>pendiente validación técnica</b>.
-                            Ya quedó registrada en el equipo ({v.codigo_equipo}) con su nueva versión y observación; siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
+                            Verificación realizada y firmada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> · <b>pendiente validación técnica</b>.{' '}
+                            {futura ? seAplicaraEl : <>Ya quedó registrada en el equipo ({v.codigo_equipo}) con su nueva versión y observación.</>}{' '}
+                            Siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
                         </span>
                     </p>
                 )}
@@ -508,8 +515,9 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                     <p className="mb-4 flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-sm">
                         <IconCircleCheck size={16} className="shrink-0 text-success" />
                         <span>
-                            Verificación realizada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> y <b>validada por el Área Técnica</b>{v.nombre_vobo ? <> (<b>{v.nombre_vobo}</b>)</> : null}.
-                            Registrada en {v.codigo_equipo}; siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
+                            Verificación realizada por <b>{v.responsable_nombre || v.muestreador_nombre}</b> y <b>validada por el Área Técnica</b>{v.nombre_vobo ? <> (<b>{v.nombre_vobo}</b>)</> : null}.{' '}
+                            {futura ? seAplicaraEl : <>Registrada en {v.codigo_equipo}.</>}{' '}
+                            Siguiente revisión: <b>{fmtFecha(v.siguiente_verificacion)}</b>.
                         </span>
                     </p>
                 )}
@@ -542,19 +550,12 @@ export const FichaTempPanel = forwardRef<FichaTempPanelHandle, PanelProps>(({ id
                                         <FilaDato label="Código"><span className="block text-sm font-semibold">{v.codigo_equipo}</span></FilaDato>
                                         <FilaDato label="Máxima división"><ValorFijo valor={MAXIMA_DIVISION_FIJA} /></FilaDato>
                                         {/* Quien realiza la verificación (usuario que la crea/llena): no se edita. */}
-                                        <FilaDato label="Técnico responsable">
+                                        <FilaDato label="Responsable de verificación">
                                             <span className="block truncate text-sm font-medium">{v.responsable_nombre || muestreadorNombre || v.muestreador_nombre || '—'}</span>
                                         </FilaDato>
-                                        <FilaDato label="Muestreador que firma">
-                                            {editable ? (
-                                                <Combobox
-                                                    value={idMuestreador}
-                                                    onValueChange={(x) => { setIdMuestreador(x); marcar(); }}
-                                                    placeholder="Opcional: muestreador que firma"
-                                                    searchPlaceholder="Buscar muestreador..."
-                                                    options={muestreadores.map((m) => ({ value: String(m.id_muestreador), label: `${m.nombre_muestreador}${m.habilitado !== 'S' ? ' (Inactivo)' : ''}` }))}
-                                                />
-                                            ) : <span className="block truncate text-sm">{v.muestreador_nombre || muestreadorNombre || '—'}</span>}
+                                        {/* Responsable asignado al equipo (muestreador): informativo, se muestre o no un muestreador que firme. */}
+                                        <FilaDato label="Responsable del equipo (muestreador)">
+                                            <span className="block truncate text-sm">{v.equipo_muestreador_nombre || '—'}</span>
                                         </FilaDato>
                                     </div>
                                 </Tarjeta>

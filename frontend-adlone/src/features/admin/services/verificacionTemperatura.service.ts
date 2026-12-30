@@ -74,6 +74,8 @@ export interface VerificacionDetalle extends VerificacionResumen, Partial<Antece
     patron_error30: number | null;
     lecturas: LecturasTemp;
     observacion: string | null;
+    /** Responsable (muestreador) asignado al equipo, para mostrarlo aunque no firme. */
+    equipo_muestreador_nombre?: string | null;
     tiene_firma: boolean;
     muestreador_tiene_firma: number;
     /** Rechazada: la ficha nueva que la reemplaza. */
