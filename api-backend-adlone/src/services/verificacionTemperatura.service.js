@@ -663,7 +663,8 @@ const verificacionTemperaturaService = {
         if (estado) { req.input('estado', sql.VarChar(20), estado); where.push('v.estado = @estado'); }
         if (sede) { req.input('sede', sql.VarChar(10), sede); where.push('v.sede = @sede'); }
         if (search) { req.input('q', sql.NVarChar(200), `%${search}%`); where.push('(v.codigo_equipo LIKE @q OR v.nombre_equipo LIKE @q)'); }
-        const r = await req.query(`${SELECT_LISTA} WHERE ${where.join(' AND ')} ORDER BY v.periodo DESC, v.sede, v.codigo_equipo`);
+        // Último creado primero: a medida que se crean fichas, las nuevas quedan arriba.
+        const r = await req.query(`${SELECT_LISTA} WHERE ${where.join(' AND ')} ORDER BY v.fecha_creacion DESC, v.id_verificacion DESC`);
         return r.recordset;
     },
 
