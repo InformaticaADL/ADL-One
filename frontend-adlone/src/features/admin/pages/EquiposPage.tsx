@@ -267,6 +267,10 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     const canEditEquipo = hasPermission('AI_MA_EDITAR_EQUIPO');
     // Rol «Muestreador Sede»: solo consulta sus equipos (el backend ya limita la lista a su alcance).
     const soloAlcance = hasPermission('EQ_CONSULTA_ALCANCE') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO']);
+    // Área Técnica: ve TODO el inventario en solo lectura (ficha técnica, historial, QR, expediente), sin editar ni aprobar.
+    const soloConsulta = hasPermission('EQ_CONSULTA') && !hasPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO', 'AI_MA_SOLICITUDES']);
+    // Cualquier modo de solo lectura (consulta por alcance o Área Técnica): oculta crear/editar/aprobar/eliminar.
+    const soloVista = soloAlcance || soloConsulta;
     const isSuper = false;
 
     // --- Table & Filters State ---
@@ -1429,7 +1433,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 label: 'Ver datos del equipo',
                 icon: <IconFileDescription size={16} />,
                 onClick: () => setFichaPopup(equipo),
-                hidden: !soloAlcance,
+                hidden: !soloVista,
             },
             {
                 // También disponible en la columna "Documento" de la tabla; se deja
@@ -1471,13 +1475,13 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 label: 'Ficha de entrega (OI-FoGe-36)',
                 icon: <IconFileCertificate size={16} />,
                 onClick: () => setFichaEquipo({ tipo: 'entrega', equipo }),
-                hidden: soloAlcance,
+                hidden: soloVista,
             },
             {
                 label: 'Recepción y puesta en marcha (OI-FoGe-42)',
                 icon: <IconClipboardCheck size={16} />,
                 onClick: () => setPuestaMarchaEquipo(equipo),
-                hidden: soloAlcance,
+                hidden: soloVista,
             },
             {
                 label: equipo.habilitado_verif_temp ? 'Quitar habilitación para verificación de T°' : 'Habilitar para verificación de T°',
@@ -1681,8 +1685,8 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                     </button>
                     {/* Vistas aparte del listado: no usan la búsqueda ni los filtros. */}
                     <span className="mx-1 w-px self-stretch bg-border" aria-hidden="true" />
-                    {/* El plan de mantención es de Gestión de Calidad: quien solo consulta sus equipos no lo ve. */}
-                    {!soloAlcance && (
+                    {/* El plan de mantención es de Gestión de Calidad: quien solo consulta (alcance o Área Técnica) no lo ve. */}
+                    {!soloVista && (
                     <button type="button" aria-pressed={activeView === 'plan'} onClick={() => { setActiveView('plan'); handleClearFilters(); }} className={tab(activeView === 'plan')}>
                         <IconChartHistogram size={14} /> Plan
                     </button>
@@ -2255,7 +2259,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 idEquipo={fichaEquipo?.equipo.id_equipo}
                 equipo={fichaEquipo?.equipo}
                 desdeTraspaso={!!fichaEquipo?.traspaso}
-                soloLectura={soloAlcance}
+                soloLectura={soloVista}
                 onClose={() => setFichaEquipo(null)}
             />
             <ObservacionesEliminadasDialog
@@ -2914,7 +2918,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
             <Dialog open={!!fichaPopup} onOpenChange={(o) => { if (!o) setFichaPopup(null); }}>
                 <DialogContent
                     className="max-h-[94vh] w-[96vw] max-w-[1400px] overflow-y-auto p-0"
-                    onInteractOutside={(e) => { if (!soloAlcance) e.preventDefault(); }}
+                    onInteractOutside={(e) => { if (!soloVista) e.preventDefault(); }}
                     aria-describedby={undefined}
                 >
                     <DialogTitle className="sr-only">Ficha del equipo {fichaPopup?.codigo}</DialogTitle>
@@ -2923,7 +2927,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                             <EquipoForm
                                 key={fichaPopup.id_equipo}
                                 initialData={fichaPopup}
-                                soloLectura={soloAlcance}
+                                soloLectura={soloVista}
                                 onCancel={() => setFichaPopup(null)}
                                 onSave={() => {
                                     setFichaPopup(null);

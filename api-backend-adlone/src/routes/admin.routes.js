@@ -300,7 +300,7 @@ router.get('/equipos/reglas-control', verifyToken, equipoController.getReglasCon
 router.get('/equipos/suggest-code', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.suggestNextCode);
 router.get('/equipos/sigla-disponible', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.siglaDisponible);
 router.get('/equipos/next-correlativo/:tipo', verifyToken, verifyPermission('MA_A_GEST_EQUIPO'), equipoController.getNextCorrelativo);
-router.get('/equipos/resumen-calidad', verifyToken, verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), cargarAlcance, equipoController.getResumenCalidad);
+router.get('/equipos/resumen-calidad', verifyToken, verifyPermission(['GC_ACCESO', 'GC_EQUIPOS', 'MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE, 'EQ_CONSULTA']), cargarAlcance, equipoController.getResumenCalidad);
 router.get('/equipos/export/excel', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportExcel);
 router.get('/equipos/export/inventario', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportInventarioFormato);
 router.get('/equipos/export/temperaturas', verifyToken, verifyPermission('EQ_EXP'), equipoController.exportTemperaturasFormato);
@@ -325,7 +325,7 @@ router.post('/equipos/bulk', verifyToken, verifyPermission('AI_MA_CREAR_EQUIPO')
 router.put('/equipos/:id', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), equipoController.updateEquipo);
 // Habilitar para la verificación de temperatura un equipo Fuera de Servicio o Dado de Baja.
 router.put('/equipos/:id/habilitar-verif-temp', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), equipoController.habilitarVerifTemp);
-router.get('/equipos/:id/historial', verifyToken, verifyPermission('EQ_HISTORY'), equipoController.getEquipoHistorial);
+router.get('/equipos/:id/historial', verifyToken, verifyPermission(['EQ_HISTORY', 'EQ_CONSULTA']), equipoController.getEquipoHistorial);
 router.post('/equipos/:id/restore/:idHistorial', verifyToken, verifyPermission('EQ_UPDATE'), equipoController.restoreVersion);
 router.delete('/equipos/:id', verifyToken, verifyPermission('EQ_DESACTIVAR'), equipoController.deleteEquipo);
 // Eliminación DEFINITIVA (distinta de la de arriba, que es la baja suave): solo ingresos erróneos, sin
@@ -338,12 +338,12 @@ router.post('/equipos/check-expiration', verifyToken, verifyPermission('MA_A_GES
 // El archivo se sube aparte y la ruta se guarda al grabar el equipo, junto con
 // la versión nueva (ver equipoController.subirArchivoDocumento).
 router.post('/equipos/documentos/archivo', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), subirDocumentoEquipo, equipoController.subirArchivoDocumento);
-router.get('/equipos/historial/:idHistorial/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(equipoDeHistorial), equipoController.descargarDocumentoHistorial);
-router.get('/equipos/:id/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo(), equipoController.descargarDocumentoEquipo);
+router.get('/equipos/historial/:idHistorial/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE, 'EQ_CONSULTA']), exigirAlcanceEquipo(equipoDeHistorial), equipoController.descargarDocumentoHistorial);
+router.get('/equipos/:id/documento', verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE, 'EQ_CONSULTA']), exigirAlcanceEquipo(), equipoController.descargarDocumentoEquipo);
 
 // --- EXPEDIENTE DEL EQUIPO: todos sus documentos en un solo PDF (se arma en segundo plano) ---
 // Lo puede pedir quien puede ver los documentos del equipo, dentro de su alcance.
-const permisoExpediente = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE]), exigirAlcanceEquipo()];
+const permisoExpediente = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', PERMISO_CONSULTA_ALCANCE, 'EQ_CONSULTA']), exigirAlcanceEquipo()];
 const manejarExpediente = (fn) => async (req, res) => {
     try {
         return await fn(req, res);
@@ -369,6 +369,8 @@ router.get('/equipos/:id/expediente/:token/pdf', ...permisoExpediente, manejarEx
 // OI-FoGe-22 ficha técnica, OI-FoGe-24 historial por año, OI-FoGe-36 ficha de
 // entrega. Solo leen: también los usa Verificación de Temperatura.
 const permisoFichas = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP'])];
+// Solo lectura de fichas/historial del equipo: además del Área Técnica (EQ_CONSULTA). No cubre los endpoints de guardar.
+const permisoFichasVer = [verifyToken, verifyPermission(['MA_A_GEST_EQUIPO', 'GC_VERIF_TEMP', 'EQ_CONSULTA'])];
 // Quien solo ve sus equipos (alcance) puede abrir las fichas de esos equipos, pero no guardarlas, firmarlas ni ver el archivo.
 const equipoDeFichaGuardada = async (req) => {
     const pool = await getConnection();
@@ -385,16 +387,16 @@ router.post('/equipos/fichas/firma-remota', ...permisoFichas, sinAlcanceRestring
 router.get('/equipos/fichas/firma-remota/:token', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.firmaRemotaEstado);
 router.post('/equipos/fichas/entrega/pdf', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.entregaPdf);
 router.post('/equipos/fichas/recepcion/pdf', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.recepcionPdf);
-router.get('/equipos/:id/fichas/historial', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.historialAnios);
-router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.historialPdf);
+router.get('/equipos/:id/fichas/historial', ...permisoFichasVer, exigirAlcanceEquipo(), fichasEquipo.historialAnios);
+router.get('/equipos/:id/fichas/historial/pdf', ...permisoFichasVer, exigirAlcanceEquipo(), fichasEquipo.historialPdf);
 router.post('/equipos/:id/fichas/historial/observacion', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacion);
 router.put('/equipos/:id/fichas/historial/observacion', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacionEditar);
 router.post('/equipos/:id/fichas/historial/observacion/eliminar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.historialObservacionEliminar);
 // Registro interno de observaciones eliminadas: el servicio exige Informática o Gestión de Calidad.
 router.get('/equipos/:id/fichas/historial/eliminadas', verifyToken, fichasEquipo.historialEliminadas);
-router.get('/equipos/:id/fichas/tecnica', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.tecnicaDatos);
+router.get('/equipos/:id/fichas/tecnica', ...permisoFichasVer, exigirAlcanceEquipo(), fichasEquipo.tecnicaDatos);
 router.get('/equipos/:id/fichas/recepcion', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.recepcionDatos);
-router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichas, exigirAlcanceEquipo(), fichasEquipo.tecnicaPdf);
+router.post('/equipos/:id/fichas/tecnica/pdf', ...permisoFichasVer, exigirAlcanceEquipo(), fichasEquipo.tecnicaPdf);
 // Fichas guardadas.
 router.post('/equipos/fichas/entrega/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.entregaGuardar);
 router.post('/equipos/fichas/recepcion/guardar', ...permisoFichas, sinAlcanceRestringido, fichasEquipo.recepcionGuardar);

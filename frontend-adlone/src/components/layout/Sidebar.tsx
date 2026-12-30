@@ -284,6 +284,8 @@ export function Sidebar({ forceNotCollapsed, onNavigate }: SidebarProps) {
         // Verificación de Temperatura. Cada hijo se ve según el mismo permiso con que el backend lo manda en el menú.
         medio_ambiente: {
             Equipos: [
+                // Inventario de equipos en solo lectura (Área Técnica): ver datos, ficha técnica, historial, QR y expediente.
+                { etiqueta: 'Inventario de Equipos', destino: 'admin-equipos-gestion', pantallas: ['admin-equipos-gestion'], permiso: ['EQ_CONSULTA'] },
                 { etiqueta: 'Puesta en Marcha', destino: 'gc-puesta-marcha', pantallas: ['gc-puesta-marcha'], permiso: ['GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD'] },
                 { etiqueta: 'Verificación Caudal', destino: 'gc-verificacion-caudal', pantallas: ['gc-verificacion-caudal'], permiso: ['GC_PM_FIRMA_TECNICA', 'GC_PM_FIRMA_CALIDAD'] },
                 { etiqueta: 'Verificación de Temperatura', destino: 'gc-verificacion-temperatura', pantallas: ['gc-verificacion-temperatura'], permiso: ['GC_VERIF_TEMP_VALIDAR', 'GC_VERIF_TEMP'] },
