@@ -26,7 +26,8 @@ import {
     IconHistory,
     IconFileCertificate,
     IconClipboardCheck,
-    IconClockExclamation
+    IconClockExclamation,
+    IconQrcode
 } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,7 @@ import { adminService } from '../../../services/admin.service';
 import { ursService } from '../../../services/urs.service';
 import { EquipoForm } from '../components/EquipoForm';
 import { FichasEquipoDialog, type TipoFichaEquipo } from '../components/FichasEquipoDialog';
+import { QrEquipoDialog } from '../components/QrEquipoDialog';
 import { ExpedienteEquipoDialog } from '../components/ExpedienteEquipoDialog';
 import { PuestaMarchaEquipoDialog } from '../components/PuestaMarchaEquipoDialog';
 import { EquipmentRequestsModal } from '../components/EquipmentRequestsModal';
@@ -244,6 +246,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
     const [expedienteEquipo, setExpedienteEquipo] = useState<Equipo | null>(null);
     // Recepción y puesta en marcha: se registra en el módulo Puesta en Marcha (con validación y paso al historial).
     const [puestaMarchaEquipo, setPuestaMarchaEquipo] = useState<Equipo | null>(null);
+    const [qrEquipo, setQrEquipo] = useState<Equipo | null>(null);
     // Document preview modal
     const [docPreview, setDocPreview] = useState<{
         equipo: Equipo;
@@ -1452,6 +1455,13 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 // Quien solo consulta (muestreador con alcance) también lo ve, en modo solo lectura.
             },
             {
+                // QR temporal (5 min) que se genera en el momento: al escanearlo se ve toda la información del equipo
+                // desde el celular, sin iniciar sesión.
+                label: 'Ver info por QR',
+                icon: <IconQrcode size={16} />,
+                onClick: () => setQrEquipo(equipo),
+            },
+            {
                 label: 'Observaciones de historial eliminadas',
                 icon: <IconTrash size={16} />,
                 onClick: () => setEliminadasEquipo(equipo),
@@ -2253,6 +2263,7 @@ export const EquiposPage: React.FC<Props> = ({ onBack }) => {
                 codigo={eliminadasEquipo?.codigo}
                 onClose={() => setEliminadasEquipo(null)}
             />
+            <QrEquipoDialog equipo={qrEquipo} onClose={() => setQrEquipo(null)} />
 
             {/* Review Solicitud Dialog */}
             <Dialog open={!!reviewSolicitud} onOpenChange={(open) => { if (!open) setReviewSolicitud(null); }}>

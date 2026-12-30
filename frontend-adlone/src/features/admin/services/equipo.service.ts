@@ -303,6 +303,13 @@ export const equipoService = {
         return response.data;
     },
 
+    // QR del equipo (abre la ficha móvil /firma/equipo con un token temporal de 5 minutos).
+    // Devuelve { url, qr (dataURL PNG), codigo, nombre, expira (ISO) }. El token se crea en esta llamada.
+    getEquipoQr: async (id: number): Promise<{ url: string; qr: string; codigo: string; nombre: string; expira: string }> => {
+        const response = await apiClient.get(`/api/admin/equipos/${id}/qr`);
+        return response.data.data;
+    },
+
     updateEquipo: async (id: number, data: Partial<Equipo>): Promise<any> => {
         const response = await apiClient.put(`/api/admin/equipos/${id}`, data);
         return response.data;

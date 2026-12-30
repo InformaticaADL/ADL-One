@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="data:,">
+    <title>Ficha del equipo · ADL One</title>
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+    <header class="barra">
+        <div class="logo" aria-hidden="true">🔧</div>
+        <div class="titulos">
+            <h1 id="tituloBarra">Ficha del equipo</h1>
+            <p id="subtituloBarra">ADL One</p>
+        </div>
+        <button id="btnSalir" class="salir oculto" type="button">Salir</button>
+    </header>
+
+    <main id="app">
+        <div id="aviso" class="aviso oculto" role="alert"></div>
+        <div id="vista"></div>
+    </main>
+
+    <!-- Relativo: funciona en /firma/equipo/ directo o detrás de nginx. -->
+    <script src="app.js"></script>
+</body>
+</html>

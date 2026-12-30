@@ -318,6 +318,8 @@ router.get('/equipos/mi-alcance', verifyToken, async (req, res) => {
 });
 router.get('/equipos', verifyToken, cargarAlcance, equipoController.getEquipos);
 router.get('/equipos/:id', verifyToken, exigirAlcanceEquipo(), equipoController.getEquipoById);
+// QR único del equipo (abre la ficha móvil /firma/equipo). Lo puede pedir quien ve el equipo, dentro de su alcance.
+router.get('/equipos/:id/qr', verifyToken, exigirAlcanceEquipo(), equipoController.getEquipoQr);
 router.post('/equipos', verifyToken, verifyPermission('AI_MA_CREAR_EQUIPO'), equipoController.createEquipo);
 router.post('/equipos/bulk', verifyToken, verifyPermission('AI_MA_CREAR_EQUIPO'), equipoController.createEquiposBulk);
 router.put('/equipos/:id', verifyToken, verifyPermission('AI_MA_EDITAR_EQUIPO'), equipoController.updateEquipo);

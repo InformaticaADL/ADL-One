@@ -47,6 +47,7 @@ import gerenciaTecnicaRoutes from './routes/gerencia-tecnica.routes.js';
 import estadisticaRoutes from './routes/estadistica.routes.js';
 import verificacionTemperaturaRoutes from './routes/verificacionTemperatura.routes.js';
 import temperaturaMovilRoutes from './routes/temperaturaMovil.routes.js';
+import equipoMovilRoutes from './routes/equipoMovil.routes.js';
 import firmaRemotaRoutes from './routes/firmaRemota.routes.js';
 import escaneoRemotoRoutes from './routes/escaneoRemoto.routes.js';
 import fichaFirmaRoutes from './routes/fichaFirma.routes.js';
@@ -253,6 +254,7 @@ app.use(helmet({
 // el router de firma tomaría «escaneo» como un token) y antes de CORS por lo mismo que /firma.
 app.use('/firma/escaneo', escaneoRemotoRoutes);
 app.use('/firma/temperatura', temperaturaMovilRoutes); // Verificación de Temperatura desde el celular (QR fijo)
+app.use('/firma/equipo', equipoMovilRoutes); // Ficha del equipo desde el celular (QR único por equipo)
 app.use('/firma', firmaRemotaRoutes);
 app.use(cors(corsOptions));
 app.use(compression());

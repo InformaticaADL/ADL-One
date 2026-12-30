@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
+import QRCode from 'qrcode';
 import equipoService, { siglaDisponible, habilitarVerifTemp } from '../services/equipo.service.js';
+import equipoMovilService from '../services/equipoMovil.service.js';
 import { getConnection } from '../config/database.js';
 import equipoExcelImportService from '../services/equipo-excel-import.service.js';
 import equipoTemperaturaImportService from '../services/equipo-temperatura-import.service.js';
@@ -20,6 +23,22 @@ const enviarDocumento = (res, doc) => {
     const nombre = doc.documento_nombre || path.basename(abs);
     const nombreDescarga = path.extname(nombre) ? nombre : `${nombre}${path.extname(abs)}`;
     return res.download(abs, nombreDescarga);
+};
+
+// URL de la ficha móvil del equipo que codifica el QR. Igual que urlPublica (firmaRemota): si el servidor se ve como
+// "localhost" (no alcanzable desde el celular) se usa la IP de la red local; FIRMA_REMOTA_URL_BASE la fija a mano.
+const urlEquipoMovil = (req, token) => {
+    let base = process.env.FIRMA_REMOTA_URL_BASE ? process.env.FIRMA_REMOTA_URL_BASE.replace(/\/$/, '') : null;
+    if (!base) {
+        const [host, puerto] = String(req.headers.host || '').split(':');
+        let destino = host;
+        if (!host || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) {
+            const ip = Object.values(os.networkInterfaces()).flat().find((x) => x && x.family === 'IPv4' && !x.internal);
+            destino = ip?.address || host || 'localhost';
+        }
+        base = `${req.protocol}://${destino}${puerto ? `:${puerto}` : ''}`;
+    }
+    return `${base}/firma/equipo/?t=${token}`;
 };
 
 // El nombre del archivo lleva tildes y "°": va codificado en filename* y con una versión ASCII de respaldo.
@@ -135,6 +154,23 @@ export const equipoController = {
         } catch (error) {
             logger.error('Controller getEquipoById error:', error);
             res.status(500).json({ success: false, message: 'Error al obtener el equipo' });
+        }
+    },
+
+    // QR del equipo: genera un token temporal (5 minutos) y codifica la URL de la ficha móvil (/firma/equipo/?t=…).
+    // No pide inicio de sesión; pasados los 5 minutos el enlace deja de funcionar y hay que generar otro QR.
+    getEquipoQr: async (req, res) => {
+        try {
+            const { id } = req.params;
+            const equipo = await equipoService.getEquipoById(id);
+            if (!equipo) return res.status(404).json({ success: false, message: 'Equipo no encontrado' });
+            const { token, expira } = equipoMovilService.crearToken(Number(id));
+            const url = urlEquipoMovil(req, token);
+            const qr = await QRCode.toDataURL(url, { margin: 1, width: 600, errorCorrectionLevel: 'M' });
+            res.json({ success: true, data: { url, qr, codigo: equipo.codigo, nombre: equipo.nombre, expira } });
+        } catch (error) {
+            logger.error('Controller getEquipoQr error:', error);
+            res.status(500).json({ success: false, message: 'No se pudo generar el QR del equipo' });
         }
     },
 
