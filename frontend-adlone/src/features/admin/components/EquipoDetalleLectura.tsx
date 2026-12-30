@@ -33,7 +33,25 @@ const hoyYmd = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const fmtNum = (n?: number | string | null) => (n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 }));
+// 1 decimal con coma (como la planilla): "0" → "0,0".
+const fmt1 = (n?: number | string | null) => (n === null || n === undefined || n === '' || Number.isNaN(Number(n)) ? '—' : (Math.round(Number(n) * 10) / 10 + 0).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+// Fuera de la tolerancia de verificación de temperatura (±0,5 °C): se destaca.
+const fueraTol = (n?: number | string | null) => n !== null && n !== undefined && n !== '' && !Number.isNaN(Number(n)) && Math.abs(Number(n)) > 0.5;
+
+// Tres valores por rango (0/15/30 °C) en mini-tarjetas etiquetadas. `destacar` marca los que se salen de tolerancia.
+const TriValores: React.FC<{ vals: (number | string | null | undefined)[]; destacar?: boolean }> = ({ vals, destacar }) => (
+    <div className="flex gap-1.5">
+        {['0 °C', '15 °C', '30 °C'].map((l, i) => {
+            const fuera = destacar && fueraTol(vals[i]);
+            return (
+                <span key={l} className={cn('min-w-0 flex-1 rounded-md border px-1.5 py-1 text-center', fuera ? 'border-destructive/40 bg-destructive/5' : 'border-border bg-muted/30')}>
+                    <span className="block text-[10px] leading-none text-muted-foreground">{l}</span>
+                    <span className={cn('mt-0.5 block text-sm font-semibold leading-tight tabular-nums', fuera && 'text-destructive')}>{fmt1(vals[i])}</span>
+                </span>
+            );
+        })}
+    </div>
+);
 const siNo = (v?: string | null) => (!v ? '' : ['S', 'SI', 'Si', 'si'].includes(String(v).trim()) ? 'Sí' : 'No');
 const vacio = (v: React.ReactNode) => v === '' || v === null || v === undefined;
 
@@ -129,9 +147,9 @@ export const EquipoDetalleLectura: React.FC<Props> = ({ equipo: e, onBack, aviso
                     ['Última revisión', fmtFecha(e.ultima_verificacion)],
                     ['Siguiente revisión', vencida ? <span key="v" className="font-semibold text-destructive">{fmtFecha(e.siguiente_verificacion)} (vencida)</span> : fmtFecha(e.siguiente_verificacion)],
                     ['Plazo vigencia', e.plazo_vigencia],
-                    ['Factor de corrección', siNo(e.tiene_fc)],
-                    ['Error 0 / 15 / 30', [e.error0, e.error15, e.error30].some((x) => x !== null && x !== undefined) ? [e.error0, e.error15, e.error30].map(fmtNum).join(' / ') : ''],
-                    ['FC 0 / 15 / 30', [e.fc0, e.fc15, e.fc30].some((x) => x !== null && x !== undefined) ? [e.fc0, e.fc15, e.fc30].map(fmtNum).join(' / ') : ''],
+                    ['¿Usa factor de corrección?', siNo(e.tiene_fc)],
+                    ['Error de medición', [e.error0, e.error15, e.error30].some((x) => x !== null && x !== undefined) ? <TriValores key="err" vals={[e.error0, e.error15, e.error30]} destacar /> : ''],
+                    ['Factor de corrección (FC)', [e.fc0, e.fc15, e.fc30].some((x) => x !== null && x !== undefined) ? <TriValores key="fc" vals={[e.fc0, e.fc15, e.fc30]} /> : ''],
                 ]} />
                 <Seccion titulo="Estado y responsable" campos={[
                     ['Estado', e.estado_equipo || e.estado],
