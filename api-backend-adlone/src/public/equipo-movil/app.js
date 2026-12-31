@@ -73,6 +73,15 @@
     // ── Ficha del equipo ──────────────────────────────────────────────────────────────────────────────────────────
     function filaDato(etiqueta, valor) { return h('div', { class: 'dato' }, [h('span', { text: etiqueta }), h('span', { text: texto(valor) })]); }
 
+    // Enlace para abrir, en una pestaña nueva, el PDF de una ficha vinculada al equipo (tipo: puesta | verif-temp | verif-caudal).
+    function verDoc(tipo, id, etiqueta) {
+        return h('a', {
+            class: 'ver-doc',
+            href: API + '/documento/' + tipo + '/' + encodeURIComponent(id) + '?t=' + encodeURIComponent(token),
+            target: '_blank', rel: 'noopener',
+        }, [etiqueta || 'Ver documento (PDF)']);
+    }
+
     function seccion(titulo, conteo, contenido) {
         return h('div', { class: 'seccion' }, [
             h('div', { class: 'seccion-cab' }, [h('h3', { text: titulo }), conteo != null ? h('span', { class: 'conteo', text: String(conteo) }) : null]),
@@ -141,10 +150,11 @@
                             h('span', { text: fmtFecha(p.fecha) }),
                             p.n_adjuntos ? h('span', { text: p.n_adjuntos + ' documento(s) adjunto(s)' }) : null,
                         ]),
+                        h('div', { class: 'docs' }, [verDoc('puesta', p.id_puesta_marcha, 'Ver ficha (PDF)' + (p.n_adjuntos ? ' + adjuntos' : ''))]),
                     ]);
                 })),
 
-                seccion('Verificaciones de temperatura', vt.length, listaOVacio(vt, 'Sin verificaciones de temperatura firmadas.', function (v) {
+                seccion('Verificaciones de temperatura', vt.length, listaOVacio(vt, 'Sin verificaciones de temperatura.', function (v) {
                     return h('div', { class: 'item' }, [
                         h('div', { class: 'cab' }, [
                             h('div', { class: 'nom' }, [
@@ -154,10 +164,11 @@
                             cumpleInsignia(v.cumple),
                         ]),
                         h('div', { class: 'meta' }, [h('span', { text: fmtFecha(v.fecha) })]),
+                        h('div', { class: 'docs' }, [verDoc('verif-temp', v.id_verificacion, 'Ver ficha (PDF)')]),
                     ]);
                 })),
 
-                seccion('Verificaciones de caudal', vc.length, listaOVacio(vc, 'Sin verificaciones de caudal firmadas.', function (v) {
+                seccion('Verificaciones de caudal', vc.length, listaOVacio(vc, 'Sin verificaciones de caudal.', function (v) {
                     return h('div', { class: 'item' }, [
                         h('div', { class: 'cab' }, [
                             h('div', { class: 'nom' }, [
@@ -167,6 +178,7 @@
                             cumpleInsignia(v.cumple),
                         ]),
                         h('div', { class: 'meta' }, [h('span', { text: fmtFecha(v.fecha) })]),
+                        h('div', { class: 'docs' }, [verDoc('verif-caudal', v.id_verificacion, 'Ver ficha (PDF)')]),
                     ]);
                 })),
 

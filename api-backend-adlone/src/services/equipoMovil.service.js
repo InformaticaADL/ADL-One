@@ -1,10 +1,15 @@
 import crypto from 'crypto';
+import sql from 'mssql';
+import { getConnection } from '../config/database.js';
 import { equipoService } from './equipo.service.js';
 import puestaMarchaService from './puestaMarcha.service.js';
+import verificacionTemperaturaService from './verificacionTemperatura.service.js';
+import verificacionCaudalService from './verificacionCaudal.service.js';
 
 // Información completa de un equipo para la vista móvil del QR (/firma/equipo). Junta en una sola respuesta: los datos
-// del equipo, sus puestas en marcha, sus verificaciones de temperatura y caudal firmadas, y su historial. A propósito NO
-// expone adjuntos ni rutas de archivos (cotizaciones, informes, documentos): solo datos y listados de solo lectura.
+// del equipo, sus puestas en marcha, sus verificaciones de temperatura y caudal firmadas, y su historial. Las fichas
+// vinculadas al equipo (OI-FoGe-42 puesta en marcha con sus adjuntos, OI-FoGe-39 temperatura, OI-FoGe-30 caudal) se
+// pueden abrir como PDF desde el mismo token del QR; cada descarga verifica que la ficha pertenezca a ese equipo.
 //
 // Acceso por token temporal, sin inicio de sesión: al generar el QR desde ADL One se crea un token único (32 bytes) que
 // vive 5 minutos. El QR codifica ese token; pasados los 5 minutos el enlace deja de funcionar y hay que generar otro.
@@ -52,6 +57,52 @@ const equipoMovilService = {
         return this.datosEquipo(s.idEquipo);
     },
 
+    // Abre, como PDF, una ficha vinculada al equipo del token del QR (sin inicio de sesión). Verifica que la ficha
+    // pertenezca a ese equipo antes de entregarla, para que el token solo dé acceso a los documentos de su propio equipo.
+    async documento(token, tipo, idDocumento) {
+        limpiarVencidas();
+        const s = sesiones.get(String(token || ''));
+        if (!s || s.expira < Date.now()) throw error(ENLACE_INVALIDO, 410);
+
+        const id = Number(idDocumento);
+        if (!Number.isInteger(id) || id <= 0) throw error('Documento inválido.', 400);
+
+        const DOCS = {
+            'puesta': { tabla: 'mae_puesta_marcha', pk: 'id_puesta_marcha', obtener: () => puestaMarchaService.pdfConAdjuntos(id, { id: null, name: 'QR' }) },
+            'verif-temp': { tabla: 'mae_verificacion_temperatura', pk: 'id_verificacion', obtener: () => verificacionTemperaturaService.pdf(id) },
+            'verif-caudal': { tabla: 'mae_verificacion_caudal', pk: 'id_verificacion', obtener: () => verificacionCaudalService.pdf(id) },
+        };
+        const cfg = DOCS[String(tipo || '')];
+        if (!cfg) throw error('Tipo de documento no válido.', 400);
+
+        const pool = await getConnection();
+        const dueno = (await pool.request().input('id', sql.Int, id).query(
+            `IF OBJECT_ID('${cfg.tabla}') IS NOT NULL SELECT id_equipo FROM ${cfg.tabla} WHERE ${cfg.pk} = @id`)).recordset[0];
+        if (!dueno) throw error('Documento no encontrado.', 404);
+        if (Number(dueno.id_equipo) !== Number(s.idEquipo)) throw error('Este documento no pertenece al equipo.', 403);
+
+        const pdf = await cfg.obtener();
+        if (!pdf || !pdf.buffer) throw error('No se pudo generar el documento.', 500);
+        return pdf;
+    },
+
+    // Verificaciones de temperatura (OI-FoGe-39) y de caudal (OI-FoGe-30) ya completadas del equipo, para listarlas y
+    // poder abrir su PDF desde el QR. Se incluyen todos los estados con ficha definitiva (firmada / validada), no solo
+    // 'FIRMADA': en el flujo del Área Técnica las verificaciones quedan en 'VALID_TECNICA' / 'VALIDADA'.
+    async verificacionesDe(idEquipo) {
+        const pool = await getConnection();
+        const ESTADOS = "('FIRMADA','VALID_TECNICA','VALIDADA')";
+        const vt = await pool.request().input('id', sql.Int, Number(idEquipo)).query(`
+            IF OBJECT_ID('mae_verificacion_temperatura') IS NOT NULL
+                SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha, cumple, patron_codigo, patron_nombre, estado
+                FROM mae_verificacion_temperatura WHERE id_equipo = @id AND estado IN ${ESTADOS} ORDER BY fecha_verificacion DESC, id_verificacion DESC`);
+        const vc = await pool.request().input('id', sql.Int, Number(idEquipo)).query(`
+            IF OBJECT_ID('mae_verificacion_caudal') IS NOT NULL
+                SELECT id_verificacion, CONVERT(VARCHAR(10), fecha_verificacion, 23) AS fecha, cumple, equipo_referencia, estado
+                FROM mae_verificacion_caudal WHERE id_equipo = @id AND estado IN ${ESTADOS} ORDER BY fecha_verificacion DESC, id_verificacion DESC`);
+        return { verificaciones_temperatura: vt.recordset || [], verificaciones_caudal: vc.recordset || [] };
+    },
+
     async datosEquipo(idEquipo) {
         const id = Number(idEquipo);
         if (!Number.isInteger(id) || id <= 0) throw error('Equipo inválido.', 400);
@@ -59,9 +110,9 @@ const equipoMovilService = {
         const equipo = await equipoService.getEquipoById(id);
         if (!equipo) throw error('Equipo no encontrado.', 404);
 
-        const [puestas, datos, historial] = await Promise.all([
+        const [puestas, verifs, historial] = await Promise.all([
             puestaMarchaService.listar({ id_equipo: id }).catch(() => []),
-            puestaMarchaService.datosEquipo(id).catch(() => ({ verificaciones_temperatura: [], verificaciones_caudal: [] })),
+            this.verificacionesDe(id).catch(() => ({ verificaciones_temperatura: [], verificaciones_caudal: [] })),
             equipoService.getEquipoHistorial(id).catch(() => []),
         ]);
 
@@ -77,8 +128,8 @@ const equipoMovilService = {
                 muestreador_nombre: p.muestreador_nombre || p.nombre_muestreador || null,
                 n_adjuntos: p.n_adjuntos ?? 0,
             })),
-            verificaciones_temperatura: datos?.verificaciones_temperatura || [],
-            verificaciones_caudal: datos?.verificaciones_caudal || [],
+            verificaciones_temperatura: verifs?.verificaciones_temperatura || [],
+            verificaciones_caudal: verifs?.verificaciones_caudal || [],
             historial: (historial || []).map((h) => ({
                 version: h.version,
                 fecha: h.fecha_cambio,
