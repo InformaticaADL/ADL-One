@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconDevices, IconQrcode, IconCircleCheck, IconUsers } from '@tabler/icons-react';
+import { IconFilePlus, IconSearch, IconFileTypePdf, IconPencil, IconEye, IconSignature, IconLayoutColumns, IconX, IconTrash, IconThermometer, IconListDetails, IconDevices, IconQrcode, IconCircleCheck, IconUsers, IconFileSpreadsheet } from '@tabler/icons-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { BotonRecargar } from '../../../components/common/BotonRecargar';
 import { SeccionRecargable } from '../../../components/common/SeccionRecargable';
@@ -97,6 +97,7 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [verifTempPendienteId]);
     const [crearAbierto, setCrearAbierto] = useState(false);
+    const [exportando, setExportando] = useState(false);
     const [pdf, setPdf] = useState<{ url: string; titulo: string } | null>(null);
     // Ficha técnica del equipo (OI-FoGe-22): incluye sus verificaciones firmadas.
     const [fichaTecnica, setFichaTecnica] = useState<{ id: number; codigo: string } | null>(null);
@@ -270,6 +271,24 @@ export const GcVerificacionTemperaturaPage: React.FC<Props> = ({ onBack }) => {
                             cargando={vista === 'patron' ? false : cargando}
                         />
                         {!soloValidacion && <BotonFormatoFicha codigos={['OI-FoGe-39']} />}
+                        <Button
+                            variant="outline"
+                            disabled={exportando || vista === 'patron'}
+                            title="Descargar en Excel las verificaciones de este periodo, con su estado"
+                            onClick={async () => {
+                                if (!periodo) { showToast({ type: 'error', message: 'Elija un periodo para exportar' }); return; }
+                                setExportando(true);
+                                try {
+                                    await api.exportarPeriodo(periodo);
+                                } catch {
+                                    showToast({ type: 'error', message: 'No se pudo exportar las verificaciones del periodo' });
+                                } finally {
+                                    setExportando(false);
+                                }
+                            }}
+                        >
+                            <IconFileSpreadsheet size={16} /> {exportando ? 'Exportando…' : 'Exportar periodo'}
+                        </Button>
                         {!soloValidacion && (
                             <Button variant="outline" onClick={() => setQrAbierto(true)} title="Hacer la verificación desde el celular">
                                 <IconQrcode size={16} /> QR para celular

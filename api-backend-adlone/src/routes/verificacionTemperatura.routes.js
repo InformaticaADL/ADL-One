@@ -76,6 +76,8 @@ router.get('/equipos-elegibles', ...permiso, cargarAlcance, c.elegibles);
 router.post('/equipos/:id/habilitar', ...permiso, cargarAlcance, c.habilitarVerifTemp);
 router.get('/patrones', ...verLista, c.patrones);
 router.get('/resumen', ...verLista, cargarAlcance, c.resumen);
+// Exportar a Excel las verificaciones del periodo elegido (con su estado y todo lo correspondiente). Antes de /:id.
+router.get('/export', ...verLista, cargarAlcance, c.exportarPeriodo);
 router.get('/errores-patron', ...permiso, sinAlcanceRestringido, c.erroresPatron);
 router.post('/errores-patron', ...patron, c.guardarErroresPatron);
 router.put('/errores-patron/:idError', ...patron, c.actualizarErrorPatron);

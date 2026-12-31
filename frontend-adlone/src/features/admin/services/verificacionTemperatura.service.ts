@@ -268,6 +268,21 @@ export const verificacionTemperaturaService = {
         (await apiClient.post(`${BASE}/${id}/firma-remota`, { id_muestreador })).data.data as { token: string; url: string; qr: string; expira: string },
     estadoFirmaRemota: async (id: number, token: string) =>
         (await apiClient.get(`${BASE}/${id}/firma-remota/${token}`)).data.data as { estado: 'pendiente' | 'firmado'; registrada?: boolean; firma?: string; expira?: string },
+    // Exporta a Excel las verificaciones del periodo elegido (con su estado y todo lo correspondiente) y las descarga.
+    exportarPeriodo: async (periodo: string) => {
+        const res = await apiClient.get(`${BASE}/export`, { params: { periodo }, responseType: 'blob' });
+        const cd = String(res.headers['content-disposition'] || '');
+        const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+        const nombre = m ? decodeURIComponent(m[1]) : `Verificaciones Intermedias T° - ${periodo}.xlsx`;
+        const url = URL.createObjectURL(res.data as Blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombre;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
     // El PDF va con token: se baja como blob y se muestra con una url local.
     pdfUrl: async (id: number) => {
         const res = await apiClient.get(`${BASE}/${id}/pdf`, { responseType: 'blob' });

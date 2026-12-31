@@ -1,5 +1,6 @@
 import logger from '../utils/logger.js';
 import service from '../services/verificacionTemperatura.service.js';
+import { generarResumenPeriodoExcel } from '../services/verificacionTemperatura-excel.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { urlPublica } from '../services/firmaRemota.service.js';
 import { puedeConRespaldo } from '../middlewares/permisoConRespaldo.js';
@@ -68,6 +69,23 @@ export const verificacionTemperaturaController = {
     firmaRegistrada: accion('firmaRegistrada', (req) => service.firmaRegistrada(req.params.idMuestreador, { idUsuario: idUsuario(req), alcance: alc(req) })),
     iniciarFirmaRemota: accion('iniciarFirmaRemota', (req) => service.iniciarFirmaRemota(req.params.id, alc(req)?.muestreador ? { ...(req.body || {}), id_muestreador: alc(req).muestreador } : (req.body || {}),(token) => urlPublica(req, token), idUsuario(req))),
     estadoFirmaRemota: accion('estadoFirmaRemota', (req) => service.estadoFirmaRemota(req.params.id, req.params.token)),
+
+    // Exporta a Excel las verificaciones del periodo (campaña) elegido, con su estado y todo lo correspondiente.
+    exportarPeriodo: async (req, res) => {
+        try {
+            const periodo = String(req.query.periodo || '').trim();
+            if (!/^\d{4}-\d{2}$/.test(periodo)) return errorResponse(res, 'Indique el periodo (AAAA-MM) a exportar', 400);
+            const { buffer, nombre } = await generarResumenPeriodoExcel(periodo, alc(req));
+            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(nombre)}"`);
+            res.setHeader('Cache-Control', 'no-store');
+            return res.send(Buffer.from(buffer));
+        } catch (error) {
+            if (error.statusCode) return errorResponse(res, error.message, error.statusCode);
+            logger.error('VerificacionTemperatura exportarPeriodo error:', error);
+            return errorResponse(res, 'Error al exportar las verificaciones del periodo', 500);
+        }
+    },
 
     pdf: async (req, res) => {
         try {
