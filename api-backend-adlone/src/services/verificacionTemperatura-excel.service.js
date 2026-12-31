@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import ExcelJS from 'exceljs';
+import sql from 'mssql';
+import { getConnection } from '../config/database.js';
 import service from './verificacionTemperatura.service.js';
 
 // Exporta a Excel las verificaciones de temperatura (OI-FoGe-39) de un periodo (campaña): las que se hicieron o se están
@@ -71,6 +73,21 @@ export const generarResumenPeriodoExcel = async (periodo, alcance = null) => {
         .filter((f) => f.estado !== 'ANULADA' && f.estado !== 'RECHAZADA');
     const hoy = new Date();
 
+    // "Responsable del equipo": el muestreador asignado al equipo (mae_equipo.id_muestreador), no el de la verificación
+    // (que puede venir nulo cuando la hace el responsable). Se trae por el id_equipo de cada ficha.
+    const responsableEquipo = new Map();
+    const ids = [...new Set(filas.map((f) => Number(f.id_equipo)).filter(Boolean))];
+    if (ids.length) {
+        const pool = await getConnection();
+        const req = pool.request();
+        const marcadores = ids.map((id, i) => { req.input(`e${i}`, sql.Int, id); return `@e${i}`; }).join(',');
+        const r = await req.query(`
+            SELECT e.id_equipo, m.nombre_muestreador
+            FROM mae_equipo e LEFT JOIN mae_muestreador m ON m.id_muestreador = e.id_muestreador
+            WHERE e.id_equipo IN (${marcadores})`);
+        for (const x of r.recordset) responsableEquipo.set(Number(x.id_equipo), x.nombre_muestreador || null);
+    }
+
     const wb = new ExcelJS.Workbook();
     wb.creator = 'ADL One';
     wb.created = hoy;
@@ -105,7 +122,7 @@ export const generarResumenPeriodoExcel = async (periodo, alcance = null) => {
         const valores = [
             texto(f.codigo_equipo), texto(f.nombre_equipo), texto(f.sede), aFecha(f.fecha_verificacion),
             texto(f.patron_codigo), num(f.error0), num(f.error15), num(f.error30), cumpleTxt,
-            ESTADO_LABEL[f.estado] || f.estado, respVerif, texto(f.muestreador_nombre),
+            ESTADO_LABEL[f.estado] || f.estado, respVerif, texto(responsableEquipo.get(Number(f.id_equipo))),
             aFecha(f.fecha_firma), aFecha(f.siguiente_verificacion),
         ];
         valores.forEach((v, k) => {
